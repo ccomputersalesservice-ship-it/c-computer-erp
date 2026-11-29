@@ -10,7 +10,7 @@ const blank = () => ({ desc: '', serial: '', qty: 1, rate: 0, disc: 0, gst: 0, a
 const big = u => openDialog('Bill photo', () => <img src={u} alt="" style={{ width: '100%' }} />, { maxWidth: 'md' });
 
 export default function Challan() {
-  const [imgs, setImgs] = useState([]), [list, setList] = useState(null), [key, setKey] = useState(null), [reading, setReading] = useState(false), [k, setK] = useState('');
+  const [imgs, setImgs] = useState([]), [list, setList] = useState(null), [key, setKey] = useState(null), [reading, setReading] = useState(false), [k, setK] = useState(''), [showKey, setShowKey] = useState(false);
   const loadList = () => api('chal.list', {}, { loader: false }).then(setList, e => setList({ err: e.message }));
   const keyStatus = () => api('ai.key.status', {}, { loader: false }).then(r => setKey(!!r.set), () => setKey(true));
   useEffect(() => { loadList(); keyStatus(); }, []);
@@ -30,8 +30,9 @@ export default function Challan() {
   });
   return <Box>
     <PageHead title="AI Bill Scanner" />
-    {key === false && <Card sx={{ mb: 2, border: '2px solid #f59e0b' }}><CardContent><Typography variant="h6" fontWeight={800}>🔑 Gemini key ek vaar mukvani chhe</Typography><Typography variant="caption">Google AI Studio ma copy kareli key ahi paste karo. Te server ma chhupi rahese, koi ne nahi dekhay.</Typography>
-      <Stack direction="row" gap={1} sx={{ mt: 1 }}><TextField fullWidth type="password" autoComplete="off" placeholder="Key paste karo (Ctrl+V)" value={k} onChange={e => setK(e.target.value)} /><Button variant="contained" onClick={() => work(async () => { await api('ai.key.save', { key: k.trim() }); setK(''); toast('Key save thai ✓', 'ok'); keyStatus(); })}>Save</Button></Stack></CardContent></Card>}
+    {key !== false && !showKey && <Button size="small" sx={{ mb: 1 }} onClick={() => setShowKey(true)}>🔑 Gemini key badlo</Button>}
+    {(key === false || showKey) && <Card sx={{ mb: 2, border: '2px solid #f59e0b' }}><CardContent><Typography variant="h6" fontWeight={800}>🔑 Gemini key ek vaar mukvani chhe</Typography><Typography variant="caption">Google AI Studio ma copy kareli key ahi paste karo. Te server ma chhupi rahese, koi ne nahi dekhay.</Typography>
+      <Stack direction="row" gap={1} sx={{ mt: 1 }}><TextField fullWidth type="password" autoComplete="off" placeholder="Key paste karo (Ctrl+V)" value={k} onChange={e => setK(e.target.value)} /><Button variant="contained" onClick={() => work(async () => { await api('ai.key.save', { key: k.trim() }); setK(''); toast('Key save thai ✓', 'ok'); keyStatus(); setShowKey(false); })}>Save</Button></Stack></CardContent></Card>}
     <Card><CardContent>
       <Typography variant="h6" fontWeight={800}>1. Challan no photo</Typography><Typography variant="caption">Akho bill dekhay, sidho ane saru ajvalu hoy evo photo pado. 1 bill na vadhu ma vadhu 4 photo.</Typography>
       <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(110px,1fr))', gap: 1.2, my: 1.5 }}>
