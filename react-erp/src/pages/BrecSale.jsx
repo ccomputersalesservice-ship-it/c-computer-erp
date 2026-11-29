@@ -20,6 +20,8 @@ function okFor(x, p) {
   if (!(rx === CAT.cabinet || rx === CAT.motherboard) && BAD.test(n)) return false;
   const cap = String(x.spec || '').match(/\d+\s*(gb|tb)/i);
   if (cap && !new RegExp(cap[0].replace(/\s+/, '\\s*'), 'i').test(n)) return false;
+  const ci = String(x.spec || '').match(/\bi([3579])\b/i); if (ci && !new RegExp('\\bi' + ci[1] + '\\b', 'i').test(n)) return false;
+  const dd = String(x.spec || '').match(/ddr\s*(\d)/i); if (dd && /ddr\s*\d/i.test(n) && !new RegExp('ddr\\s*-?' + dd[1], 'i').test(n)) return false;
   if (x.brand && !new RegExp(x.brand.split(/\s+/)[0].replace(/[^\w]/g, ''), 'i').test(n)) return false;
   return true;
 }
@@ -35,7 +37,7 @@ export function openBrecSale(b) {
   let rerender = () => { };
   const Body = () => {
     const [, setN] = useState(0); rerender = () => setN(n => n + 1);
-    useEffect(() => { rows.forEach(async r => { const s = await suggest(r.x); if (s && !r.prod) { r.prod = lineOf(s); r.price = r.prod.price || ''; r.guess = true; } r.loading = false; rerender(); }); }, []);
+    useEffect(() => { rows.forEach(async r => { if (!String(r.x.brand || '').trim() && !String(r.x.spec || '').trim() && r.x.partId && r.x.thumb) { try { const a = await api('brec.ai', { partId: r.x.partId }, { loader: false }); if (a && (a.brand || a.spec || a.model)) { r.x = Object.assign({}, r.x, { brand: a.brand || '', spec: [a.model, a.spec].filter(Boolean).join(' '), serial: r.x.serial || a.serial || '' }); r.ai = true; } } catch (e) { } } const s = await suggest(r.x); if (s && !r.prod) { r.prod = lineOf(s); r.price = r.prod.price || ''; r.guess = true; } r.loading = false; rerender(); }); }, []);
     return <Stack gap={1.2}>
       <Alert severity="info">Darek part mate ERP no product pasand karo ane bhav nakho. <b>Pila "check karo"</b> vala mane suggestion tarike male chhe, barabar che ke nahi te jovo. Pachhi POS ma tame Save dabavso.</Alert>
       {rows.map((r, i) => <Paper key={r.x.partId} variant="outlined" sx={{ p: 1.2, borderColor: r.prod ? (r.guess ? '#f59e0b' : '#86efac') : '#e5e7eb' }}>
