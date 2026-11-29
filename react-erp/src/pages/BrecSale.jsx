@@ -1,0 +1,55 @@
+/* Build Record -> Sales entry: match each recorded part to an ERP product, enter the price, then open the POS with everything filled.
+   Nothing is saved here. The owner presses Save in the POS (its own serial / stock / mobile checks apply). */
+import React, { useEffect, useState } from 'react';
+import { Alert, Box, Button, Chip, Paper, Stack, TextField, Typography } from '@mui/material';
+import { api, toast, inr } from '../lib/core.js';
+import { openDialog, ProductPicker } from '../lib/ui.jsx';
+import { go } from '../lib/nav.js';
+import { POS } from './POS.jsx';
+import { freeItems } from './Sales.jsx';
+
+const ptoks = x => [x.brand, x.spec].join(' ').split(/\s+/).filter(t => t.length >= 2).slice(0, 2).join(' ');
+async function suggest(x) {
+  for (const q of [ptoks(x), x.brand, x.part]) { if (!q) continue; try { const r = await api('prod.quick', { q }, { loader: false }); if (r && r.length) return r[0]; } catch (e) { } }
+  return null;
+}
+const lineOf = p => ({ id: p.ProductID, name: p.Name, brand: p.Brand, model: p.Model, track: p.TrackingType, avail: p.available, price: +p.SellPrice || 0 });
+
+export function openBrecSale(b) {
+  const rows = b.parts.map(x => ({ x, prod: null, price: '', guess: false, loading: true }));
+  let rerender = () => { };
+  const Body = () => {
+    const [, setN] = useState(0); rerender = () => setN(n => n + 1);
+    useEffect(() => { rows.forEach(async r => { const s = await suggest(r.x); if (s && !r.prod) { r.prod = lineOf(s); r.price = r.prod.price || ''; r.guess = true; } r.loading = false; rerender(); }); }, []);
+    return <Stack gap={1.2}>
+      <Alert severity="info">Darek part mate ERP no product pasand karo ane bhav nakho. <b>Pila "check karo"</b> vala mane suggestion tarike male chhe, barabar che ke nahi te jovo. Pachhi POS ma tame Save dabavso.</Alert>
+      {rows.map((r, i) => <Paper key={r.x.partId} variant="outlined" sx={{ p: 1.2, borderColor: r.prod ? (r.guess ? '#f59e0b' : '#86efac') : '#e5e7eb' }}>
+        <Typography fontWeight={800}>{r.x.part}{r.x.brand ? ' · ' + r.x.brand : ''}{r.x.spec ? ' · ' + r.x.spec : ''}{r.x.serial ? ' · SN ' + r.x.serial : ''}</Typography>
+        {r.prod ? <Stack direction="row" gap={1} alignItems="center" flexWrap="wrap" sx={{ my: .8 }}>
+          <Chip color={r.guess ? 'warning' : 'success'} label={(r.guess ? 'check karo: ' : '') + r.prod.name} />
+          <Chip size="small" label={(r.prod.avail > 0 ? r.prod.avail + ' stock' : '0 stock')} color={r.prod.avail > 0 ? 'success' : 'error'} />
+          <Button size="small" onClick={() => { r.prod = null; r.guess = false; rerender(); }}>Badlo</Button></Stack>
+          : r.loading ? <Typography variant="caption">Shodhu chhu…</Typography> : <Box sx={{ my: .8 }}><ProductPicker placeholder="Product shodho…" onPick={p => { r.prod = lineOf(p); r.price = r.prod.price || ''; r.guess = false; rerender(); }} /></Box>}
+        {r.prod && <TextField size="small" label="Bhav ₹" type="number" value={r.price} onChange={e => { r.price = e.target.value; rerender(); }} sx={{ width: 150 }} />}
+      </Paper>)}
+    </Stack>;
+  };
+  const dl = openDialog('Sales Entry · ' + b.recId, () => <Body />, {
+    maxWidth: 'md', actions: close => <><Button color="inherit" onClick={close}>Cancel</Button><Button variant="contained" onClick={async () => {
+      const ok = rows.filter(r => r.prod); if (!ok.length) return toast('Koi product pasand nathi karyo', 'bad');
+      const miss = ok.filter(r => !(+r.price > 0)); if (miss.length) return toast('Bhav nakho: ' + miss[0].x.part, 'bad');
+      POS.cart = [];
+      for (const r of ok) {
+        const l = Object.assign({ item: '', serial: '', qty: 1, disc: 0, cost: undefined }, r.prod, { price: +r.price });
+        POS.price[l.id] = Object.assign({}, POS.price[l.id] || {}, { productId: l.id, sellPrice: +r.price });
+        if (l.track !== 'QTY' && r.x.serial) {
+          try { const f = (await freeItems(l.id)).find(y => String(y.serial).toUpperCase() === String(r.x.serial).toUpperCase()); if (f) { l.item = f.itemId; l.serial = f.serial; POS.free[l.id] = await freeItems(l.id); } else l.typed = r.x.serial; } catch (e) { l.typed = r.x.serial; }
+        }
+        POS.cart.push(l);
+      }
+      POS.cust = b.customer && b.customer.name ? { name: b.customer.name, mobile: b.customer.mobile || '', address: '', id: b.customer.id || undefined } : null;
+      POS.step = 'cart'; close(); go('pos'); toast('POS ma ' + POS.cart.length + ' item aavya. Check karo ane Save karo.');
+    }}>POS ma moklo →</Button></>
+  });
+  return dl;
+}

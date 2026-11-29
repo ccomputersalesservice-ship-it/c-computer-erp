@@ -1,5 +1,6 @@
 /* ================= Build Record: serial number or photo for every part sold (same logic as JS_BuildRec.html) ================= */
 import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { openBrecSale } from './BrecSale.jsx';
 import { Box, Button, Stack, TextField, Typography, Paper, Chip, Alert, IconButton, Checkbox, FormControlLabel, Autocomplete, Snackbar, CircularProgress, Table, TableBody, TableRow, TableCell, TableHead, TableContainer } from '@mui/material';
 import AddIcon from '@mui/icons-material/Add';
 import CameraAltIcon from '@mui/icons-material/CameraAlt';
@@ -134,7 +135,7 @@ export async function openBrec(id) {
   const dl = openDialog(b.recId + ' · ' + kindName(b.kind), () => <>
     <Alert severity="info"><b>{b.customer.name}</b>{b.customer.mobile ? ' · ' + b.customer.mobile : ''}<br /><small>Banavyu: <b>{b.by}</b> · {dtm('', b.createdAt)}{b.title ? ' · ' + b.title : ''}{b.note ? ' · ' + b.note : ''}</small></Alert>
     {b.status === 'Cancelled' ? <Alert severity="error" sx={{ mt: 1 }}><b>Aa record Cancel thayelo che.</b> Serial pachha free che. History sachvayeli che.</Alert>
-      : <Stack direction="row" gap={1} sx={{ my: 1.5 }}><Button variant="contained" startIcon={<AddIcon />} onClick={() => brAdd(b, dl)}>Part add</Button>{isAdmin() && <Button variant="outlined" onClick={() => brCancel(b, dl)}>Cancel Record</Button>}</Stack>}
+      : <Stack direction="row" gap={1} sx={{ my: 1.5 }}><Button variant="contained" startIcon={<AddIcon />} onClick={() => brAdd(b, dl)}>Part add</Button>{isAdmin() && <Button variant="contained" color="success" onClick={() => openBrecSale(b)}>🧾 Sales Entry banavo</Button>}{isAdmin() && <Button variant="outlined" onClick={() => brCancel(b, dl)}>Cancel Record</Button>}</Stack>}
     {isAdmin() && <Box sx={{ mb: 1.5 }}><Button variant="outlined" color="error" onClick={() => brDelete(b, dl)}>Delete Record</Button></Box>}
     <TableContainer component={Paper} variant="outlined"><Table size="small"><TableHead><TableRow><TableCell><b>Part</b></TableCell><TableCell><b>Serial</b></TableCell><TableCell><b>Photo</b></TableCell></TableRow></TableHead>
       <TableBody>{b.parts.map(x => <TableRow key={x.partId}><TableCell><b>{x.part}</b>{x.brand && <><br /><small>{x.brand}</small></>}{sp(x) && <><br /><small>{sp(x)}</small></>}{x.changedFrom && <><br /><small style={{ color: '#b45309' }}>Badlayu: {x.by} · {dtm('', x.at)}</small></>}
