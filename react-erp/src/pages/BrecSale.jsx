@@ -24,6 +24,7 @@ function okFor(x, p) {
   return true;
 }
 async function suggest(x) {
+  if (!String(x.brand || '').trim() && !String(x.spec || '').trim()) return null; // only photo, no text: ERP cannot read photos, so do not guess
   for (const q of [ptoks(x), [x.brand, x.part].join(' ').trim()]) { if (!q) continue; try { const r = await api('prod.quick', { q }, { loader: false }); const f = (r || []).filter(p => okFor(x, p)); if (f.length) return f[0]; } catch (e) { } }
   return null;
 }
@@ -38,7 +39,7 @@ export function openBrecSale(b) {
     return <Stack gap={1.2}>
       <Alert severity="info">Darek part mate ERP no product pasand karo ane bhav nakho. <b>Pila "check karo"</b> vala mane suggestion tarike male chhe, barabar che ke nahi te jovo. Pachhi POS ma tame Save dabavso.</Alert>
       {rows.map((r, i) => <Paper key={r.x.partId} variant="outlined" sx={{ p: 1.2, borderColor: r.prod ? (r.guess ? '#f59e0b' : '#86efac') : '#e5e7eb' }}>
-        <Typography fontWeight={800}>{r.x.part}{r.x.brand ? ' · ' + r.x.brand : ''}{r.x.spec ? ' · ' + r.x.spec : ''}{r.x.serial ? ' · SN ' + r.x.serial : ''}</Typography>
+        <Stack direction="row" gap={1} alignItems="center">{r.x.thumb && <img src={r.x.thumb} alt="" style={{ width: 56, height: 56, objectFit: 'cover', borderRadius: 8, flexShrink: 0 }} />}<Typography fontWeight={800}>{r.x.part}{r.x.brand ? ' · ' + r.x.brand : ''}{r.x.spec ? ' · ' + r.x.spec : ''}{r.x.serial ? ' · SN ' + r.x.serial : ''}</Typography></Stack>
         {r.prod ? <Stack direction="row" gap={1} alignItems="center" flexWrap="wrap" sx={{ my: .8 }}>
           <Chip color={r.guess ? 'warning' : 'success'} label={(r.guess ? 'check karo: ' : '') + r.prod.name} />
           <Chip size="small" label={(r.prod.avail > 0 ? r.prod.avail + ' stock' : '0 stock')} color={r.prod.avail > 0 ? 'success' : 'error'} />
