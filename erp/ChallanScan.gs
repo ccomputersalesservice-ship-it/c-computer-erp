@@ -27,21 +27,49 @@ function chalImgs_(p) {
   must_(imgs.length >= 1 && imgs.length <= 4, 'Add 1 to 4 bill photos.');
   return imgs.map(function (u) { var b = billParts_(str_(u)); must_(b.mime !== 'application/pdf', 'Use a photo of the bill.'); return b; });
 }
+function gemList_(key) {
+  var sp = PropertiesService.getScriptProperties(), c = sp.getProperty('GEMINI_MODELS');
+  if (c) { try { var l = JSON.parse(c); if (l.length) return l; } catch (e) {} }
+  var r = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200', { muteHttpExceptions: true, headers: { 'x-goog-api-key': key } });
+  must_(r.getResponseCode() === 200, 'Gemini model list nathi mali (' + r.getResponseCode() + ').');
+  var arr = [];
+  (JSON.parse(r.getContentText()).models || []).forEach(function (x) {
+    var n = String(x.name || '').replace('models/', ''), mm = n.match(/^gemini-(\d+(?:\.\d+)?)-flash(-lite)?$/);
+    if (mm && (x.supportedGenerationMethods || []).indexOf('generateContent') >= 0) arr.push({ n: n, v: +mm[1], lite: mm[2] ? 1 : 0 });
+  });
+  arr.sort(function (p, q) { return q.v - p.v || p.lite - q.lite; });
+  var names = arr.map(function (x) { return x.n; });
+  must_(names.length, 'Gemini flash model nathi mal yu.');
+  sp.setProperty('GEMINI_MODELS', JSON.stringify(names)); return names;
+}
 function chalGemini_(key, imgs, prompt) {
-  var parts = [{ text: prompt || CHAL_PROMPT }];
+  var pr = prompt || CHAL_PROMPT, ck = '';
+  try {
+    var raw = pr + imgs.map(function (b) { return b.b64; }).join('|');
+    ck = 'gm' + Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, raw)).slice(0, 40);
+    var hit = CacheService.getScriptCache().get(ck); if (hit) return JSON.parse(hit);
+  } catch (e) { ck = ''; }
+  var parts = [{ text: pr }];
   imgs.forEach(function (b) { parts.push({ inline_data: { mime_type: b.mime, data: b.b64 } }); });
   var opt = {
     method: 'post', contentType: 'application/json', muteHttpExceptions: true, headers: { 'x-goog-api-key': key },
     payload: JSON.stringify({ contents: [{ parts: parts }], generationConfig: { temperature: 0, responseMimeType: 'application/json' } })
   };
-  var r = UrlFetchApp.fetch(gemUrl_(key), opt), code = r.getResponseCode();
-  if (code === 500 || code === 503) { Utilities.sleep(3000); r = UrlFetchApp.fetch(gemUrl_(key), opt); code = r.getResponseCode(); }
+  var names = gemList_(key), r = null, code = 0, i, tried = 0;
+  for (i = 0; i < names.length && tried < 4; i++) {
+    tried++;
+    r = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models/' + names[i] + ':generateContent', opt); code = r.getResponseCode();
+    if (code === 500 || code === 503) { Utilities.sleep(2500); r = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models/' + names[i] + ':generateContent', opt); code = r.getResponseCode(); }
+    if (code === 200) break;
+  }
   must_(code !== 429, 'AI ni aaj ni free limit puri thai. Thodi var pachhi try karo.');
   must_(code === 200, 'AI could not read the bill (' + code + '). Try a clearer photo.');
   var j = JSON.parse(r.getContentText()), t = '';
   try { t = j.candidates[0].content.parts.map(function (x) { return x.text || ''; }).join(''); } catch (e) { t = ''; }
   t = t.replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/, '');
-  var out = null; try { out = JSON.parse(t); } catch (e) { out = null; } must_(out, 'AI answer was not clear. Try again or fill by hand.'); return out;
+  var out = null; try { out = JSON.parse(t); } catch (e) { out = null; } must_(out, 'AI answer was not clear. Try again or fill by hand.');
+  if (ck) { try { CacheService.getScriptCache().put(ck, JSON.stringify(out), 21600); } catch (e) {} }
+  return out;
 }
 function chalKey_(s) { return String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); }
 

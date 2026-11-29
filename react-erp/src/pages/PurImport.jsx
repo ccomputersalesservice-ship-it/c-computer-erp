@@ -31,6 +31,15 @@ export function openImport() {
       if (/^image\//.test(f.type) || /\.(jpe?g|png|webp)$/i.test(f.name)) {
         setMsg('Photo vanchu chhu...');
         const url = await shrinkImage(f, 1600, 0.8), hash = await piSha(f);
+        setMsg('AI bill vanche chhe...');
+        let r0 = null; try { r0 = await api('pur.scan', { dataUrl: url }); } catch (e) { r0 = null; }
+        if (r0 && r0.engine === 'gemini' && ((r0.lines || []).length || (r0.pending || []).length)) {
+          const r = r0;
+          const lines = (r.lines || []).map(l => ({ desc: l.name, hsn: '', gst: '', qty: l.qty, rate: l.price, amount: Math.round(l.qty * l.price * 100) / 100, serialCand: [], _ser: (l.serials || []).join('\n'), productId: l.productId, pname: l.name, _tried: 1 }))
+            .concat((r.pending || []).map(u => ({ desc: u.text, hsn: '', gst: '', qty: u.qty, rate: u.price, amount: Math.round(u.qty * u.price * 100) / 100, serialCand: [], _ser: (u.serials || []).join('\n'), productId: '' })));
+          const d = { vendor: r.vendor || '', gstin: '', invoiceNo: r.billNo || '', invoiceDate: r.date || '', terms: '', orderNo: '', subtotal: 0, sgst: 0, cgst: 0, igst: 0, grandTotal: 0, copies: 1, warnings: ['AI e bill vancyu - vendor, bill no, date, qty, price check karo.'], lines };
+          close(); return piReview({ drafts: [d], i: 0, hash, url, name: f.name || 'bill.jpg' });
+        }
         setMsg('Photo vanchu chhu (pehli vaar 20-30 sec lage)...');
         const big = await shrinkImage(f, 2400, 0.9), ol = await piOcrLines(big);
         if (ol.length > 5) {
