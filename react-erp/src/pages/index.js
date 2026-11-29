@@ -1,5 +1,6 @@
 /* route key -> page component (same routes as the live ERP) */
 import Dashboard from './Dashboard.jsx';
+import { AiSalesPage, AiPurPage } from './AiAgents.jsx';
 import Products from './Products.jsx';
 import Purchase from './Purchase.jsx';
 import Sales from './Sales.jsx';
@@ -27,5 +28,5 @@ import Tasks from './Tasks.jsx';
 export const PAGES = {
   dash: Dashboard, products: Products, purchase: Purchase, sales: Sales, stock: Stock, serial: Serial, customers: Customers, reports: Reports,
   audit: Audit, build: Build, brec: BuildRec, chal: Challan, replace: Replace, print: Print, users: Users, settings: Settings, scan: Scan,
-  crm: Crm, service: Service, quotes: Quotes, quote: Quote, cash: Cash, pcmp: Pcmp, pos: POSPage, fixed: Fixed, dbtest: DbTest, tasks: Tasks
+  crm: Crm, service: Service, quotes: Quotes, quote: Quote, cash: Cash, pcmp: Pcmp, pos: POSPage, fixed: Fixed, dbtest: DbTest, tasks: Tasks, aisales: AiSalesPage, aipur: AiPurPage
 };

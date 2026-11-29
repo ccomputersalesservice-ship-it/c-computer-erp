@@ -33,6 +33,7 @@ export const seesPrice = () => isAdmin() || isAcct();
 
 /* ---------- language (English / Gujarati) ---------- */
 export const T = {
+  aisales: ['AI Sales Agent', 'AI સેલ્સ એજન્ટ'], aipur: ['AI Purchase Agent', 'AI પરચેઝ એજન્ટ'],
   dash: ['Dashboard', 'ડેશબોર્ડ'], products: ['Products', 'પ્રોડક્ટ્સ'], purchase: ['Purchase', 'ખરીદી'], sales: ['Sales', 'વેચાણ'], stock: ['Stock', 'સ્ટોક'],
   serial: ['Serial No.', 'સિરિયલ'], replace: ['Replacement', 'રિપ્લેસમેન્ટ'], customers: ['Customer', 'ગ્રાહક'], reports: ['Reports', 'રિપોર્ટ'], cash: ['Cash Book', 'Cash Book'], fixed: ['Fixed Kharcha', 'Fixed Kharcha'], tasks: ['Order Task', 'Order Task'], crm: ['Service / CRM', 'Service / CRM'], quotes: ['Quotations', 'Quotations'], quote: ['Quotation', 'Quotation'], pcmp: ['Price Compare', 'Price Compare'], pos: ['POS / Quick Order', 'POS / Quick Order'], service: ['Service Records', 'Service Records'], audit: ['Stock Audit', 'સ્ટોક ઓડિટ'], build: ['Build PC', 'બિલ્ડ PC'], brec: ['Build Record', 'Build Record'], chal: ['AI Bill Scanner', 'AI Bill Scanner'],
   print: ['Print Stickers', 'સ્ટીકર પ્રિન્ટ'], users: ['Users & Roles', 'યુઝર્સ'], settings: ['Settings', 'સેટિંગ્સ'], scan: ['Scan', 'સ્કેન'],

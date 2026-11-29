@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { AiPanels } from './AiAgents.jsx';
 import { Box, Button, Card, CardContent, MenuItem, Paper, Select, Stack, TextField, Typography, LinearProgress, Chip, useMediaQuery } from '@mui/material';
 import { api, S, inr, nf, isAdmin, LI, LT, dtm, greetWord, toast, LOGO, ASSET_BASE } from '../lib/core.js';
 import { PageHead, Skel, DataTable, Pill, Stat, Kpi, Section, Grid, BarChart, Donut, Thumb, openDialog, Empty, Note } from '../lib/ui.jsx';
@@ -40,6 +41,7 @@ function DashBody({ d, a, more, ops }) {
         .concat([[LI('totproducts'), nf(c.products), '#dcfce7', '#16a34a', 'products'], a ? [LI('totstock'), nf(c.stockUnits), '#ecfccb', '#65a30d', 'stock'] : [LI('lowstock'), nf(c.low), '#fee2e2', '#ef4444', 'stock']])
         .map(k => <SoftKpi key={k[0]} label={k[0]} value={k[1]} bg={k[2]} col={k[3]} icon={<Ic k={k[4]} />} />)}
     </Grid>
+    <AiPanels />
     {more && <Grid cols={2}><RecentProducts /><MiniCal /></Grid>}
     {a && <Card><CardContent sx={{ display: 'flex', alignItems: 'center', gap: 2, flexWrap: 'wrap' }}>
       <Typography fontSize={26}>₹</Typography>
