@@ -37,7 +37,21 @@ export function openBrecSale(b) {
   let rerender = () => { };
   const Body = () => {
     const [, setN] = useState(0); rerender = () => setN(n => n + 1);
-    useEffect(() => { rows.forEach(async r => { if (!String(r.x.brand || '').trim() && !String(r.x.spec || '').trim() && r.x.partId && r.x.thumb) { try { const a = await api('brec.ai', { partId: r.x.partId }, { loader: false }); if (a && (a.brand || a.spec || a.model)) { r.x = Object.assign({}, r.x, { brand: a.brand || '', spec: [a.model, a.spec].filter(Boolean).join(' '), serial: r.x.serial || a.serial || '' }); r.ai = true; } else { r.aiMsg = 'AI ne photo ma kai vanchay tevu na malyu'; } } catch (e) { r.aiMsg = 'AI error: ' + (e && e.message || e); } } const s = await suggest(r.x); if (s && !r.prod) { r.prod = lineOf(s); r.price = r.prod.price || ''; r.guess = true; } r.loading = false; rerender(); }); }, []);
+    useEffect(() => {
+      let dead = false; const wait = ms => new Promise(z => setTimeout(z, ms));
+      const aiRead = async r => { for (let t = 0; t < 3; t++) { try { return await api('brec.ai', { partId: r.x.partId }, { loader: false }); } catch (e) { const m = String(e && e.message || e); if (t === 2 || !/limit|503|429|busy|overload/i.test(m)) throw e; await wait(4000 * (t + 1)); } } };
+      (async () => {
+        for (const r of rows) {
+          if (dead) return;
+          if (!String(r.x.brand || '').trim() && !String(r.x.spec || '').trim() && r.x.partId && r.x.thumb) {
+            try { const a = await aiRead(r); if (a && (a.brand || a.spec || a.model)) { r.x = Object.assign({}, r.x, { brand: a.brand || '', spec: [a.model, a.spec].filter(Boolean).join(' '), serial: r.x.serial || a.serial || '' }); r.ai = true; } else { r.aiMsg = 'AI ne photo ma kai vanchay tevu na malyu'; } } catch (e) { r.aiMsg = 'AI error: ' + (e && e.message || e); }
+            await wait(1500);
+          }
+          const s = await suggest(r.x); if (s && !r.prod) { r.prod = lineOf(s); r.price = r.prod.price || ''; r.guess = true; } r.loading = false; rerender();
+        }
+      })();
+      return () => { dead = true; };
+    }, []);
     return <Stack gap={1.2}>
       <Alert severity="info">Darek part mate ERP no product pasand karo ane bhav nakho. <b>Pila "check karo"</b> vala mane suggestion tarike male chhe, barabar che ke nahi te jovo. Pachhi POS ma tame Save dabavso.</Alert>
       {rows.map((r, i) => <Paper key={r.x.partId} variant="outlined" sx={{ p: 1.2, borderColor: r.prod ? (r.guess ? '#f59e0b' : '#86efac') : '#e5e7eb' }}>
