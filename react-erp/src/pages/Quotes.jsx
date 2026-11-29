@@ -215,9 +215,11 @@ async function qBulkPhotos(lines) {
       const best = Object.values(pool).map(p => [sc(p), p]).filter(x => x[0] >= 0.3).sort((x, y) => y[0] - x[0]).slice(0, 5).map(x => x[1]);
       const ty = QTYPES.find(t => t[1].test(ln.name.toLowerCase()));
       let fb = []; if (ty) { const pl = {}; (await Promise.all(ty[2].slice(0, 2).map(qQuick))).forEach(r => r.forEach(p => { pl[p.ProductID] = p; })); fb = Object.values(pl).filter(p => { const t = QTYPES.find(x => x[1].test(String(p.Name || '').toLowerCase())); return t && t[0] === ty[0]; }).slice(0, 12); }
-      return { best, fb };
+      const sc0 = best[0] ? sc(best[0]) : 0;
+      return { best, fb, top: sc0 >= 0.7 ? best[0] : null };
     }));
     await loadThumbs([...new Set(found.flatMap(f => f.best.concat(f.fb)).map(p => p.ProductID))]);
+    lines.forEach((ln, i) => { const f = found[i]; ln._stk = f.top ? { n: f.top.Name, a: +f.top.available || 0 } : { n: '', a: 0 }; });
     lines.forEach((ln, i) => { const f = found[i], hp = p => S.thumbs[p.ProductID], prod = f.best.find(hp) || f.fb.find(hp) || f.best[0]; if (prod) qPhSet(ln.name, prod.ProductID); });
     reQ();
   } catch (e) { }
@@ -325,12 +327,14 @@ function QuoteBody() {
         <div className="qd-items">
           {!lock && <div className="qd-add"><ProductPicker placeholder="Search product by name / model / barcode / serial, Enter to scan" onPick={p => work(() => qAddProduct(p.ProductID))} />
             <Stack direction="row" gap={1} flexWrap="wrap" sx={{ mt: 1 }}><Button size="small" variant="contained" onClick={() => qCustom('Custom')}>+ ADD PRODUCT</Button><Button size="small" variant="outlined" onClick={() => qCustom('Service')}>+ Service</Button><Button size="small" variant="outlined" onClick={qpc}>PC Build</Button><Button size="small" variant="outlined" onClick={qtpl}>Templates</Button><Button size="small" variant="outlined" onClick={qsavetpl}>Save as template</Button></Stack></div>}
+          {(() => { const need = e.lines.filter(l => !l.productId && l._stk && !(+l._stk.a >= (+l.qty || 1))).concat(e.lines.filter(l => l.productId && l.available != null && +l.qty > +l.available)); return e.lines.some(l => l._stk) || need.length ? <div style={{ margin: '8px 0', padding: '8px 12px', borderRadius: 8, background: need.length ? '#fef2f2' : '#f0fdf4', color: need.length ? '#b91c1c' : '#15803d', fontWeight: 700, fontSize: 13 }}>{need.length ? '❌ Stock ma nathi - magvo padse: ' + need.length + ' item (' + need.map(l => String(l.name || '').slice(0, 18)).join(', ') + ')' : '✅ Badhu stock ma che'}</div> : null; })()}
           {e.lines.length ? <div style={{ overflowX: 'auto' }}><table className="qd-t"><thead><tr><th>#</th><th>Product / Description</th><th>Qty</th><th>Rate (₹)</th><th>Amount (₹)</th><th>X</th></tr></thead><tbody>
             {e.lines.map((l, i) => { const u = lim(l); return <tr key={i}><td className="c">{i + 1}</td><td style={{ minWidth: 180 }}>{u && <img className="qi" src={u} alt="" title="Photo badalva dabavo" style={lock ? undefined : { cursor: 'pointer' }} onClick={() => { if (!lock) qChangePhoto(l); }} />}
               {l.productId || lock ? <b>{qNm(l)}</b> : <textarea rows={2} style={{ width: '100%' }} value={l.name} onChange={ev => { l.name = ev.target.value; reQ(); }} />}
               {l.part && <> <span className="qtag">{l.part}</span></>}
               {(l.brand || l.model || l.spec) && <><br /><small>{[l.brand, l.model].filter(Boolean).join(' · ')}{l.spec ? (l.brand || l.model ? ' · ' : '') + String(l.spec).slice(0, 80) : ''}</small></>}
               {l.belowMin && a && <><br /><small style={{ color: '#dc2626' }}>⚠ Below minimum selling price</small></>}
+              {!l.productId && l._stk && (+l._stk.a >= (+l.qty || 1) ? <><br /><small style={{ color: '#15803d' }}>✅ Stock ma che ({nf(l._stk.a)}){l._stk.n ? ' - ' + String(l._stk.n).slice(0, 40) : ''}</small></> : <><br /><small style={{ color: '#b91c1c', fontWeight: 700 }}>❌ Stock ma nathi - magvo padse{l._stk.n ? ' (' + String(l._stk.n).slice(0, 30) + ': ' + nf(l._stk.a) + ' j che)' : ' (ERP ma aa item nathi)'}</small></>)}
               {l.productId && l.available != null && l.qty > l.available && <><br /><small style={{ color: '#b45309' }}>⚠ Only {nf(l.available)} in stock</small></>}</td>
               <td className="c"><input inputMode="decimal" style={{ width: 50 }} value={l.qty} disabled={lock} onChange={ev => { l.qty = ev.target.value; reQ(); }} /></td>
               <td className="r"><input inputMode="decimal" style={{ width: 80 }} value={l.unitPrice} disabled={lock} onChange={ev => { l.unitPrice = ev.target.value; reQ(); }} /></td>
