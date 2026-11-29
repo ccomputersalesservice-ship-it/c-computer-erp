@@ -9,8 +9,22 @@ import { POS } from './POS.jsx';
 import { freeItems } from './Sales.jsx';
 
 const ptoks = x => [x.brand, x.spec].join(' ').split(/\s+/).filter(t => t.length >= 2).slice(0, 2).join(' ');
+const CAT = { ssd: /\bssd\b/i, ram: /\bram\b|\bddr\d?\b|memory/i, 'hard disk': /\bhdd\b|hard ?disk(?!.*case)/i, hdd: /\bhdd\b|hard ?disk/i, 'cpu fan': /fan|cooler/i, fan: /fan|cooler/i, 'power supply': /smps|power ?supply|\bpsu\b/i, smps: /smps|power ?supply|\bpsu\b/i, processor: /processor|\bcpu\b|intel|ryzen/i, cabinet: /cabinet|\bcase\b/i, motherboard: /mother ?board/i, 'mother board': /mother ?board/i, keyboard: /keyboard/i, mouse: /mouse/i, monitor: /monitor|\blcd\b|\bled\b/i, graphics: /graphic|gpu|\bgt\b|rtx/i };
+const BAD = /mother ?board|cabinet|\bcase\b|enclosure|caddy|adapter|cable|cover|bag/i;
+function okFor(x, p) {
+  const n = (p.Name || '') + ' ' + (p.Brand || '') + ' ' + (p.Model || '');
+  const part = String(x.part || '').toLowerCase().replace(/\(.*?\)/g, '').trim();
+  const rx = CAT[part] || Object.keys(CAT).filter(k => part.includes(k)).map(k => CAT[k])[0];
+  if (!rx || !rx.test(n)) return false;
+  if (!(rx === CAT.cabinet || rx === CAT.motherboard) && BAD.test(n) && !new RegExp(part.split(/\s+/)[0], 'i').test(n.replace(BAD, ''))) return false;
+  if (!(rx === CAT.cabinet || rx === CAT.motherboard) && BAD.test(n)) return false;
+  const cap = String(x.spec || '').match(/\d+\s*(gb|tb)/i);
+  if (cap && !new RegExp(cap[0].replace(/\s+/, '\\s*'), 'i').test(n)) return false;
+  if (x.brand && !new RegExp(x.brand.split(/\s+/)[0].replace(/[^\w]/g, ''), 'i').test(n)) return false;
+  return true;
+}
 async function suggest(x) {
-  for (const q of [ptoks(x), x.brand, x.part]) { if (!q) continue; try { const r = await api('prod.quick', { q }, { loader: false }); if (r && r.length) return r[0]; } catch (e) { } }
+  for (const q of [ptoks(x), [x.brand, x.part].join(' ').trim()]) { if (!q) continue; try { const r = await api('prod.quick', { q }, { loader: false }); const f = (r || []).filter(p => okFor(x, p)); if (f.length) return f[0]; } catch (e) { } }
   return null;
 }
 const lineOf = p => ({ id: p.ProductID, name: p.Name, brand: p.Brand, model: p.Model, track: p.TrackingType, avail: p.available, price: +p.SellPrice || 0 });
