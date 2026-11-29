@@ -11,7 +11,7 @@ function Brec_ai_(ctx, p) {
   } catch (e) { img = null; }
   if (!img) { var b = DriveApp.getFileById(x.FileID).getBlob(); img = { mime: b.getContentType(), b64: Utilities.base64Encode(b.getBytes()) }; }
   var prompt = 'This is a photo of a computer part (' + str_(x.Part) + '). Read the label/print on it. Return JSON only: {"brand":"","model":"","spec":"","serial":""}. spec = capacity/speed/type like "8GB DDR4 2666MHz" or "128GB SSD SATA" or "i5-8400T". serial = the serial number printed on the label, not part number. Use "" when not visible. Do not guess.';
-  var o = chalGemini_(key, [img], prompt) || {};
+  var o = chalGemini_(key, [img], prompt, true) || {};
   return { brand: str_(o.brand).slice(0, 40), model: str_(o.model).slice(0, 60), spec: str_(o.spec).slice(0, 60), serial: str_(o.serial).slice(0, 60) };
 }
 

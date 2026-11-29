@@ -42,7 +42,7 @@ function gemList_(key) {
   must_(names.length, 'Gemini flash model nathi mal yu.');
   sp.setProperty('GEMINI_MODELS', JSON.stringify(names)); return names;
 }
-function chalGemini_(key, imgs, prompt) {
+function chalGemini_(key, imgs, prompt, fast) {
   var pr = prompt || CHAL_PROMPT, ck = '';
   try {
     var raw = pr + imgs.map(function (b) { return b.b64; }).join('|');
@@ -55,11 +55,15 @@ function chalGemini_(key, imgs, prompt) {
     method: 'post', contentType: 'application/json', muteHttpExceptions: true, headers: { 'x-goog-api-key': key },
     payload: JSON.stringify({ contents: [{ parts: parts }], generationConfig: { temperature: 0, responseMimeType: 'application/json' } })
   };
-  var names = gemList_(key), r = null, code = 0, i, tried = 0;
+  var names = gemList_(key).slice(), r = null, code = 0, i, tried = 0;
+  if (fast) names.sort(function (p, q) { return (/lite/.test(q) ? 1 : 0) - (/lite/.test(p) ? 1 : 0); });
+  var opt0 = opt, gc = { temperature: 0, responseMimeType: 'application/json', thinkingConfig: { thinkingBudget: 0 } };
+  opt = { method: 'post', contentType: 'application/json', muteHttpExceptions: true, headers: { 'x-goog-api-key': key }, payload: JSON.stringify({ contents: [{ parts: parts }], generationConfig: gc }) };
   for (i = 0; i < names.length && tried < 4; i++) {
     tried++;
     r = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models/' + names[i] + ':generateContent', opt); code = r.getResponseCode();
     if (code === 500 || code === 503) { Utilities.sleep(2500); r = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models/' + names[i] + ':generateContent', opt); code = r.getResponseCode(); }
+    if (code === 400) { r = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models/' + names[i] + ':generateContent', opt0); code = r.getResponseCode(); }
     if (code === 200) break;
   }
   must_(code !== 429, 'AI ni aaj ni free limit puri thai. Thodi var pachhi try karo.');
