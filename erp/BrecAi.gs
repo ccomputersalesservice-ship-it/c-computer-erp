@@ -11,6 +11,9 @@ function Brec_ai_(ctx, p) {
   } catch (e) { img = null; }
   if (!img) { var b = DriveApp.getFileById(x.FileID).getBlob(); img = { mime: b.getContentType(), b64: Utilities.base64Encode(b.getBytes()) }; }
   var prompt = 'This is a photo of a computer part (' + str_(x.Part) + '). Read the label/print on it. Return JSON only: {"brand":"","model":"","spec":"","serial":""}. spec = capacity/speed/type like "8GB DDR4 2666MHz" or "128GB SSD SATA" or "i5-8400T". serial = the serial number printed on the label, not part number. Use "" when not visible. Do not guess.';
+  var bs = {}; try { products_().forEach(function (q) { var n = String(q.Brand || '').trim(); if (n && n.length < 20) bs[n] = 1; }); } catch (e) { }
+  var bl = Object.keys(bs).slice(0, 80).join(', ');
+  if (bl) prompt += ' Logos are often stylised (for example "EVM" can look like "GVM" or "CVM"). Our shop sells these brands: ' + bl + '. If the logo looks like one of them, return that exact brand name.';
   var o = chalGemini_(key, [img], prompt, true) || {};
   return { brand: str_(o.brand).slice(0, 40), model: str_(o.model).slice(0, 60), spec: str_(o.spec).slice(0, 60), serial: str_(o.serial).slice(0, 60) };
 }
