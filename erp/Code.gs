@@ -215,6 +215,8 @@ function routes_() {
     'build.remove':   { r: 'USER',   w: true, f: Build_remove_ },
     'build.status':   { r: 'USER',   w: true, f: Build_status_ },
     'brec.list':      { r: 'USER',   f: Brec_list_ },
+    'brec.stockout':  { r: 'ADMIN', w: true, f: Brec_stockout_ },
+    'brec.stockdone': { r: 'ADMIN', f: Brec_stockdone_ },
     'brec.hisab':     { r: 'USER',   w: true, f: Brec_hisab_ },
     'brec.get':       { r: 'USER',   f: Brec_get_ },
     'brec.find':      { r: 'USER',   f: Brec_find_ },

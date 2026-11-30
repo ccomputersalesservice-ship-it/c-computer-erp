@@ -171,3 +171,43 @@ function Brec_delete_(ctx, p) {
   audit_(ctx, 'BREC_DELETED', 'BREC', r.RecID, str_(p.reason).slice(0, 100));
   return { recId: r.RecID };
 }
+
+// Hisab sale bill checked by owner -> take the sold items out of ERP stock. Only once per record.
+function Brec_stockout_(ctx, p) {
+  var r = idx_('BREC_MAIN', 'RecID')[str_(p.id)];
+  must_(r && r.Status !== 'Deleted' && r.Status !== 'Cancelled', 'Record not found.');
+  var done = all_('STOCK_MOVEMENTS').some(function (m) { return m.Type === 'HISAB_OUT' && m.RefID === r.RecID; });
+  must_(!done, 'Aa record nu stock pehla j minus thai gayu chhe.');
+  var lines = (p.lines || []).slice(0, 40);
+  must_(lines.length >= 1, 'Koi item nathi.');
+  var need = {}, ser = {};
+  lines.forEach(function (l) {
+    var pid = str_(l.productId), prod = productById_(pid), q = Math.floor(num_(l.qty));
+    must_(prod, 'Product not found.'); must_(q >= 1 && q <= 100, 'Qty barabar nathi: ' + prod.Name);
+    need[pid] = (need[pid] || 0) + q;
+    if (str_(l.serial)) { ser[pid] = (ser[pid] || []).concat(String(l.serial).split(/[,\s]+/).filter(Boolean)); }
+  });
+  var plan = [];
+  Object.keys(need).forEach(function (pid) {
+    var prod = productById_(pid), q = need[pid], s = stk_(pid);
+    must_(s.Available >= q, 'Stock ochu chhe: ' + prod.Name + ' (stock ' + s.Available + ', joiye ' + q + ').');
+    if (prod.TrackingType === 'QTY') { plan.push({ pid: pid, qty: q, items: null, name: prod.Name }); return; }
+    var items = [], used = {};
+    (ser[pid] || []).forEach(function (sn) { var it = findItem_(sn); if (it && it.ProductID === pid && it.Status === 'Available' && !used[it.ItemID] && items.length < q) { items.push(it); used[it.ItemID] = 1; } });
+    all_('SERIAL_REGISTER').forEach(function (it) { if (items.length < q && it.ProductID === pid && it.Status === 'Available' && !used[it.ItemID]) { items.push(it); used[it.ItemID] = 1; } });
+    must_(items.length >= q, 'Serial item pura nathi: ' + prod.Name);
+    plan.push({ pid: pid, qty: q, items: items, name: prod.Name });
+  });
+  var out = [];
+  plan.forEach(function (x) {
+    if (!x.items) stockOp_(ctx, { pid: x.pid, type: 'HISAB_OUT', qty: x.qty, ref: r.RecID, note: 'Hisab bill ' + r.RecID });
+    else x.items.forEach(function (it) { itemStatus_(it, 'Sold', { BuildID: r.RecID }); stockOp_(ctx, { pid: x.pid, type: 'HISAB_OUT', qty: 1, itemId: it.ItemID, mfr: it.MfrSerial, ref: r.RecID, note: 'Hisab bill ' + r.RecID }); });
+    out.push({ name: x.name, qty: x.qty });
+  });
+  audit_(ctx, 'BREC_STOCKOUT', 'BREC', r.RecID, out.map(function (o) { return o.name + ' x' + o.qty; }).join(', ').slice(0, 300));
+  return { recId: r.RecID, out: out };
+}
+// has the stock of this record already been taken out? (used by the screen)
+function Brec_stockdone_(ctx, p) {
+  return { done: all_('STOCK_MOVEMENTS').some(function (m) { return m.Type === 'HISAB_OUT' && m.RefID === str_(p.id); }) };
+}

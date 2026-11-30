@@ -1,0 +1,269 @@
+/** Stock.gs - the ONLY place where stock numbers change, plus serial register & scan lookup */
+
+var STOCK_FIELDS = ['Physical', 'Available', 'Reserved', 'Sold', 'Returned', 'Damaged'];
+// Physical = Available + Reserved + Returned + Damaged  (goods inside the shop)
+// Sold = units with customers.
+var MOVE_DELTA = {
+  PURCHASE_IN:     function (q) { return { Physical: q, Available: q }; },
+  OPENING_IN:      function (q) { return { Physical: q, Available: q }; },
+  RESERVE:         function (q) { return { Available: -q, Reserved: q }; },
+  RELEASE:         function (q) { return { Available: q, Reserved: -q }; },
+  DELIVER:         function (q) { return { Reserved: -q, Physical: -q, Sold: q }; },
+  RETURN_IN:       function (q) { return { Sold: -q, Returned: q, Physical: q }; },
+  INSPECT_OK:      function (q) { return { Returned: -q, Available: q }; },
+  INSPECT_DAMAGED: function (q) { return { Returned: -q, Damaged: q }; },
+  DAMAGE:          function (q) { return { Available: -q, Damaged: q }; },
+  WRITE_OFF:       function (q) { return { Damaged: -q, Physical: -q }; },
+  BUILD_USE:       function (q) { return { Available: -q, Physical: -q }; },
+  BUILD_RELEASE:   function (q) { return { Available: q, Physical: q }; },
+  BUILD_SOLD:      function (q) { return { Sold: q }; },
+  ADJUST_PLUS:     function (q) { return { Available: q, Physical: q }; },
+  ADJUST_MINUS:    function (q) { return { Available: -q, Physical: -q }; },
+  HISAB_OUT:       function (q) { return { Available: -q, Physical: -q, Sold: q }; }
+};
+
+function stk_(pid) {
+  var m = stockMap_(), s = m[pid];
+  if (!s) s = add_('STOCK_REGISTER', { ProductID: pid, Physical: 0, Available: 0, Reserved: 0, Sold: 0, Returned: 0, Damaged: 0, UpdatedAt: now_() });
+  return s;
+}
+/**
+ * spec: {pid, type, qty, itemId, mfr, ref, note}
+ * Applies the stock change, refuses negative stock, writes the permanent movement row.
+ */
+function stockOp_(ctx, spec) {
+  var q = Math.floor(num_(spec.qty));
+  if (!(q >= 1)) throw new Error('stockOp_: bad qty');
+  var fn = MOVE_DELTA[spec.type];
+  if (!fn) throw new Error('stockOp_: bad type ' + spec.type);
+  var s = stk_(spec.pid), prev = s.Available, d = fn(q), pr = productById_(spec.pid);
+  Object.keys(d).forEach(function (k) { s[k] = num_(s[k]) + d[k]; });
+  STOCK_FIELDS.forEach(function (f) {
+    must_(s[f] >= 0, 'Not enough stock' + (pr ? ' for ' + pr.Name : '') + '. Stock cannot go below zero.');
+  });
+  if (s.Physical !== s.Available + s.Reserved + s.Returned + s.Damaged) throw new Error('Stock invariant broken for ' + spec.pid);
+  s.UpdatedAt = now_();
+  save_('STOCK_REGISTER', s);
+  add_('STOCK_MOVEMENTS', {
+    MoveID: nextId_('MOV'), DateTime: now_(), ProductID: spec.pid, Qty: q, ItemID: spec.itemId || '', MfrSerial: spec.mfr || '',
+    Type: spec.type, StaffName: ctx ? ctx.name : '', RefID: spec.ref || '', PrevAvailable: prev, NewAvailable: s.Available, Note: str_(spec.note).slice(0, 200)
+  });
+  return s;
+}
+
+// ---------- serial / item register ----------
+function serialMap_() {
+  if (G.sm) return G.sm;
+  var m = {};
+  all_('SERIAL_REGISTER').forEach(function (it) { if (it.MfrSerial) m[up_(it.MfrSerial)] = it; });
+  G.sm = m;
+  return m;
+}
+function itemStatus_(it, status, extra) {
+  it.Status = status; it.UpdatedAt = now_();
+  if (extra) Object.keys(extra).forEach(function (k) { it[k] = extra[k]; });
+  save_('SERIAL_REGISTER', it);
+}
+/** Creates item records + stock for received goods. Returns created items. */
+function receiveGoods_(ctx, prod, qty, serials, purchaseId, type, note) {
+  qty = Math.floor(num_(qty));
+  must_(qty >= 1, 'Quantity must be 1 or more.');
+  if (prod.TrackingType === 'QTY') {
+    stockOp_(ctx, { pid: prod.ProductID, type: type, qty: qty, ref: purchaseId, note: note });
+    return [];
+  }
+  serials = (serials || []).map(str_).filter(Boolean);
+  if (prod.TrackingType === 'SERIAL') must_(serials.length === qty, prod.Name + ': enter exactly ' + qty + ' serial number(s). You entered ' + serials.length + '.');
+  else must_(serials.length === 0 || serials.length === qty, prod.Name + ': serial count must match quantity (or leave blank).');
+  var sm = serialMap_(), seen = {};
+  serials.forEach(function (sn) {
+    var k = up_(sn);
+    must_(/^[A-Za-z0-9._\/\-]{3,40}$/.test(sn), 'Serial "' + sn + '" has invalid characters.');
+    must_(!seen[k], 'Serial ' + sn + ' is repeated in this entry.');
+    must_(!sm[k], 'Serial ' + sn + ' is already registered (' + (sm[k] ? sm[k].ItemID : '') + ').');
+    seen[k] = 1;
+  });
+  var ids = nextIds_('ITM', qty), out = [];
+  for (var i = 0; i < qty; i++) {
+    var it = add_('SERIAL_REGISTER', {
+      ItemID: ids[i], ProductID: prod.ProductID, MfrSerial: serials[i] || '', Barcode: itemBarcode_(ids[i]),
+      PurchaseID: purchaseId, Status: 'Available', OrderID: '', BuildID: '', CreatedAt: now_(), UpdatedAt: now_()
+    });
+    if (serials[i]) sm[up_(serials[i])] = it;
+    stockOp_(ctx, { pid: prod.ProductID, type: type, qty: 1, itemId: ids[i], mfr: serials[i] || '', ref: purchaseId, note: note });
+    out.push({ itemId: ids[i], serial: serials[i] || '', barcode: it.Barcode, productId: prod.ProductID });
+  }
+  return out;
+}
+
+function itemOut_(it) {
+  var p = productById_(it.ProductID) || {};
+  return {
+    itemId: it.ItemID, serial: it.MfrSerial, barcode: it.Barcode, productId: it.ProductID, productName: p.Name || '', model: p.Model || '',
+    status: it.Status, purchaseId: it.PurchaseID, orderId: it.OrderID, buildId: it.BuildID, createdAt: it.CreatedAt
+  };
+}
+function Serial_list_(ctx, p) {
+  var q = str_(p.q).toLowerCase(), st = str_(p.status), pid = str_(p.productId);
+  var size = Math.min(Math.max(num_(p.size) || 25, 5), 100), page = Math.max(num_(p.page) || 1, 1);
+  var rows = all_('SERIAL_REGISTER').filter(function (it) {
+    if (st && it.Status !== st) return false;
+    if (pid && it.ProductID !== pid) return false;
+    if (q) {
+      var pr = productById_(it.ProductID);
+      var hay = (it.ItemID + ' ' + it.MfrSerial + ' ' + it.Barcode + ' ' + it.OrderID + ' ' + (pr ? pr.Name + ' ' + pr.Model : '')).toLowerCase();
+      if (!matchTokens_(hay, q)) return false;
+    }
+    return true;
+  });
+  rows.sort(function (a, b) { return a.ItemID < b.ItemID ? 1 : -1; });
+  return { rows: rows.slice((page - 1) * size, page * size).map(itemOut_), total: rows.length, page: page, size: size };
+}
+function findItem_(code) {
+  code = str_(code);
+  if (!code) return null;
+  var map = idx_('SERIAL_REGISTER', 'ItemID');
+  var m;
+  if ((m = code.match(/^CC-ITM-(\d+)$/i))) return map['CC-ITM-' + pad_(Number(m[1]), 5)] || null;
+  if (/^90\d{8}$/.test(code)) return map['CC-ITM-' + pad_(Number(code.slice(2)), 5)] || null;
+  return serialMap_()[up_(code)] || null;
+}
+function Serial_item_(ctx, p) {
+  var it = findItem_(p.code);
+  must_(it, 'Item not found.');
+  var out = itemOut_(it);
+  out.history = tail_('STOCK_MOVEMENTS', 4000).filter(function (m) { return m.ItemID === it.ItemID; }).reverse().slice(0, 30).map(moveOut_);
+  return out;
+}
+function Serial_free_(ctx, p) {
+  var pid = str_(p.productId);
+  return all_('SERIAL_REGISTER').filter(function (it) { return it.ProductID === pid && it.Status === 'Available'; })
+    .slice(0, 300).map(function (it) { return { itemId: it.ItemID, serial: it.MfrSerial, barcode: it.Barcode }; });
+}
+
+// ---------- scan lookup (fast path) ----------
+function Scan_lookup_(ctx, p) {
+  var code = str_(p.code);
+  must_(code, 'Nothing scanned.');
+  var it = null, prod = null;
+  if (/^CC-ITM-\d+$/i.test(code) || /^90\d{8}$/.test(code)) it = findItem_(code);
+  if (!it) {
+    var low = code.toLowerCase(), list = products_();
+    for (var i = 0; i < list.length; i++) {
+      var x = list[i];
+      if (x.Barcode === code || x.ProductID.toLowerCase() === low || (x.SKU && x.SKU.toLowerCase() === low)) { prod = x; break; }
+    }
+  }
+  if (!it && !prod) it = findItem_(code);
+  if (it) prod = productById_(it.ProductID);
+  if (!prod) return { kind: 'UNKNOWN', code: code };
+  var o = {}; Object.keys(prod).forEach(function (k) { if (k !== '_s') o[k] = prod[k]; });
+  o.stock = stockOut_(stockMap_()[prod.ProductID]);
+  return { kind: it ? 'ITEM' : 'PRODUCT', code: code, product: o, item: it ? itemOut_(it) : null };
+}
+
+// ---------- stock views ----------
+function Stock_list_(ctx, p) {
+  var q = str_(p.q), cat = str_(p.category), low = !!p.low;
+  var size = Math.min(Math.max(num_(p.size) || 30, 5), 100), page = Math.max(num_(p.page) || 1, 1);
+  var sm = stockMap_();
+  var rows = products_().filter(function (x) {
+    if (x.Active !== 'YES' && !p.inactive) return false;
+    if (cat && x.Category !== cat) return false;
+    if (q && !matchTokens_(x._s, q)) return false;
+    if (low && !(x.ReorderLevel > 0 && num_(sm[x.ProductID] && sm[x.ProductID].Available) <= x.ReorderLevel)) return false;
+    return true;
+  });
+  rows.sort(function (a, b) { return a.Name < b.Name ? -1 : 1; });
+  var tot = { physical: 0, available: 0, reserved: 0, sold: 0, returned: 0, damaged: 0 };
+  rows.forEach(function (x) { var s = stockOut_(sm[x.ProductID]); Object.keys(tot).forEach(function (k) { tot[k] += s[k]; }); });
+  return {
+    total: rows.length, page: page, size: size, totals: tot,
+    rows: rows.slice((page - 1) * size, page * size).map(function (x) {
+      return { ProductID: x.ProductID, Name: x.Name, Category: x.Category, Brand: x.Brand, Model: x.Model, TrackingType: x.TrackingType, ReorderLevel: x.ReorderLevel, stock: stockOut_(sm[x.ProductID]) };
+    })
+  };
+}
+function moveOut_(m) {
+  var pr = productById_(m.ProductID);
+  return { id: m.MoveID, dt: m.DateTime, productId: m.ProductID, product: pr ? pr.Name : m.ProductID, qty: m.Qty, itemId: m.ItemID, serial: m.MfrSerial, type: m.Type, staff: m.StaffName, ref: m.RefID, prev: m.PrevAvailable, next: m.NewAvailable, note: m.Note };
+}
+function Stock_moves_(ctx, p) {
+  var pid = str_(p.productId), type = str_(p.type), q = str_(p.q).toLowerCase(), from = str_(p.from), to = str_(p.to);
+  var size = Math.min(Math.max(num_(p.size) || 30, 5), 100), page = Math.max(num_(p.page) || 1, 1);
+  var rows = tail_('STOCK_MOVEMENTS', 5000).filter(function (m) {
+    if (pid && m.ProductID !== pid) return false;
+    if (type && m.Type !== type) return false;
+    if (from && m.DateTime.slice(0, 10) < from) return false;
+    if (to && m.DateTime.slice(0, 10) > to) return false;
+    if (q) { var pr = productById_(m.ProductID); if (!matchTokens_((m.ItemID + ' ' + m.MfrSerial + ' ' + m.RefID + ' ' + m.StaffName + ' ' + (pr ? pr.Name : '')).toLowerCase(), q)) return false; }
+    return true;
+  }).reverse();
+  return { rows: rows.slice((page - 1) * size, page * size).map(moveOut_), total: rows.length, page: page, size: size };
+}
+
+// ---------- damage / inspection / write-off ----------
+function Stock_damage_(ctx, p) {
+  var pid = str_(p.productId), prod = productById_(pid);
+  must_(prod, 'Product not found.');
+  must_(str_(p.note).length >= 3, 'Write a short reason for the damage.');
+  if (prod.TrackingType === 'QTY') {
+    var q = Math.floor(num_(p.qty)); must_(q >= 1, 'Enter quantity.');
+    stockOp_(ctx, { pid: pid, type: 'DAMAGE', qty: q, note: p.note });
+  } else {
+    var it = findItem_(p.itemId); must_(it && it.ProductID === pid, 'Choose the item.');
+    must_(it.Status === 'Available', 'Only Available items can be marked damaged (this one is ' + it.Status + ').');
+    itemStatus_(it, 'Damaged');
+    stockOp_(ctx, { pid: pid, type: 'DAMAGE', qty: 1, itemId: it.ItemID, mfr: it.MfrSerial, note: p.note });
+  }
+  audit_(ctx, 'STOCK_DAMAGE', 'PRODUCT', pid, str_(p.note));
+  return true;
+}
+function Stock_inspect_(ctx, p) {
+  var pid = str_(p.productId), prod = productById_(pid);
+  must_(prod, 'Product not found.');
+  var ok = up_(p.result) === 'OK', type = ok ? 'INSPECT_OK' : 'INSPECT_DAMAGED';
+  if (prod.TrackingType === 'QTY') {
+    var q = Math.floor(num_(p.qty)); must_(q >= 1, 'Enter quantity.');
+    stockOp_(ctx, { pid: pid, type: type, qty: q, note: p.note });
+  } else {
+    var it = findItem_(p.itemId); must_(it && it.ProductID === pid, 'Choose the item.');
+    must_(it.Status === 'Returned', 'This item is not waiting for inspection.');
+    itemStatus_(it, ok ? 'Available' : 'Damaged');
+    stockOp_(ctx, { pid: pid, type: type, qty: 1, itemId: it.ItemID, mfr: it.MfrSerial, note: p.note });
+  }
+  audit_(ctx, 'RETURN_INSPECTED', 'PRODUCT', pid, up_(p.result));
+  return true;
+}
+function Stock_writeoff_(ctx, p) {
+  var pid = str_(p.productId), prod = productById_(pid);
+  must_(prod, 'Product not found.');
+  must_(str_(p.note).length >= 3, 'Write a short reason.');
+  if (prod.TrackingType === 'QTY') {
+    var q = Math.floor(num_(p.qty)); must_(q >= 1, 'Enter quantity.');
+    stockOp_(ctx, { pid: pid, type: 'WRITE_OFF', qty: q, note: p.note });
+  } else {
+    var it = findItem_(p.itemId); must_(it && it.ProductID === pid, 'Choose the item.');
+    must_(it.Status === 'Damaged', 'Only Damaged items can be written off.');
+    itemStatus_(it, 'WrittenOff');
+    stockOp_(ctx, { pid: pid, type: 'WRITE_OFF', qty: 1, itemId: it.ItemID, mfr: it.MfrSerial, note: p.note });
+  }
+  audit_(ctx, 'STOCK_WRITEOFF', 'PRODUCT', pid, str_(p.note));
+  return true;
+}
+
+// ---------- opening stock (only after audit + owner approval) ----------
+function Stock_opening_(ctx, p) {
+  must_(p.approved === true, 'Tick the box: stock audit done and owner approved.');
+  var rows = p.rows || [];
+  must_(rows.length >= 1 && rows.length <= 200, 'Add 1 to 200 rows.');
+  var done = [], pmap = idx_('PRODUCT_MASTER', 'ProductID'), ref = 'OPENING-' + today_();
+  rows.forEach(function (r) {
+    var prod = pmap[str_(r.productId)];
+    must_(prod, 'Product ' + r.productId + ' not found.');
+    var created = receiveGoods_(ctx, prod, r.qty, r.serials, ref, 'OPENING_IN', 'Opening stock');
+    done.push({ productId: prod.ProductID, name: prod.Name, qty: Math.floor(num_(r.qty)), items: created });
+  });
+  audit_(ctx, 'OPENING_STOCK', 'STOCK', ref, rows.length + ' rows');
+  return done;
+}

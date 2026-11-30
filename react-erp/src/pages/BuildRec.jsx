@@ -1,8 +1,9 @@
 /* ================= Build Record: serial number or photo for every part sold (same logic as JS_BuildRec.html) ================= */
 import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { openBrecSale } from './BrecSale.jsx';
-import { Box, Button, Stack, TextField, Typography, Paper, Chip, Alert, IconButton, Checkbox, FormControlLabel, Autocomplete, Snackbar, CircularProgress, Table, TableBody, TableRow, TableCell, TableHead, TableContainer } from '@mui/material';
+import { Box, Button, Stack, TextField, Typography, Paper, Chip, Alert, IconButton, Checkbox, FormControlLabel, Autocomplete, Snackbar, CircularProgress, Table, TableBody, TableRow, TableCell, TableHead, TableContainer, Select, MenuItem } from '@mui/material';
 import AddIcon from '@mui/icons-material/Add';
+import { aiFindProducts } from './AiAgents.jsx';
 import { pdfToImageBlob } from '../docs/pdfparse.js';
 import CameraAltIcon from '@mui/icons-material/CameraAlt';
 import CloseIcon from '@mui/icons-material/Close';
@@ -101,6 +102,15 @@ function HisabBody({ v, rec }) {
         const parts = (b.parts || []).filter(x => x.part !== 'Challan' && x.part !== 'Hisab Bill');
         const res = parts.map(x => { const sn = String(x.serial || '').toLowerCase().replace(/[^a-z0-9]/g, ''); let ok = !!sn && hay.indexOf(sn) >= 0; if (!ok) { const tk = [x.brand, x.spec].join(' ').toLowerCase().split(/[^a-z0-9]+/).filter(t => t.length >= 3); ok = tk.length > 0 && tk.filter(t => hay.indexOf(t) >= 0).length >= Math.min(2, tk.length); } return { n: x.part + (x.brand ? ' · ' + x.brand : ''), ok }; });
         v.cmp = { bill: lines.length, res };
+        v.sd = (await api('brec.stockdone', { id: rec }, { loader: false })).done;
+        const sr = [];
+        for (const l of lines) {
+          const name = [l.desc, l.brand, l.model].filter(Boolean).join(' ').replace(/\s+/g, ' ').trim();
+          let m = []; try { m = await aiFindProducts({ q: name.split(' ').slice(0, 4).join(' ') }); } catch (e) { m = []; }
+          if (!m.length && l.model) { try { m = await aiFindProducts({ q: String(l.model) }); } catch (e) { m = []; } }
+          sr.push({ name, qty: Math.max(1, +l.qty || 1), serial: l.serial || '', m: m.slice(0, 5), pick: m[0] ? m[0].id : '' });
+        }
+        v.sr = sr;
       }
     } catch (e) { toast(e.message || 'Photo vanchai nahi', 'bad'); }
     v.busy = false; f(n => n + 1);
@@ -112,6 +122,15 @@ function HisabBody({ v, rec }) {
       <Alert severity="success">Entry thai gai chhe, karan lakhvanu nathi.</Alert>
       <Button variant="outlined" color={v.du ? 'success' : 'primary'} startIcon={<CameraAltIcon />} disabled={v.busy} onClick={pick}>{v.busy ? 'Bill vanchi rahyo chhu...' : v.du ? '✅ Hisab Bill photo add thayo (fari lo)' : 'Hisab nu Sale Bill upload karo (photo ya PDF)'}</Button>
       {v.th && <Box component="img" src={v.th} sx={{ maxHeight: 90, borderRadius: 1, alignSelf: 'flex-start' }} />}
+      {v.sr && (v.sd ? <Alert severity="info">Aa record nu stock pehla j minus thai gayu chhe.</Alert> : <Paper variant="outlined" sx={{ p: 1.2 }}>
+        <Typography fontWeight={800} variant="body2">📦 Stock minus karo (check karo, pachhi button dabavo)</Typography>
+        <Stack gap={1} sx={{ mt: 1 }}>{v.sr.map((r, i) => { const x = r.m.find(y => y.id === r.pick); return <Box key={i} sx={{ borderBottom: '1px solid #eee', pb: 1 }}>
+          <Typography variant="body2" fontWeight={700}>{r.name} × {r.qty}</Typography>
+          {r.m.length ? <Select size="small" fullWidth value={r.pick} onChange={e => { r.pick = e.target.value; f(n => n + 1); }} displayEmpty><MenuItem value="">- minus na karo -</MenuItem>{r.m.map(y => <MenuItem key={y.id} value={y.id}>{y.name.slice(0, 40)} ({y.avail} stock)</MenuItem>)}</Select> : <Chip size="small" color="error" label="ERP ma nathi" />}
+          {x && <Chip size="small" sx={{ mt: .5 }} color={x.avail >= r.qty ? 'success' : 'error'} label={x.avail >= r.qty ? 'Stock ma che (' + x.avail + ')' : 'Stock ochu (' + x.avail + ')'} />}
+        </Box>; })}</Stack>
+        <Button fullWidth color="warning" variant="contained" sx={{ mt: 1 }} onClick={() => work(async () => { const lines = v.sr.filter(r => r.pick).map(r => ({ productId: r.pick, qty: r.qty, serial: r.serial })); if (!lines.length) return toast('Koi item pasand nathi karyo.', 'bad'); await api('brec.stockout', { id: rec, lines }, { rid: rid(), loader: true }); v.sd = true; toast('Stock minus thai gayu ✅', 'ok'); f(n => n + 1); })}>Stock minus karo</Button>
+      </Paper>)}
       {v.cmp && <Alert severity={v.cmp.res.every(r => r.ok) ? 'success' : 'warning'}>Bill ma {v.cmp.bill} item vanchya. Build Record ma {v.cmp.res.length} part: <b>{v.cmp.res.filter(r => r.ok).length} bill ma malya</b>{v.cmp.res.some(r => !r.ok) ? ', nathi malya: ' + v.cmp.res.filter(r => !r.ok).map(r => r.n).join(', ') : ' - badhu barobar chhe ✅'}</Alert>}
     </>}
   </Stack>;
