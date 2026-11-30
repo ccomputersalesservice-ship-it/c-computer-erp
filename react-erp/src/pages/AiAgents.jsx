@@ -3,7 +3,7 @@
    and purchase list. Nothing is saved from here: the owner presses Save on the existing screens. No API keys in this file. ===== */
 import React, { useEffect, useRef, useState } from 'react';
 import { Box, Button, Chip, IconButton, MenuItem, Paper, Select, Stack, TextField, Typography, Alert } from '@mui/material';
-import { api, S, inr, isAdmin, toast } from '../lib/core.js';
+import { api, S, inr, isAdmin, toast, shrinkImage } from '../lib/core.js';
 import { go } from '../lib/nav.js';
 import { POS } from './POS.jsx';
 import { openImport } from './PurImport.jsx';
@@ -113,9 +113,41 @@ export function AiSalesPage({ params }) {
     if (!p.q && !p.max) { setRes([]); return; }
     setRes(await aiFindProducts({ q: p.q || (p.max ? 'laptop' : ''), max: p.max }));
   };
-  const add = x => { addToPos(x); setCart(POS.cart.length); toast(x.name + ' added'); };
+  const [scan, setScan] = useState(null), [scanBusy, setScanBusy] = useState(false);
+  const add = (x, n) => { for (let i = 0; i < (n || 1); i++) addToPos(x); setCart(POS.cart.length); toast(x.name + ' added'); };
+  const photo = async f => {
+    if (!/^image\//.test(f.type)) return toast('Photo (image) j upload karo.', 'bad');
+    setScanBusy(true); setScan(null);
+    try {
+      const url = await shrinkImage(f, 1600, 0.8);
+      const r = await api('chal.scan', { images: [url] }, { loader: false }), fl = r.fields || {};
+      const lines = (fl.lines || []).filter(l => String(l.desc || l.model || '').trim());
+      if (!lines.length) { setScanBusy(false); return toast('Photo mathi item vanchaya nahi. Saaf, sidhu photo lo.', 'bad'); }
+      const rows = [];
+      for (const l of lines) {
+        const name = [l.desc, l.brand, l.model].filter(Boolean).join(' ').replace(/\s+/g, ' ').trim();
+        let m = []; try { m = await aiFindProducts({ q: name.split(' ').slice(0, 4).join(' ') }); } catch (e) { m = []; }
+        if (!m.length && l.model) { try { m = await aiFindProducts({ q: String(l.model) }); } catch (e) { m = []; } }
+        rows.push({ name, qty: Math.max(1, +l.qty || 1), serial: l.serial || '', m: m.slice(0, 5), pick: m[0] ? m[0].id : '' });
+      }
+      setScan({ cust: (fl.customer || {}), rows });
+    } catch (e) { toast(e.message || 'Error', 'bad'); }
+    setScanBusy(false);
+  };
+  const addAll = () => { let n = 0; scan.rows.forEach(r => { const x = r.m.find(y => y.id === r.pick); if (x && x.avail > 0) { add(x, r.qty); n++; } }); if (scan.cust && scan.cust.name) POS.cust = { name: scan.cust.name, mobile: String(scan.cust.mobile || ''), address: scan.cust.address || '' }; toast(n + ' item POS ma add thaya', n ? 'ok' : 'bad'); };
   return <Shell title="AI Sales Agent" sub="Customer Need → Product Suggestion → Quotation → Sales Bill" params={params} onAsk={ask}
-    hint="Jem ke: Dell 5420 nu bill banav · ₹25,000 sudhina Laptop · tamari bhasha ma bolo" onPhoto={() => toast('Photo thi product olkhvu mate Gemini key jaruri chhe. Key pachhi chalu thase.', 'bad')}>
+    hint="Jem ke: Dell 5420 nu bill banav · ₹25,000 sudhina Laptop · tamari bhasha ma bolo" onPhoto={photo}>
+    {scanBusy && <Alert severity="info" sx={{ mb: 1 }}>📷 Challan / bill vanchu chhu... 10-20 second lagse.</Alert>}
+    {scan && <Paper sx={{ p: 1.5, mb: 2, border: '2px solid #16a34a' }}>
+      <Typography fontWeight={800} sx={{ mb: .5 }}>📷 Photo mathi vanchyu{scan.cust && scan.cust.name ? ' · Customer: ' + scan.cust.name + (scan.cust.mobile ? ' · ' + scan.cust.mobile : '') : ''}</Typography>
+      <Typography variant="caption" color="text.secondary">Darek item nu ERP product barabar chhe ke nahi te check karo. Khotu hoy to dropdown ma biju pasand karo.</Typography>
+      <Stack gap={1} sx={{ mt: 1 }}>{scan.rows.map((r, i) => { const x = r.m.find(y => y.id === r.pick); return <Paper key={i} variant="outlined" sx={{ p: 1, display: 'flex', gap: 1, alignItems: 'center', flexWrap: 'wrap' }}>
+        <Box sx={{ flex: 1, minWidth: 160 }}><Typography fontWeight={700} variant="body2">{r.name} × {r.qty}</Typography>{r.serial && <Typography variant="caption">Serial: {r.serial}</Typography>}</Box>
+        {r.m.length ? <Select size="small" value={r.pick} onChange={e => { r.pick = e.target.value; setScan({ ...scan }); }} sx={{ minWidth: 220, maxWidth: 320 }}>{r.m.map(y => <MenuItem key={y.id} value={y.id}>{y.name.slice(0, 40)} ({y.avail} stock)</MenuItem>)}</Select> : <Chip size="small" color="error" label="ERP ma nathi" />}
+        {x && <Chip size="small" color={x.avail >= r.qty ? 'success' : 'error'} label={x.avail >= r.qty ? '✅ Stock ma che (' + x.avail + ')' : '❌ Stock ma nathi - magvo padse'} />}
+      </Paper>; })}</Stack>
+      <Button variant="contained" sx={{ mt: 1.5 }} onClick={addAll}>Badha stock vala item POS ma add karo →</Button>
+    </Paper>}
     {info && info.intent !== 'find' && <Alert severity="info" sx={{ mb: 1 }}>{info.intent === 'bill' ? 'Bill mate' : 'Quotation mate'} product pasand karo → niche "POS ma kholo". Customer, serial ane Save tya thi (tame Approve karo tyare j save thase).</Alert>}
     {res && !res.length && <Alert severity="warning">Koi product nathi malyu. Biju naam lakho.</Alert>}
     {res && res.length > 0 && <Stack gap={1}>{res.map(x => <Paper key={x.id} sx={{ p: 1.2, display: 'flex', alignItems: 'center', gap: 1.5, flexWrap: 'wrap' }}>
