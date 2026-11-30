@@ -3,6 +3,7 @@ import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { openBrecSale } from './BrecSale.jsx';
 import { Box, Button, Stack, TextField, Typography, Paper, Chip, Alert, IconButton, Checkbox, FormControlLabel, Autocomplete, Snackbar, CircularProgress, Table, TableBody, TableRow, TableCell, TableHead, TableContainer } from '@mui/material';
 import AddIcon from '@mui/icons-material/Add';
+import { pdfToImageBlob } from '../docs/pdfparse.js';
 import CameraAltIcon from '@mui/icons-material/CameraAlt';
 import CloseIcon from '@mui/icons-material/Close';
 import QrCodeScannerIcon from '@mui/icons-material/QrCodeScanner';
@@ -81,10 +82,11 @@ function brHisab(x, after) {
 function HisabBody({ v, rec }) {
   const [, f] = useState(0);
   const pick = async () => {
-    const fl = await pickFile(true); if (!fl) return;
+    let fl = await pickFile(false, 'image/*,application/pdf'); if (!fl) return;
     v.busy = true; v.cmp = null; f(n => n + 1);
     try {
-      [v.du, v.th] = await shrinkPair(fl, 1200, 0.7, 150, 0.6);
+      if (/pdf/i.test(fl.type) || /\.pdf$/i.test(fl.name || '')) fl = await pdfToImageBlob(fl);
+      [v.du, v.th] = await shrinkPair(fl, 1600, 0.75, 150, 0.6);
       if (isAdmin()) {
         const [sc, b] = await Promise.all([api('chal.scan', { images: [v.du] }, { loader: false }), api('brec.get', { id: rec }, { loader: false })]);
         const lines = ((sc.fields || {}).lines || []).filter(l => String(l.desc || l.model || '').trim());
@@ -101,7 +103,7 @@ function HisabBody({ v, rec }) {
     <Stack direction="row" gap={1}><Button fullWidth size="large" variant={v.done === 'YES' ? 'contained' : 'outlined'} color="success" onClick={() => { v.done = 'YES'; f(n => n + 1); }}>✅ Yes - entry thai gai</Button><Button fullWidth size="large" variant={v.done === 'NO' ? 'contained' : 'outlined'} color="error" onClick={() => { v.done = 'NO'; f(n => n + 1); }}>❌ No - baki chhe</Button></Stack>
     {v.done === 'NO' ? <TextField label="Kem baki chhe? (karan lakho) *" placeholder="example: bill no malyo nathi / aavta kal karish" multiline minRows={2} value={v.note} onChange={e => { v.note = e.target.value; f(n => n + 1); }} inputProps={{ maxLength: 200 }} /> : <>
       <Alert severity="success">Entry thai gai chhe, karan lakhvanu nathi.</Alert>
-      <Button variant="outlined" color={v.du ? 'success' : 'primary'} startIcon={<CameraAltIcon />} disabled={v.busy} onClick={pick}>{v.busy ? 'Bill vanchi rahyo chhu...' : v.du ? '✅ Hisab Bill photo add thayo (fari lo)' : 'Hisab nu Sale Bill photo upload karo'}</Button>
+      <Button variant="outlined" color={v.du ? 'success' : 'primary'} startIcon={<CameraAltIcon />} disabled={v.busy} onClick={pick}>{v.busy ? 'Bill vanchi rahyo chhu...' : v.du ? '✅ Hisab Bill photo add thayo (fari lo)' : 'Hisab nu Sale Bill upload karo (photo ya PDF)'}</Button>
       {v.th && <Box component="img" src={v.th} sx={{ maxHeight: 90, borderRadius: 1, alignSelf: 'flex-start' }} />}
       {v.cmp && <Alert severity={v.cmp.res.every(r => r.ok) ? 'success' : 'warning'}>Bill ma {v.cmp.bill} item vanchya. Build Record ma {v.cmp.res.length} part: <b>{v.cmp.res.filter(r => r.ok).length} bill ma malya</b>{v.cmp.res.some(r => !r.ok) ? ', nathi malya: ' + v.cmp.res.filter(r => !r.ok).map(r => r.n).join(', ') : ' - badhu barobar chhe ✅'}</Alert>}
     </>}

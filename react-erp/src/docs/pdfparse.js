@@ -155,6 +155,20 @@ export async function piPdfPages(file) {
   }
   return pages;
 }
+/** PDF (first 3 pages) -> one stacked JPEG Blob, so a PDF bill can be read / saved like a photo. */
+export async function pdfToImageBlob(file) {
+  if (!window.pdfjsLib) { await qLoadJs(['https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js', 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js']); }
+  window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+  const pdf = await window.pdfjsLib.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise, cs = [];
+  for (let n = 1; n <= Math.min(pdf.numPages, 3); n++) {
+    const pg = await pdf.getPage(n), v0 = pg.getViewport({ scale: 1 }), v = pg.getViewport({ scale: 1100 / v0.width }), c = document.createElement('canvas');
+    c.width = Math.round(v.width); c.height = Math.round(v.height); const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
+    await pg.render({ canvasContext: g, viewport: v }).promise; cs.push(c);
+  }
+  const out = document.createElement('canvas'); out.width = cs[0].width; out.height = cs.reduce((a, c) => a + c.height, 0);
+  const og = out.getContext('2d'); let y = 0; cs.forEach(c => { og.drawImage(c, 0, y); y += c.height; });
+  return await new Promise(r => out.toBlob(r, 'image/jpeg', 0.85));
+}
 export async function piSha(file) { try { const h = await crypto.subtle.digest('SHA-256', await file.arrayBuffer()); return Array.from(new Uint8Array(h)).map(b => b.toString(16).padStart(2, '0')).join(''); } catch (e) { return ''; } }
 export const piDataUrl = f => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = no; r.readAsDataURL(f); });
 
