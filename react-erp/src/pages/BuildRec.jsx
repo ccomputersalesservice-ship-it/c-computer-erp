@@ -71,7 +71,7 @@ export default function BuildRec() {
     <Stack direction="row" gap={1} flexWrap="wrap" sx={{ mb: 2 }}><TextField placeholder="Customer / mobile / ID" onChange={e => qd(e.target.value)} sx={{ flex: 1, minWidth: 200, bgcolor: '#fff' }} /><TextField placeholder="Serial number thi shodho" onChange={e => sf(e.target.value)} sx={{ flex: 1, minWidth: 200, bgcolor: '#fff' }} /></Stack>
     {find && (find.err ? <Alert severity="error">{find.err}</Alert> : find.length ? <Box sx={{ mb: 2 }}><DataTable rows={find} onRow={x => openBrec(x.recId)} cols={[{ h: 'Serial', k: x => <b>{x.serial}</b> }, { h: 'Part', k: x => x.part + (x.brand ? ' · ' + x.brand : '') }, { h: 'Customer', k: x => <>{x.customer}{x.mobile && <><br /><small>{x.mobile}</small></>}</> }, { h: 'Staff / Time', k: x => <><b>{x.by}</b><br /><small>{dtm('', x.date)}</small></> }, { h: 'Status', k: x => x.status === 'Active' ? <Chip size="small" color="success" label="Active" /> : <Chip size="small" label="Replaced" /> }]} /></Box> : <Alert severity="info" sx={{ mb: 2 }}>Aa serial malyo nahi.</Alert>)}
     {r && <Stack direction="row" gap={1} flexWrap="wrap" alignItems="center" sx={{ mb: 1.5 }}>{[['', 'Badha'], ['NO', '❌ Hisab ma baki (' + (r.some(x => x.hisab === undefined) ? '…' : r.filter(x => x.hisab !== 'YES' && x.status !== 'Cancelled').length) + ')'], ['YES', '✅ Hisab ma thai gayu']].map(([v, l]) => <Chip key={v} label={l} color={hf === v ? 'primary' : 'default'} variant={hf === v ? 'filled' : 'outlined'} onClick={() => setHf(v)} />)}</Stack>}
-    {!r ? <Skel /> : <DataTable rows={hf ? r.filter(x => hf === 'YES' ? x.hisab === 'YES' : x.hisab !== 'YES' && x.status !== 'Cancelled') : r} empty="Haju koi Build Record nathi" onRow={x => openBrec(x.recId)} cols={[{ h: 'ID', k: x => <><b>{x.recId}</b>{x.status === 'Cancelled' && <><br /><Chip size="small" label="Cancelled" /></>}</> }, { h: 'Customer', k: x => <>{x.customer}{x.mobile && <><br /><small>{x.mobile}</small></>}</> }, { h: 'Type', k: x => <>{kindName(x.kind)}{x.title && <><br /><small>{x.title}</small></>}</> }, { h: 'Parts', k: x => x.parts, align: 'right' }, { h: 'Staff / Time', k: x => <><b>{x.by}</b><br /><small>{dtm('', x.createdAt)}</small></> }, { h: 'Hisab Entry', k: x => <Box onClick={e => { e.stopPropagation(); if (x.hisab === undefined) return; brHisab(x, () => setN(v => v + 1)); }} sx={{ cursor: 'pointer' }}><Chip size="small" color={x.hisab === undefined ? 'default' : x.hisab === 'YES' ? 'success' : 'error'} label={x.hisab === undefined ? '…' : x.hisab === 'YES' ? '✅ Yes - thai gayu' : '❌ No - baki'} />{x.hisabNote && <><br /><small>{x.hisabNote}</small></>}{x.hisab === 'YES' && <><br /><Button size="small" sx={{ p: 0, minWidth: 0 }} onClick={e => { e.stopPropagation(); brBill(x); }}>📄 Bill jovo</Button></>}</Box> }]} />}
+    {!r ? <Skel /> : <DataTable rows={hf ? r.filter(x => hf === 'YES' ? x.hisab === 'YES' : x.hisab !== 'YES' && x.status !== 'Cancelled') : r} empty="Haju koi Build Record nathi" onRow={x => openBrec(x.recId)} cols={[{ h: 'ID', k: x => <><b>{x.recId}</b>{x.status === 'Cancelled' && <><br /><Chip size="small" label="Cancelled" /></>}</> }, { h: 'Customer', k: x => <>{x.customer}{x.mobile && <><br /><small>{x.mobile}</small></>}</> }, { h: 'Type', k: x => <>{kindName(x.kind)}{x.title && <><br /><small>{x.title}</small></>}</> }, { h: 'Parts', k: x => x.parts, align: 'right' }, { h: 'Staff / Time', k: x => <><b>{x.by}</b><br /><small>{dtm('', x.createdAt)}</small></> }, { h: 'Hisab Entry', k: x => <Box onClick={e => { e.stopPropagation(); if (x.hisab === undefined) return; brHisab(x, () => setN(v => v + 1)); }} sx={{ cursor: 'pointer' }}><Chip size="small" color={x.hisab === undefined ? 'default' : x.hisab === 'YES' ? 'success' : 'error'} label={x.hisab === undefined ? '…' : x.hisab === 'YES' ? '✅ Yes - thai gayu' : '❌ No - baki'} />{x.hisabNote && <><br /><small>{x.hisabNote}</small></>}{x.hisab === 'YES' && <><br /><Button size="small" sx={{ p: 0, minWidth: 0 }} onClick={e => { e.stopPropagation(); brBill(x); }}>📄 Bill jovo</Button></>}{isAdmin() && x.hisab === 'YES' && <><br /><Button size="small" color="warning" variant="outlined" sx={{ mt: .5, py: 0 }} onClick={e => { e.stopPropagation(); brStock(x); }}>📦 Stock minus</Button></>}</Box> }]} />}
   </Box>;
 }
 
@@ -80,6 +80,41 @@ function brHisab(x, after) {
   const v = { done: x.hisab === 'YES' ? 'YES' : 'NO', note: x.hisabNote || '' };
   openDialog('Hisab Entry: ' + x.recId + ' · ' + x.customer, () => <HisabBody v={v} rec={x.recId} />, { maxWidth: 'xs', actions: close => <><Button color="inherit" onClick={close}>Cancel</Button><Button variant="contained" onClick={() => work(async () => { if (v.done === 'NO' && !String(v.note || '').trim()) return toast('Kem baki chhe te karan lakho.', 'bad'); if (v.done === 'YES' && v.du) await api('brec.add', { id: x.recId, parts: [{ part: 'Hisab Bill', serial: '', dataUrl: v.du, thumbUrl: v.th }] }, { rid: rid(), loader: true }); await api('brec.hisab', { id: x.recId, done: v.done, note: v.done === 'YES' ? '' : String(v.note || '').trim() }, { rid: rid(), loader: true }); toast('Hisab entry: ' + (v.done === 'YES' ? 'Yes' : 'No') + ' save thayu', 'ok'); close(); after(); })}>Save</Button></> });
 }
+function StockPanel({ v, rec, f }) {
+  return (v.sd ? <Alert severity="info">Aa record nu stock pehla j minus thai gayu chhe.</Alert> : <Paper variant="outlined" sx={{ p: 1.2 }}>
+        <Typography fontWeight={800} variant="body2">📦 Stock minus karo (check karo, pachhi button dabavo)</Typography>
+        <Stack gap={1} sx={{ mt: 1 }}>{v.sr.map((r, i) => { const x = r.m.find(y => y.id === r.pick); return <Box key={i} sx={{ borderBottom: '1px solid #eee', pb: 1 }}>
+          <Typography variant="body2" fontWeight={700}>{r.name} × {r.qty}</Typography>
+          {r.m.length ? <Select size="small" fullWidth value={r.pick} onChange={e => { r.pick = e.target.value; f(n => n + 1); }} displayEmpty><MenuItem value="">- minus na karo -</MenuItem>{r.m.map(y => <MenuItem key={y.id} value={y.id}>{y.name.slice(0, 40)} ({y.avail} stock)</MenuItem>)}</Select> : <Chip size="small" color="error" label="ERP ma nathi" />}
+          {x && <Chip size="small" sx={{ mt: .5 }} color={x.avail >= r.qty ? 'success' : 'error'} label={x.avail >= r.qty ? 'Stock ma che (' + x.avail + ')' : 'Stock ochu (' + x.avail + ')'} />}
+        </Box>; })}</Stack>
+        <Button fullWidth color="warning" variant="contained" sx={{ mt: 1 }} onClick={() => work(async () => { const lines = v.sr.filter(r => r.pick).map(r => ({ productId: r.pick, qty: r.qty, serial: r.serial })); if (!lines.length) return toast('Koi item pasand nathi karyo.', 'bad'); await api('brec.stockout', { id: rec, lines }, { rid: rid(), loader: true }); v.sd = true; toast('Stock minus thai gayu ✅', 'ok'); f(n => n + 1); })}>Stock minus karo</Button>
+      </Paper>);
+}
+function StockDlg({ rec }) {
+  const [v] = useState({}), [, f] = useState(0), [err, setErr] = useState('');
+  useEffect(() => { (async () => {
+    try {
+      const b = await api('brec.get', { id: rec }, { loader: false }), bl = (b.parts || []).filter(q => q.part === 'Hisab Bill' && q.hasPhoto).pop();
+      if (!bl) return setErr('Pehla Hisab ma Yes karo ane bill (photo/PDF) upload karo.');
+      const url = await api('brec.photo', { partId: bl.partId }, { loader: false });
+      const sc = await api('chal.scan', { images: [url] }, { loader: false }), lines = ((sc.fields || {}).lines || []).filter(l => String(l.desc || l.model || '').trim());
+      v.sd = (await api('brec.stockdone', { id: rec }, { loader: false })).done;
+      const sr = [];
+      for (const l of lines) {
+        const name = [l.desc, l.brand, l.model].filter(Boolean).join(' ').replace(/\s+/g, ' ').trim();
+        let m = []; try { m = await aiFindProducts({ q: name.split(' ').slice(0, 4).join(' ') }); } catch (e) { m = []; }
+        if (!m.length && l.model) { try { m = await aiFindProducts({ q: String(l.model) }); } catch (e) { m = []; } }
+        sr.push({ name, qty: Math.max(1, +l.qty || 1), serial: l.serial || '', m: m.slice(0, 5), pick: m[0] ? m[0].id : '' });
+      }
+      v.sr = sr; if (!sr.length) setErr('Bill mathi item vanchaya nahi.'); f(n => n + 1);
+    } catch (e) { setErr(e.message || 'Error'); }
+  })(); }, []);
+  if (err) return <Alert severity="warning">{err}</Alert>;
+  if (!v.sr) return <Stack direction="row" gap={1} alignItems="center"><CircularProgress size={18} /><Typography variant="body2">Bill vanchi rahyo chhu... 10-30 second</Typography></Stack>;
+  return <StockPanel v={v} rec={rec} f={f} />;
+}
+function brStock(x) { openDialog('Stock minus: ' + x.recId + ' · ' + x.customer, () => <StockDlg rec={x.recId} />, { maxWidth: 'sm' }); }
 function brBill(x) {
   work(async () => {
     const b = await api('brec.get', { id: x.recId }, { loader: false }), bl = (b.parts || []).filter(q => q.part === 'Hisab Bill' && q.hasPhoto).pop();
@@ -122,15 +157,7 @@ function HisabBody({ v, rec }) {
       <Alert severity="success">Entry thai gai chhe, karan lakhvanu nathi.</Alert>
       <Button variant="outlined" color={v.du ? 'success' : 'primary'} startIcon={<CameraAltIcon />} disabled={v.busy} onClick={pick}>{v.busy ? 'Bill vanchi rahyo chhu...' : v.du ? '✅ Hisab Bill photo add thayo (fari lo)' : 'Hisab nu Sale Bill upload karo (photo ya PDF)'}</Button>
       {v.th && <Box component="img" src={v.th} sx={{ maxHeight: 90, borderRadius: 1, alignSelf: 'flex-start' }} />}
-      {v.sr && (v.sd ? <Alert severity="info">Aa record nu stock pehla j minus thai gayu chhe.</Alert> : <Paper variant="outlined" sx={{ p: 1.2 }}>
-        <Typography fontWeight={800} variant="body2">📦 Stock minus karo (check karo, pachhi button dabavo)</Typography>
-        <Stack gap={1} sx={{ mt: 1 }}>{v.sr.map((r, i) => { const x = r.m.find(y => y.id === r.pick); return <Box key={i} sx={{ borderBottom: '1px solid #eee', pb: 1 }}>
-          <Typography variant="body2" fontWeight={700}>{r.name} × {r.qty}</Typography>
-          {r.m.length ? <Select size="small" fullWidth value={r.pick} onChange={e => { r.pick = e.target.value; f(n => n + 1); }} displayEmpty><MenuItem value="">- minus na karo -</MenuItem>{r.m.map(y => <MenuItem key={y.id} value={y.id}>{y.name.slice(0, 40)} ({y.avail} stock)</MenuItem>)}</Select> : <Chip size="small" color="error" label="ERP ma nathi" />}
-          {x && <Chip size="small" sx={{ mt: .5 }} color={x.avail >= r.qty ? 'success' : 'error'} label={x.avail >= r.qty ? 'Stock ma che (' + x.avail + ')' : 'Stock ochu (' + x.avail + ')'} />}
-        </Box>; })}</Stack>
-        <Button fullWidth color="warning" variant="contained" sx={{ mt: 1 }} onClick={() => work(async () => { const lines = v.sr.filter(r => r.pick).map(r => ({ productId: r.pick, qty: r.qty, serial: r.serial })); if (!lines.length) return toast('Koi item pasand nathi karyo.', 'bad'); await api('brec.stockout', { id: rec, lines }, { rid: rid(), loader: true }); v.sd = true; toast('Stock minus thai gayu ✅', 'ok'); f(n => n + 1); })}>Stock minus karo</Button>
-      </Paper>)}
+      {v.sr && <StockPanel v={v} rec={rec} f={f} />}
       {v.cmp && <Alert severity={v.cmp.res.every(r => r.ok) ? 'success' : 'warning'}>Bill ma {v.cmp.bill} item vanchya. Build Record ma {v.cmp.res.length} part: <b>{v.cmp.res.filter(r => r.ok).length} bill ma malya</b>{v.cmp.res.some(r => !r.ok) ? ', nathi malya: ' + v.cmp.res.filter(r => !r.ok).map(r => r.n).join(', ') : ' - badhu barobar chhe ✅'}</Alert>}
     </>}
   </Stack>;
