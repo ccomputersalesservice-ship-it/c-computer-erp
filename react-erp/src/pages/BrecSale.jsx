@@ -33,7 +33,7 @@ async function suggest(x) {
 const lineOf = p => ({ id: p.ProductID, name: p.Name, brand: p.Brand, model: p.Model, track: p.TrackingType, avail: p.available, price: +p.SellPrice || 0 });
 
 export function openBrecSale(b) {
-  const rows = b.parts.map(x => ({ x, prod: null, price: '', guess: false, loading: true }));
+  const rows = b.parts.filter(x => x.part !== 'Challan').map(x => ({ x, prod: null, price: '', guess: false, loading: true }));
   let rerender = () => { };
   const Body = () => {
     const [, setN] = useState(0); rerender = () => setN(n => n + 1);

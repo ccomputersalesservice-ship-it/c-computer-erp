@@ -98,6 +98,13 @@ function NewRec({ st }) {
     <Alert severity="info"><b>{kindName(st.kind)}</b> &nbsp; <Button size="small" onClick={() => { st.kind = ''; re(); }}>badlo</Button></Alert>
     <Stack direction={{ xs: 'column', sm: 'row' }} gap={1.5}><TextField fullWidth label="Customer nu naam *" value={st.cn} onChange={e => H('cn', e.target.value)} autoComplete="off" /><TextField fullWidth label="Mobile" inputProps={{ inputMode: 'numeric', maxLength: 10 }} value={st.cm} onChange={e => H('cm', e.target.value)} autoComplete="off" /></Stack>
     <Stack direction={{ xs: 'column', sm: 'row' }} gap={1.5}><TextField fullWidth label="Brand / Title (example: Dell, i5 PC)" value={st.ti} onChange={e => H('ti', e.target.value)} /><TextField fullWidth label="Note" value={st.no} onChange={e => H('no', e.target.value)} /></Stack>
+    <Box sx={{ p: 1.5, borderRadius: 2, border: '2px solid ' + (st.ch ? '#16a34a' : '#dc2626'), bgcolor: st.ch ? '#f0fdf4' : '#fef2f2' }}>
+      <Stack direction="row" gap={1.5} alignItems="center" flexWrap="wrap">
+        {st.ch ? <img src={st.cht} alt="" style={{ width: 64, height: 64, objectFit: 'cover', borderRadius: 8 }} /> : null}
+        <Box sx={{ flex: 1, minWidth: 180 }}><Typography fontWeight={800}>📄 Amaru Challan no photo * (jaruri)</Typography><Typography variant="caption">{st.ch ? 'Challan photo add thayo ✅' : 'Challan photo vagar Save nahi thay.'}</Typography></Box>
+        <Button variant="contained" color={st.ch ? 'success' : 'error'} startIcon={<CameraAltIcon />} onClick={async () => { const f = await pickFile(true); if (!f) return; await work(async () => { const [d, t] = await shrinkPair(f, 1200, 0.7, 150, 0.6); st.ch = d; st.cht = t; }); re(); }}>{st.ch ? 'Photo badlo' : 'Challan photo pado'}</Button>
+      </Stack>
+    </Box>
     {st.parts.length ? st.parts.map(p => <PartRow key={p.id} p={p} re={re} />) : <Alert severity="info">Neeche "Photo thi part umero" (serial na hoy to) ke "+ Part umero" dabavo.</Alert>}
     {st.kind === 'LAPTOP' && <Box><Typography variant="caption" fontWeight={700}>Laptop na part (badlelo hoy to dabavo):</Typography>
       <Stack direction="row" gap={.75} flexWrap="wrap" sx={{ mt: .5 }}>{BR_LAPP.map(n => <Chip key={n} label={'+ ' + n} variant="outlined" onClick={() => { st.parts.push({ id: ++UID, part: n, bk: 'oth', ph: '', brand: '', spec: '', serial: '', dataUrl: '', thumb: '', skip: false }); re(); }} />)}</Stack></Box>}
@@ -111,10 +118,11 @@ function brNew() {
     maxWidth: 'lg', sticky: true, actions: close => <Button variant="contained" onClick={() => {
       if (!st.kind) return toast('Pehla upar thi choose karo shu vechyu (Aakho Set / Fakt CPU / Biju Part ...).', 'bad');
       if (String(st.cn || '').trim().length < 2) return toast('Customer nu naam lakho.', 'bad');
+      if (!st.ch) return toast('Amaru Challan no photo jaruri chhe. Pehla challan no photo pado.', 'bad');
       const parts = st.parts.filter(x => !x.skip);
       if (!parts.length) return toast('Ek part to joiye. "+ Part umero" dabavi ne part nu naam lakho (example: Zebronics Cabinet), pachi serial ke photo nakho.', 'bad');
       if (!parts.some(x => String(x.serial || '').trim() || x.dataUrl)) return toast('Kam se kam ek part ma serial number ke photo nakho.', 'bad');
-      const payload = { kind: st.kind, title: st.ti, note: st.no, customer: { name: st.cn, mobile: st.cm }, parts: parts.map(x => ({ part: x.part, brand: x.brand, spec: x.spec, serial: x.serial, dataUrl: x.dataUrl || undefined, thumbUrl: x.dataUrl ? x.thumb : undefined })) };
+      const payload = { kind: st.kind, title: st.ti, note: st.no, customer: { name: st.cn, mobile: st.cm }, parts: parts.concat([{ part: 'Challan', brand: '', spec: '', serial: '', dataUrl: st.ch, thumb: st.cht }]).map(x => ({ part: x.part, brand: x.brand, spec: x.spec, serial: x.serial, dataUrl: x.dataUrl || undefined, thumbUrl: x.dataUrl ? x.thumb : undefined })) };
       close(); brBgSave(payload, rid());
     }}>Save</Button>
   });
