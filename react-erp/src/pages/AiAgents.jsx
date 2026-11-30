@@ -116,10 +116,10 @@ export function AiSalesPage({ params }) {
   const [scan, setScan] = useState(null), [scanBusy, setScanBusy] = useState(false);
   const add = (x, n) => { for (let i = 0; i < (n || 1); i++) addToPos(x); setCart(POS.cart.length); toast(x.name + ' added'); };
   const photo = async f => {
-    if (!/^image\//.test(f.type)) return toast('Photo (image) j upload karo.', 'bad');
+    if (/pdf$/i.test(f.type) || /\.pdf$/i.test(f.name || '')) return toast('PDF nahi chale. Bill no photo (JPG / PNG) athva screenshot lo.', 'bad');
     setScanBusy(true); setScan(null);
     try {
-      const url = await shrinkImage(f, 1600, 0.8);
+      let url; try { url = await shrinkImage(f, 1600, 0.8); } catch (e) { setScanBusy(false); return toast('Aa photo type (HEIC?) khulto nathi. Phone camera ma "Most compatible / JPG" rakho athva screenshot lo.', 'bad'); }
       const r = await api('chal.scan', { images: [url] }, { loader: false }), fl = r.fields || {};
       const lines = (fl.lines || []).filter(l => String(l.desc || l.model || '').trim());
       if (!lines.length) { setScanBusy(false); return toast('Photo mathi item vanchaya nahi. Saaf, sidhu photo lo.', 'bad'); }
