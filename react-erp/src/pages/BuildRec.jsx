@@ -76,14 +76,35 @@ export default function BuildRec() {
 /* ---------- Hisab software ma entry thai gai? Yes / No + note ---------- */
 function brHisab(x, after) {
   const v = { done: x.hisab === 'YES' ? 'YES' : 'NO', note: x.hisabNote || '' };
-  openDialog('Hisab Entry: ' + x.recId + ' · ' + x.customer, () => <HisabBody v={v} />, { maxWidth: 'xs', actions: close => <><Button color="inherit" onClick={close}>Cancel</Button><Button variant="contained" onClick={() => work(async () => { if (v.done === 'NO' && !String(v.note || '').trim()) return toast('Kem baki chhe te karan lakho.', 'bad'); await api('brec.hisab', { id: x.recId, done: v.done, note: v.done === 'YES' ? '' : String(v.note || '').trim() }, { rid: rid(), loader: true }); toast('Hisab entry: ' + (v.done === 'YES' ? 'Yes' : 'No') + ' save thayu', 'ok'); close(); after(); })}>Save</Button></> });
+  openDialog('Hisab Entry: ' + x.recId + ' · ' + x.customer, () => <HisabBody v={v} rec={x.recId} />, { maxWidth: 'xs', actions: close => <><Button color="inherit" onClick={close}>Cancel</Button><Button variant="contained" onClick={() => work(async () => { if (v.done === 'NO' && !String(v.note || '').trim()) return toast('Kem baki chhe te karan lakho.', 'bad'); if (v.done === 'YES' && v.du) await api('brec.add', { id: x.recId, parts: [{ part: 'Hisab Bill', serial: '', dataUrl: v.du, thumbUrl: v.th }] }, { rid: rid(), loader: true }); await api('brec.hisab', { id: x.recId, done: v.done, note: v.done === 'YES' ? '' : String(v.note || '').trim() }, { rid: rid(), loader: true }); toast('Hisab entry: ' + (v.done === 'YES' ? 'Yes' : 'No') + ' save thayu', 'ok'); close(); after(); })}>Save</Button></> });
 }
-function HisabBody({ v }) {
+function HisabBody({ v, rec }) {
   const [, f] = useState(0);
+  const pick = async () => {
+    const fl = await pickFile(true); if (!fl) return;
+    v.busy = true; v.cmp = null; f(n => n + 1);
+    try {
+      [v.du, v.th] = await shrinkPair(fl, 1200, 0.7, 150, 0.6);
+      if (isAdmin()) {
+        const [sc, b] = await Promise.all([api('chal.scan', { images: [v.du] }, { loader: false }), api('brec.get', { id: rec }, { loader: false })]);
+        const lines = ((sc.fields || {}).lines || []).filter(l => String(l.desc || l.model || '').trim());
+        const hay = JSON.stringify(lines).toLowerCase().replace(/[^a-z0-9]/g, '');
+        const parts = (b.parts || []).filter(x => x.part !== 'Challan' && x.part !== 'Hisab Bill');
+        const res = parts.map(x => { const sn = String(x.serial || '').toLowerCase().replace(/[^a-z0-9]/g, ''); let ok = !!sn && hay.indexOf(sn) >= 0; if (!ok) { const tk = [x.brand, x.spec].join(' ').toLowerCase().split(/[^a-z0-9]+/).filter(t => t.length >= 3); ok = tk.length > 0 && tk.filter(t => hay.indexOf(t) >= 0).length >= Math.min(2, tk.length); } return { n: x.part + (x.brand ? ' · ' + x.brand : ''), ok }; });
+        v.cmp = { bill: lines.length, res };
+      }
+    } catch (e) { toast(e.message || 'Photo vanchai nahi', 'bad'); }
+    v.busy = false; f(n => n + 1);
+  };
   return <Stack gap={1.5} sx={{ pt: 1 }}>
     <Alert severity="info">Aa sale Hisab software ma chadhi gai chhe ke nahi te lakho.</Alert>
     <Stack direction="row" gap={1}><Button fullWidth size="large" variant={v.done === 'YES' ? 'contained' : 'outlined'} color="success" onClick={() => { v.done = 'YES'; f(n => n + 1); }}>✅ Yes - entry thai gai</Button><Button fullWidth size="large" variant={v.done === 'NO' ? 'contained' : 'outlined'} color="error" onClick={() => { v.done = 'NO'; f(n => n + 1); }}>❌ No - baki chhe</Button></Stack>
-    {v.done === 'NO' ? <TextField label="Kem baki chhe? (karan lakho) *" placeholder="example: bill no malyo nathi / aavta kal karish" multiline minRows={2} value={v.note} onChange={e => { v.note = e.target.value; f(n => n + 1); }} inputProps={{ maxLength: 200 }} /> : <Alert severity="success">Entry thai gai chhe, karan lakhvanu nathi.</Alert>}
+    {v.done === 'NO' ? <TextField label="Kem baki chhe? (karan lakho) *" placeholder="example: bill no malyo nathi / aavta kal karish" multiline minRows={2} value={v.note} onChange={e => { v.note = e.target.value; f(n => n + 1); }} inputProps={{ maxLength: 200 }} /> : <>
+      <Alert severity="success">Entry thai gai chhe, karan lakhvanu nathi.</Alert>
+      <Button variant="outlined" color={v.du ? 'success' : 'primary'} startIcon={<CameraAltIcon />} disabled={v.busy} onClick={pick}>{v.busy ? 'Bill vanchi rahyo chhu...' : v.du ? '✅ Hisab Bill photo add thayo (fari lo)' : 'Hisab nu Sale Bill photo upload karo'}</Button>
+      {v.th && <Box component="img" src={v.th} sx={{ maxHeight: 90, borderRadius: 1, alignSelf: 'flex-start' }} />}
+      {v.cmp && <Alert severity={v.cmp.res.every(r => r.ok) ? 'success' : 'warning'}>Bill ma {v.cmp.bill} item vanchya. Build Record ma {v.cmp.res.length} part: <b>{v.cmp.res.filter(r => r.ok).length} bill ma malya</b>{v.cmp.res.some(r => !r.ok) ? ', nathi malya: ' + v.cmp.res.filter(r => !r.ok).map(r => r.n).join(', ') : ' - badhu barobar chhe ✅'}</Alert>}
+    </>}
   </Stack>;
 }
 
