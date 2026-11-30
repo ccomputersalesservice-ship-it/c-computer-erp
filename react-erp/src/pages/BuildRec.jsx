@@ -60,7 +60,7 @@ function brBgSave(payload, id, action, label) {
 }
 
 export default function BuildRec() {
-  const [q, setQ] = useState(''), [r, setR] = useState(null), [find, setFind] = useState(null), [n, setN] = useState(0);
+  const [q, setQ] = useState(''), [r, setR] = useState(null), [find, setFind] = useState(null), [n, setN] = useState(0), [hf, setHf] = useState('');
   useEffect(() => { let on = true; setR(null); api('brec.list', { q }).then(x => on && setR(x), e => toast(e.message, 'bad')); return () => { on = false; }; }, [q, n]);
   const qd = useRef(debounce(setQ, 250)).current;
   const sf = useRef(debounce(async v => { v = v.trim(); if (v.length < 3) return setFind(null); try { setFind(await api('brec.find', { q: v })); } catch (e) { setFind({ err: e.message }); } }, 350)).current;
@@ -68,8 +68,21 @@ export default function BuildRec() {
     <PageHead title="Build Record"><Button variant="contained" startIcon={<AddIcon />} onClick={brNew}>New Build Record</Button></PageHead>
     <Stack direction="row" gap={1} flexWrap="wrap" sx={{ mb: 2 }}><TextField placeholder="Customer / mobile / ID" onChange={e => qd(e.target.value)} sx={{ flex: 1, minWidth: 200, bgcolor: '#fff' }} /><TextField placeholder="Serial number thi shodho" onChange={e => sf(e.target.value)} sx={{ flex: 1, minWidth: 200, bgcolor: '#fff' }} /></Stack>
     {find && (find.err ? <Alert severity="error">{find.err}</Alert> : find.length ? <Box sx={{ mb: 2 }}><DataTable rows={find} onRow={x => openBrec(x.recId)} cols={[{ h: 'Serial', k: x => <b>{x.serial}</b> }, { h: 'Part', k: x => x.part + (x.brand ? ' · ' + x.brand : '') }, { h: 'Customer', k: x => <>{x.customer}{x.mobile && <><br /><small>{x.mobile}</small></>}</> }, { h: 'Staff / Time', k: x => <><b>{x.by}</b><br /><small>{dtm('', x.date)}</small></> }, { h: 'Status', k: x => x.status === 'Active' ? <Chip size="small" color="success" label="Active" /> : <Chip size="small" label="Replaced" /> }]} /></Box> : <Alert severity="info" sx={{ mb: 2 }}>Aa serial malyo nahi.</Alert>)}
-    {!r ? <Skel /> : <DataTable rows={r} empty="Haju koi Build Record nathi" onRow={x => openBrec(x.recId)} cols={[{ h: 'ID', k: x => <><b>{x.recId}</b>{x.status === 'Cancelled' && <><br /><Chip size="small" label="Cancelled" /></>}</> }, { h: 'Customer', k: x => <>{x.customer}{x.mobile && <><br /><small>{x.mobile}</small></>}</> }, { h: 'Type', k: x => <>{kindName(x.kind)}{x.title && <><br /><small>{x.title}</small></>}</> }, { h: 'Parts', k: x => x.parts, align: 'right' }, { h: 'Staff / Time', k: x => <><b>{x.by}</b><br /><small>{dtm('', x.createdAt)}</small></> }]} />}
+    {r && <Stack direction="row" gap={1} flexWrap="wrap" alignItems="center" sx={{ mb: 1.5 }}>{[['', 'Badha'], ['NO', '❌ Hisab ma baki (' + r.filter(x => x.hisab !== 'YES' && x.status !== 'Cancelled').length + ')'], ['YES', '✅ Hisab ma thai gayu']].map(([v, l]) => <Chip key={v} label={l} color={hf === v ? 'primary' : 'default'} variant={hf === v ? 'filled' : 'outlined'} onClick={() => setHf(v)} />)}</Stack>}
+    {!r ? <Skel /> : <DataTable rows={hf ? r.filter(x => hf === 'YES' ? x.hisab === 'YES' : x.hisab !== 'YES' && x.status !== 'Cancelled') : r} empty="Haju koi Build Record nathi" onRow={x => openBrec(x.recId)} cols={[{ h: 'ID', k: x => <><b>{x.recId}</b>{x.status === 'Cancelled' && <><br /><Chip size="small" label="Cancelled" /></>}</> }, { h: 'Customer', k: x => <>{x.customer}{x.mobile && <><br /><small>{x.mobile}</small></>}</> }, { h: 'Type', k: x => <>{kindName(x.kind)}{x.title && <><br /><small>{x.title}</small></>}</> }, { h: 'Parts', k: x => x.parts, align: 'right' }, { h: 'Staff / Time', k: x => <><b>{x.by}</b><br /><small>{dtm('', x.createdAt)}</small></> }, { h: 'Hisab Entry', k: x => <Box onClick={e => { e.stopPropagation(); brHisab(x, () => setN(v => v + 1)); }} sx={{ cursor: 'pointer' }}><Chip size="small" color={x.hisab === 'YES' ? 'success' : 'error'} label={x.hisab === 'YES' ? '✅ Yes - thai gayu' : '❌ No - baki'} />{x.hisabNote && <><br /><small>{x.hisabNote}</small></>}</Box> }]} />}
   </Box>;
+}
+
+/* ---------- Hisab software ma entry thai gai? Yes / No + note ---------- */
+function brHisab(x, after) {
+  const v = { done: x.hisab === 'YES' ? 'YES' : 'NO', note: x.hisabNote || '' };
+  openDialog('Hisab Entry: ' + x.recId + ' · ' + x.customer, () => <HisabBody v={v} />, { maxWidth: 'xs', actions: close => <><Button color="inherit" onClick={close}>Cancel</Button><Button variant="contained" onClick={() => work(async () => { await api('brec.hisab', { id: x.recId, done: v.done, note: v.note }, { rid: rid(), loader: true }); toast('Hisab entry: ' + (v.done === 'YES' ? 'Yes' : 'No') + ' save thayu', 'ok'); close(); after(); })}>Save</Button></> });
+}
+function HisabBody({ v }) { const [, f] = useState(0); return <Stack gap={1.5} sx={{ pt: 1 }}>
+    <Alert severity="info">Aa sale Hisab software ma chadhi gai chhe ke nahi te lakho.</Alert>
+    <Stack direction="row" gap={1}><Button fullWidth size="large" variant={v.done === 'YES' ? 'contained' : 'outlined'} color="success" onClick={() => { v.done = 'YES'; f(n => n + 1); }}>✅ Yes - entry thai gai</Button><Button fullWidth size="large" variant={v.done === 'NO' ? 'contained' : 'outlined'} color="error" onClick={() => { v.done = 'NO'; f(n => n + 1); }}>❌ No - baki chhe</Button></Stack>
+    <TextField label="Note" placeholder="example: Bill no 123 / aavta kal karish" multiline minRows={2} defaultValue={v.note} onChange={e => { v.note = e.target.value; }} inputProps={{ maxLength: 200 }} />
+  </Stack>;
 }
 
 /* ---------- new record ---------- */

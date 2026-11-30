@@ -1,0 +1,173 @@
+/** BuildRec.gs - "Build Record": serial number or photo for every part of a system / set sold to a customer.
+ *  Additive only: it uses its own two sheets (created on first use) and never touches existing records. */
+
+var BREC_KINDS = ['SYSTEM', 'SET', 'CPU', 'LAPTOP', 'OTHER'];
+
+function brecFile_(ctx, recId, part, dataUrl) {
+  var full = dataUrlParts_(dataUrl);
+  must_(full.b64.length < 4000000, 'Photo is too big. Try again (it should auto-shrink).');
+  var bytes = Utilities.base64Decode(full.b64);
+  var folder = DriveApp.getFolderById(prop_('PHOTOS_FOLDER'));
+  var ext = full.mime === 'image/png' ? 'png' : 'jpg';
+  return folder.createFile(Utilities.newBlob(bytes, full.mime, recId + '_' + String(part).replace(/[^A-Za-z0-9]+/g, '') + '_' + Date.now() + '.' + ext)).getId();
+}
+function brecCheckPart_(x, i) {
+  var part = str_(x.part), serial = str_(x.serial).toUpperCase().replace(/\s+/g, '');
+  must_(part && part.length <= 40, 'Part ' + (i + 1) + ': name is missing.');
+  must_(serial.length <= 60, part + ': serial is too long.');
+  must_(serial || x.dataUrl, part + ': enter the serial number or add a photo.');
+  if (x.dataUrl) { dataUrlParts_(x.dataUrl); must_(String(x.thumbUrl || '').length < 45000, part + ': thumbnail too big.'); }
+  return { part: part, serial: serial, brand: str_(x.brand).slice(0, 40), spec: str_(x.spec).slice(0, 60) };
+}
+function brecSerialTaken_(serial, exceptRec) {
+  var hit = null;
+  if (!serial) return null;
+  all_('BREC_PARTS').forEach(function (p) { if (p.Status === 'Active' && p.Serial === serial && p.RecID !== exceptRec) hit = p; });
+  if (!hit) return null;
+  var r = idx_('BREC_MAIN', 'RecID')[hit.RecID] || {};
+  return 'Serial ' + serial + ' is already in ' + hit.RecID + (r.CustName ? ' (' + r.CustName + ')' : '') + '.';
+}
+function Brec_create_(ctx, p) {
+  var kind = str_(p.kind);
+  must_(BREC_KINDS.indexOf(kind) >= 0, 'Choose what was sold.');
+  var cname = str_(p.customer && p.customer.name), cmob = str_(p.customer && p.customer.mobile);
+  must_(cname.length >= 2, 'Enter customer name.');
+  var parts = (p.parts || []).slice(0, 30);
+  must_(parts.length >= 1, 'Add at least one part.');
+  var seen = {}, chk = parts.map(function (x, i) {
+    var c = brecCheckPart_(x, i);
+    if (c.serial) {
+      must_(!seen[c.serial], 'Serial ' + c.serial + ' is typed twice.');
+      seen[c.serial] = 1;
+      var t = brecSerialTaken_(c.serial, ''); must_(!t, t);
+    }
+    return c;
+  });
+  var cid = '';
+  if (cmob) cid = custUpsert_(ctx, { name: cname, mobile: cmob }).CustomerID;
+  var id = nextId_('BRC'), now = now_();
+  add_('BREC_MAIN', { RecID: id, Kind: kind, Title: str_(p.title).slice(0, 80), Brand: str_(p.brand).slice(0, 40), CustomerID: cid, CustName: cname.slice(0, 80), CustMobile: cmob.slice(0, 15), Note: str_(p.note).slice(0, 200), Status: 'Active', CreatedBy: ctx.name, CreatedAt: now, UpdatedAt: now });
+  parts.forEach(function (x, i) {
+    var c = chk[i], fid = x.dataUrl ? brecFile_(ctx, id, c.part, x.dataUrl) : '';
+    add_('BREC_PARTS', { PartID: nextId_('BRP'), RecID: id, Part: c.part, Brand: c.brand, Spec: c.spec, Serial: c.serial, FileID: fid, Thumb: x.dataUrl ? str_(x.thumbUrl) : '', Status: 'Active', ChangedFrom: '', AddedBy: ctx.name, AddedAt: now, Note: '' });
+  });
+  audit_(ctx, 'BREC_CREATED', 'BREC', id, kind + ' ' + cname);
+  return { recId: id };
+}
+function brecPartOut_(x) {
+  return { partId: x.PartID, part: x.Part, brand: x.Brand, spec: x.Spec, serial: x.Serial, hasPhoto: !!x.FileID, thumb: x.Thumb || '', status: x.Status, changedFrom: x.ChangedFrom, note: x.Note, at: x.AddedAt, by: x.AddedBy };
+}
+function Brec_get_(ctx, p) {
+  var r = idx_('BREC_MAIN', 'RecID')[str_(p.id)];
+  must_(r && r.Status !== 'Deleted', 'Record not found.');
+  var parts = all_('BREC_PARTS').filter(function (x) { return x.RecID === r.RecID; });
+  return {
+    recId: r.RecID, kind: r.Kind, title: r.Title, brand: r.Brand, customer: { id: r.CustomerID, name: r.CustName, mobile: r.CustMobile }, note: r.Note, status: r.Status, by: r.CreatedBy, createdAt: r.CreatedAt,
+    parts: parts.filter(function (x) { return x.Status === 'Active' || (r.Status === 'Cancelled' && x.Status === 'Cancelled'); }).map(brecPartOut_),
+    history: parts.filter(function (x) { return x.Status === 'Replaced'; }).map(brecPartOut_)
+  };
+}
+function Brec_list_(ctx, p) {
+  var q = str_(p.q).toLowerCase(), cnt = {};
+  all_('BREC_PARTS').forEach(function (x) { if (x.Status !== 'Replaced') cnt[x.RecID] = (cnt[x.RecID] || 0) + 1; });
+  return all_('BREC_MAIN').filter(function (r) {
+    if (r.Status === 'Deleted') return false;
+    return !q || (r.RecID + ' ' + r.Title + ' ' + r.Brand + ' ' + r.CustName + ' ' + r.CustMobile).toLowerCase().indexOf(q) >= 0;
+  }).sort(function (a, b) { return a.RecID < b.RecID ? 1 : -1; }).slice(0, 100).map(function (r) {
+    return { recId: r.RecID, kind: r.Kind, title: r.Title, customer: r.CustName, mobile: r.CustMobile, parts: cnt[r.RecID] || 0, status: r.Status, createdAt: r.CreatedAt, by: r.CreatedBy, hisab: r.HisabDone === 'YES' ? 'YES' : 'NO', hisabNote: r.HisabNote || '', hisabBy: r.HisabBy || '', hisabAt: r.HisabAt || '' };
+  });
+}
+// owner / staff marks: is this sale already entered in the Hisab software? (YES / NO + note). Changes nothing else.
+function Brec_hisab_(ctx, p) {
+  var r = idx_('BREC_MAIN', 'RecID')[str_(p.id)];
+  must_(r && r.Status !== 'Deleted', 'Record not found.');
+  r.HisabDone = str_(p.done) === 'YES' ? 'YES' : 'NO'; r.HisabNote = str_(p.note).slice(0, 200); r.HisabBy = ctx.name; r.HisabAt = now_();
+  save_('BREC_MAIN', r);
+  audit_(ctx, 'BREC_HISAB', 'BREC', r.RecID, r.HisabDone + (r.HisabNote ? ' | ' + r.HisabNote : ''));
+  return { recId: r.RecID, hisab: r.HisabDone, hisabNote: r.HisabNote };
+}
+// find by serial number (also part of a serial)
+function Brec_find_(ctx, p) {
+  var q = str_(p.q).toUpperCase().replace(/\s+/g, '');
+  must_(q.length >= 3, 'Type at least 3 characters of the serial number.');
+  var main = idx_('BREC_MAIN', 'RecID'), out = [];
+  all_('BREC_PARTS').forEach(function (x) {
+    if (x.Serial && x.Serial.indexOf(q) >= 0 && out.length < 30) {
+      var r = main[x.RecID] || {};
+      if (r.Status === 'Deleted') return;
+      out.push({ recId: x.RecID, part: x.Part, brand: x.Brand, serial: x.Serial, status: x.Status, customer: r.CustName || '', mobile: r.CustMobile || '', date: x.AddedAt || r.CreatedAt || '', by: x.AddedBy || r.CreatedBy || '' });
+    }
+  });
+  return out;
+}
+function Brec_photo_(ctx, p) {
+  var x = idx_('BREC_PARTS', 'PartID')[str_(p.partId)];
+  must_(x && x.FileID, 'Photo not found.');
+  var b = DriveApp.getFileById(x.FileID).getBlob();
+  return 'data:' + b.getContentType() + ';base64,' + Utilities.base64Encode(b.getBytes());
+}
+// replace one part (old row is kept as history, new row points to it)
+function Brec_change_(ctx, p) {
+  var old = idx_('BREC_PARTS', 'PartID')[str_(p.partId)];
+  must_(old && old.Status === 'Active', 'Part not found.');
+  must_((idx_('BREC_MAIN', 'RecID')[old.RecID] || {}).Status !== 'Cancelled', 'This record is cancelled.');
+  var c = brecCheckPart_({ part: old.Part, brand: p.brand !== undefined ? p.brand : old.Brand, spec: p.spec !== undefined ? p.spec : old.Spec, serial: p.serial, dataUrl: p.dataUrl, thumbUrl: p.thumbUrl }, 0);
+  if (c.serial) { var t = brecSerialTaken_(c.serial, ''); must_(!t, t); }
+  var fid = p.dataUrl ? brecFile_(ctx, old.RecID, c.part, p.dataUrl) : '', now = now_();
+  old.Status = 'Replaced'; old.Note = str_(p.note).slice(0, 120) || old.Note; save_('BREC_PARTS', old);
+  add_('BREC_PARTS', { PartID: nextId_('BRP'), RecID: old.RecID, Part: c.part, Brand: c.brand, Spec: c.spec, Serial: c.serial, FileID: fid, Thumb: p.dataUrl ? str_(p.thumbUrl) : '', Status: 'Active', ChangedFrom: old.PartID, AddedBy: ctx.name, AddedAt: now, Note: '' });
+  var r = idx_('BREC_MAIN', 'RecID')[old.RecID]; r.UpdatedAt = now; save_('BREC_MAIN', r);
+  audit_(ctx, 'BREC_PART_CHANGED', 'BREC', old.RecID, c.part + ' ' + (old.Serial || 'photo') + ' -> ' + (c.serial || 'photo'));
+  return { recId: old.RecID };
+}
+
+// add more parts to an existing record later (example: mouse / monitor that arrive after the sale). Old parts are not touched.
+function Brec_add_(ctx, p) {
+  var r = idx_('BREC_MAIN', 'RecID')[str_(p.id)];
+  must_(r, 'Record not found.');
+  must_(r.Status !== 'Cancelled', 'This record is cancelled.');
+  var parts = (p.parts || []).slice(0, 10);
+  must_(parts.length >= 1, 'Add at least one part.');
+  var have = all_('BREC_PARTS').filter(function (x) { return x.RecID === r.RecID && x.Status === 'Active'; }).length;
+  must_(have + parts.length <= 40, 'Too many parts in one record.');
+  var seen = {}, chk = parts.map(function (x, i) {
+    var c = brecCheckPart_(x, i);
+    if (c.serial) { must_(!seen[c.serial], 'Serial ' + c.serial + ' is typed twice.'); seen[c.serial] = 1; var t = brecSerialTaken_(c.serial, ''); must_(!t, t); }
+    return c;
+  });
+  var now = now_();
+  parts.forEach(function (x, i) {
+    var c = chk[i], fid = x.dataUrl ? brecFile_(ctx, r.RecID, c.part, x.dataUrl) : '';
+    add_('BREC_PARTS', { PartID: nextId_('BRP'), RecID: r.RecID, Part: c.part, Brand: c.brand, Spec: c.spec, Serial: c.serial, FileID: fid, Thumb: x.dataUrl ? str_(x.thumbUrl) : '', Status: 'Active', ChangedFrom: '', AddedBy: ctx.name, AddedAt: now, Note: 'Added later' });
+  });
+  r.UpdatedAt = now; save_('BREC_MAIN', r);
+  audit_(ctx, 'BREC_PART_ADDED', 'BREC', r.RecID, chk.map(function (c) { return c.part; }).join(', '));
+  return { recId: r.RecID };
+}
+// cancel a record (not a delete): everything stays for history, its serial numbers become free again. Admin only.
+function Brec_cancel_(ctx, p) {
+  var r = idx_('BREC_MAIN', 'RecID')[str_(p.id)];
+  must_(r, 'Record not found.');
+  must_(r.Status !== 'Cancelled', 'Already cancelled.');
+  var why = str_(p.reason);
+  must_(why.length >= 2, 'Write the reason.');
+  var now = now_();
+  all_('BREC_PARTS').forEach(function (x) { if (x.RecID === r.RecID && x.Status === 'Active') { x.Status = 'Cancelled'; save_('BREC_PARTS', x); } });
+  r.Status = 'Cancelled'; r.UpdatedAt = now;
+  r.Note = (r.Note ? r.Note + ' | ' : '') + 'CANCELLED: ' + why.slice(0, 100);
+  save_('BREC_MAIN', r);
+  audit_(ctx, 'BREC_CANCELLED', 'BREC', r.RecID, why.slice(0, 100));
+  return { recId: r.RecID };
+}
+
+// delete a record from the app (admin only). The rows are kept in the Sheet marked Deleted, so nothing is lost for good; its serial numbers become free.
+function Brec_delete_(ctx, p) {
+  var r = idx_('BREC_MAIN', 'RecID')[str_(p.id)];
+  must_(r && r.Status !== 'Deleted', 'Record not found.');
+  var now = now_();
+  all_('BREC_PARTS').forEach(function (x) { if (x.RecID === r.RecID && x.Status !== 'Deleted') { x.Status = 'Deleted'; save_('BREC_PARTS', x); } });
+  r.Note = (r.Note ? r.Note + ' | ' : '') + 'DELETED by ' + ctx.name + ' ' + now + (str_(p.reason) ? ': ' + str_(p.reason).slice(0, 100) : '');
+  r.Status = 'Deleted'; r.UpdatedAt = now; save_('BREC_MAIN', r);
+  audit_(ctx, 'BREC_DELETED', 'BREC', r.RecID, str_(p.reason).slice(0, 100));
+  return { recId: r.RecID };
+}
