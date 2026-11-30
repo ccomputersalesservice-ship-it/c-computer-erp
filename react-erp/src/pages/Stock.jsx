@@ -8,7 +8,7 @@ import { go, refresh } from '../lib/nav.js';
 import { catItems } from './Products.jsx';
 
 export const sf = { q: '', category: '', low: false, page: 1, tab: 'stock', mtype: '', mq: '', mpage: 1 };
-const MOVE_TYPES = ['PURCHASE_IN', 'OPENING_IN', 'RESERVE', 'RELEASE', 'DELIVER', 'RETURN_IN', 'INSPECT_OK', 'INSPECT_DAMAGED', 'DAMAGE', 'WRITE_OFF', 'BUILD_USE', 'BUILD_RELEASE', 'BUILD_SOLD', 'ADJUST_PLUS', 'ADJUST_MINUS'];
+const MOVE_TYPES = ['PURCHASE_IN', 'OPENING_IN', 'RESERVE', 'RELEASE', 'DELIVER', 'RETURN_IN', 'INSPECT_OK', 'INSPECT_DAMAGED', 'DAMAGE', 'WRITE_OFF', 'BUILD_USE', 'BUILD_RELEASE', 'BUILD_SOLD', 'ADJUST_PLUS', 'ADJUST_MINUS', 'HISAB_OUT'];
 
 export default function Stock() {
   const [tab, setTab] = useState(sf.tab);
