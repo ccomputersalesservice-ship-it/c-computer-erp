@@ -210,7 +210,7 @@ export async function ordGetDb(p) {
   const total = nn(o.total);
   return { orderId: o.orderid, date: o.orderdate, at: o.createdat || o.updatedat || '', status: o.status, total, pricePending: total === 0 && o.status !== 'Cancelled', staff: o.staffname, note: o.note, customer: c ? { id: c.customerid, name: c.name, mobile: c.mobile, address: c.address, createdAt: c.createdat } : { id: '', name: '', mobile: '', address: '', createdAt: '' }, lines, next: (ORDER_FLOW[o.status] || []).slice() };
 }
-const DBL = { 'ord.get': ['ccDbOg', ordGetDb], 'photo.thumbs': ['ccDbTh', thumbsDb], 'cust.list': ['ccDbCust', custListDb], 'serial.list': ['ccDbSer', serialListDb], 'rpl.list': ['ccDbRpl', rplListDb], 'build.list': ['ccDbBld', buildListDb], 'brec.list': ['ccDbBrec', brecListDb] };
+const DBL = { 'ord.get': ['ccDbOg', ordGetDb], 'photo.thumbs': ['ccDbTh', thumbsDb], 'cust.list': ['ccDbCust', custListDb], 'serial.list': ['ccDbSer', serialListDb], 'rpl.list': ['ccDbRpl', rplListDb], 'build.list': ['ccDbBld', buildListDb] };   /* brec.list now comes from Apps Script (Hisab Yes/No + note live in the sheet, not in the DB copy) */
 dbHook.fn = (action, payload) => {
   const d = DBL[action]; if (!d || !supaOn()) return null;
   try { const v = localStorage.getItem(d[0]); if (v !== '1' && v !== null) return null; if (v === null && (!DBL_DEFAULT_ON || DBL_TEST[d[0]])) return null; } catch (e) { return null; }

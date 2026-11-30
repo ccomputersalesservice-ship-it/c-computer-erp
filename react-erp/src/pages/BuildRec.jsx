@@ -76,12 +76,14 @@ export default function BuildRec() {
 /* ---------- Hisab software ma entry thai gai? Yes / No + note ---------- */
 function brHisab(x, after) {
   const v = { done: x.hisab === 'YES' ? 'YES' : 'NO', note: x.hisabNote || '' };
-  openDialog('Hisab Entry: ' + x.recId + ' · ' + x.customer, () => <HisabBody v={v} />, { maxWidth: 'xs', actions: close => <><Button color="inherit" onClick={close}>Cancel</Button><Button variant="contained" onClick={() => work(async () => { await api('brec.hisab', { id: x.recId, done: v.done, note: v.note }, { rid: rid(), loader: true }); toast('Hisab entry: ' + (v.done === 'YES' ? 'Yes' : 'No') + ' save thayu', 'ok'); close(); after(); })}>Save</Button></> });
+  openDialog('Hisab Entry: ' + x.recId + ' · ' + x.customer, () => <HisabBody v={v} />, { maxWidth: 'xs', actions: close => <><Button color="inherit" onClick={close}>Cancel</Button><Button variant="contained" onClick={() => work(async () => { if (v.done === 'NO' && !String(v.note || '').trim()) return toast('Kem baki chhe te karan lakho.', 'bad'); await api('brec.hisab', { id: x.recId, done: v.done, note: v.done === 'YES' ? '' : String(v.note || '').trim() }, { rid: rid(), loader: true }); toast('Hisab entry: ' + (v.done === 'YES' ? 'Yes' : 'No') + ' save thayu', 'ok'); close(); after(); })}>Save</Button></> });
 }
-function HisabBody({ v }) { const [, f] = useState(0); return <Stack gap={1.5} sx={{ pt: 1 }}>
+function HisabBody({ v }) {
+  const [, f] = useState(0);
+  return <Stack gap={1.5} sx={{ pt: 1 }}>
     <Alert severity="info">Aa sale Hisab software ma chadhi gai chhe ke nahi te lakho.</Alert>
     <Stack direction="row" gap={1}><Button fullWidth size="large" variant={v.done === 'YES' ? 'contained' : 'outlined'} color="success" onClick={() => { v.done = 'YES'; f(n => n + 1); }}>✅ Yes - entry thai gai</Button><Button fullWidth size="large" variant={v.done === 'NO' ? 'contained' : 'outlined'} color="error" onClick={() => { v.done = 'NO'; f(n => n + 1); }}>❌ No - baki chhe</Button></Stack>
-    <TextField label="Note" placeholder="example: Bill no 123 / aavta kal karish" multiline minRows={2} defaultValue={v.note} onChange={e => { v.note = e.target.value; }} inputProps={{ maxLength: 200 }} />
+    {v.done === 'NO' ? <TextField label="Kem baki chhe? (karan lakho) *" placeholder="example: bill no malyo nathi / aavta kal karish" multiline minRows={2} value={v.note} onChange={e => { v.note = e.target.value; f(n => n + 1); }} inputProps={{ maxLength: 200 }} /> : <Alert severity="success">Entry thai gai chhe, karan lakhvanu nathi.</Alert>}
   </Stack>;
 }
 
