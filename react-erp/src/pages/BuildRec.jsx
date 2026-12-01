@@ -1,7 +1,8 @@
 /* ================= Build Record: serial number or photo for every part sold (same logic as JS_BuildRec.html) ================= */
 import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { openBrecSale } from './BrecSale.jsx';
-import { openOldBill } from './BrecOld.jsx';
+import { openOldBill, printOwnStickers } from './BrecOld.jsx';
+import { makeOwnSerials } from './Purchase.jsx';
 import { Box, Button, Stack, TextField, Typography, Paper, Chip, Alert, IconButton, Checkbox, FormControlLabel, Autocomplete, Snackbar, CircularProgress, Table, TableBody, TableRow, TableCell, TableHead, TableContainer, Select, MenuItem } from '@mui/material';
 import AddIcon from '@mui/icons-material/Add';
 import { aiFindProducts } from './AiAgents.jsx';
@@ -240,7 +241,7 @@ export async function openBrec(id) {
     <TableContainer component={Paper} variant="outlined"><Table size="small"><TableHead><TableRow><TableCell><b>Part</b></TableCell><TableCell><b>Serial</b></TableCell><TableCell><b>Photo</b></TableCell></TableRow></TableHead>
       <TableBody>{b.parts.map(x => <TableRow key={x.partId}><TableCell><b>{x.part}</b>{x.brand && <><br /><small>{x.brand}</small></>}{sp(x) && <><br /><small>{sp(x)}</small></>}{x.changedFrom && <><br /><small style={{ color: '#b45309' }}>Badlayu: {x.by} · {dtm('', x.at)}</small></>}
         {b.status !== 'Cancelled' && <><br /><Button size="small" variant="outlined" sx={{ mt: .5 }} onClick={() => brChange(b, x, dl)}>Badlo</Button></>}</TableCell>
-        <TableCell>{x.serial ? <b>{x.serial}</b> : <small>Serial nathi</small>}</TableCell>
+        <TableCell>{x.serial ? <><b>{x.serial}</b><br /><Button size="small" variant="outlined" sx={{ mt: .5 }} onClick={() => printOwnStickers([{ name: x.part + (x.brand ? ' ' + x.brand : ''), serial: x.serial }])}>🖨️ Sticker print</Button></> : <><small>Serial nathi</small>{b.status !== 'Cancelled' && <><br /><Button size="small" variant="contained" sx={{ mt: .5 }} onClick={() => work(async () => { const sn = makeOwnSerials(1, [])[0]; await api('brec.change', { partId: x.partId, serial: sn, brand: x.brand, spec: x.spec, note: 'Own serial' }, { rid: rid(), loader: true }); printOwnStickers([{ name: x.part + (x.brand ? ' ' + x.brand : ''), serial: sn }]); dl.close(); refresh(); openBrec(b.recId); })}>🔢 Serial banavo + print</Button></>}</>}</TableCell>
         <TableCell>{x.thumb ? <img src={x.thumb} alt="" style={{ width: 56, height: 56, objectFit: 'cover', borderRadius: 8, cursor: 'pointer' }} onClick={() => openDialog('Photo', () => <FullPhoto partId={x.partId} thumb={x.thumb} />, { maxWidth: 'md' })} /> : '-'}</TableCell></TableRow>)}</TableBody></Table></TableContainer>
     {b.history.length > 0 && <><Typography fontWeight={800} sx={{ mt: 2, mb: 1 }}>Juna (badlayela) part</Typography><DataTable rows={b.history} cols={[{ h: 'Part', k: x => x.part }, { h: 'Serial', k: x => x.serial || 'Photo' }, { h: 'When', k: x => <small>{dtm('', x.at)}<br />{x.by}</small> }]} /></>}
   </>, { maxWidth: 'lg' });
