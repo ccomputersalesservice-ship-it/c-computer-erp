@@ -17,6 +17,14 @@ import { PurImportButtons } from './PurImport.jsx';
 
 export const lineTrkNote = t => t === 'SERIAL' ? 'Serial number needed for each piece' : t === 'ITEMID' ? 'Each piece gets its own Item ID' : 'Quantity only';
 export const splitSerials = v => String(v || '').split(/[\n,;]+/).map(s => s.trim()).filter(Boolean);
+/* Own serial numbers for pieces that have none: CC + date + 5 random letters/digits (no confusing 0/O/1/I) */
+const SER_CH = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+export function makeOwnSerials(n, existing) {
+  const d = new Date(), pre = 'CC' + String(d.getFullYear()).slice(2) + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0') + '-';
+  const have = new Set((existing || []).map(x => x.toUpperCase())), out = [];
+  while (out.length < n) { let t = ''; for (let i = 0; i < 5; i++) t += SER_CH[Math.floor(Math.random() * SER_CH.length)]; const sn = pre + t; if (!have.has(sn)) { have.add(sn); out.push(sn); } }
+  return out;
+}
 export const purf = { q: '', status: '', page: 1 };
 
 export default function Purchase({ params }) {
@@ -153,8 +161,14 @@ function PurchaseForm({ params }) {
           <TextField fullWidth type="number" label="Qty received now" inputProps={{ min: 0 }} value={l.qr} onChange={e => updLine(i, 'qr', e.target.value)} />
           <TextField fullWidth type="number" label={LT('price') + ' ₹ (per piece) *'} inputProps={{ min: 0, step: 0.01, inputMode: 'decimal' }} value={l.price} onChange={e => updLine(i, 'price', e.target.value)} />
         </Stack>
+        {l.tr === 'QTY' && <Button size="small" variant="outlined" sx={{ mt: 1.5 }} onClick={() => work(async () => {
+          const pr = await api('prod.get', { id: l.productId }, { loader: false });
+          await api('prod.save', { id: l.productId, name: pr.Name, category: pr.Category, brand: pr.Brand, model: pr.Model, sku: pr.SKU, barcode: pr.Barcode, trackingType: 'ITEMID', reorderLevel: pr.ReorderLevel, sellPrice: isAdmin() ? pr.SellPrice : 0, costPrice: isAdmin() ? pr.CostPrice : undefined, description: pr.Description, active: pr.Active === 'YES' }, { rid: rid() }).catch(e => { throw new Error('Aa product ma pehla thi stock chhe etle tracking badlay nahi. (' + e.message + ')'); });
+          setLines(ls => ls.map((x, j) => j === i ? { ...x, tr: 'ITEMID', ser: makeOwnSerials(+x.qr || 1, []).join('\n') } : x)); toast('Have darek piece ne potano serial malse.', 'ok');
+        })}>🔢 Darek piece ne serial apo</Button>}
         {l.tr !== 'QTY' && <Box sx={{ mt: 1.5 }}>
           <TextField fullWidth multiline minRows={2} label={<>{l.tr === 'SERIAL' ? 'Serial numbers (one per line)' : 'Manufacturer serials (optional, one per line)'} — {splitSerials(l.ser).length} / {l.qr}</>} placeholder="Scan or type one serial per line" value={l.ser} onChange={e => updLine(i, 'ser', e.target.value)} />
+          <Button size="small" variant="outlined" sx={{ mt: .5, mr: 1 }} onClick={() => { const have = splitSerials(l.ser), need = Math.max(0, (+l.qr || 0) - have.length); if (!need) return toast('Serial pehla thi puri chhe.', 'ok'); updLine(i, 'ser', have.concat(makeOwnSerials(need, have)).join('\n')); toast(need + ' serial banavya. Save pachhi sticker print karo.', 'ok'); }}>🔢 Serial banavo</Button>
           <Button size="small" startIcon={<QrCodeScannerIcon />} sx={{ mt: .5 }} onClick={() => openScanner(code => setLines(ls => ls.map((x, j) => j === i ? { ...x, ser: (x.ser ? x.ser.trim() + '\n' : '') + code } : x)), LT('scanserial'))}>{LT('scan')}</Button>
         </Box>}
       </Paper>) : <Empty>Search or scan a product to add it</Empty>}</Box>
