@@ -4,7 +4,7 @@ import { Box, Button, MenuItem, Stack, TextField, Typography, Alert, IconButton,
 import CloseIcon from '@mui/icons-material/Close';
 import AddIcon from '@mui/icons-material/Add';
 import QrCodeScannerIcon from '@mui/icons-material/QrCodeScanner';
-import { api, esc, rid, toast, work, barcodeSvg, todayStr } from '../lib/core.js';
+import { api, esc, rid, toast, work, barcodeSvg, todayStr, shrinkImage, pickFile } from '../lib/core.js';
 import { openDialog, openScanner } from '../lib/ui.jsx';
 import { refresh } from '../lib/nav.js';
 import { makeOwnSerials } from './Purchase.jsx';
@@ -26,8 +26,28 @@ export function openOldBill() {
   const Body = () => {
     const [, setN] = useState(0); const re = () => setN(n => n + 1);
     const set = (k, x) => { v[k] = x; re(); }, row = (i, k, x) => { v.rows[i][k] = x; re(); };
+    const [busy, setBusy] = useState('');
+    const readPhoto = async f => {
+      if (!f) return;
+      try {
+        setBusy('AI bill vanche chhe...');
+        const url = await shrinkImage(f, 1600, 0.8), r = await api('chal.scan', { images: [url] }, { loader: false }), x = r.fields;
+        if (!x) { setBusy(''); return toast('AI key nathi ke bill vanchayu nahi. Hath thi lakho.', 'bad'); }
+        const c = x.customer || {}, txt = [x.notes].concat((x.lines || []).map(l => l.desc)).join(' ');
+        if (c.name) v.name = c.name; if (c.mobile) v.mobile = String(c.mobile).replace(/\D/g, '').slice(-10); if (/^\d{4}-\d{2}-\d{2}$/.test(x.billDate || '')) v.date = x.billDate;
+        let m = txt.match(/(\d+)\s*(?:year|yr|varsh|વર્ષ)/i); if (m) v.wm = String(+m[1] * 12); else { m = txt.match(/(\d+)\s*(?:month|mahina|મહિના)/i); if (m) v.wm = String(+m[1]); }
+        const ls = (x.lines || []).filter(l => l.desc && !/warranty|delivery|^\s*cash\s*$/i.test(l.desc));
+        if (ls.length) v.rows = ls.map(l => ({ part: [l.desc, l.brand && !String(l.desc).toLowerCase().includes(String(l.brand).toLowerCase()) ? l.brand : '', l.model && !String(l.desc).toLowerCase().includes(String(l.model).toLowerCase()) ? l.model : ''].filter(Boolean).join(' ').slice(0, 40), serial: String(l.serial || '').toUpperCase().replace(/\s+/g, '') }));
+        setBusy(''); re(); toast('Bill vanchayu. Naam, mobile, vastu check karo ane serial nakho.', 'ok');
+      } catch (e) { setBusy(''); toast(e.message, 'bad'); }
+    };
     return <Stack gap={1.5} sx={{ pt: 1 }}>
-      <Alert severity="info">Paper bill ni vastu ahi nakho. Pachhi serial thi shodhsho to bill ane warranty dekhase.</Alert>
+      <Alert severity="info">Bill nu photo pado, AI aapo-aap naam, mobile ane vastu bhari dese. Pachhi tame fakt serial nakho.</Alert>
+      <Stack direction="row" gap={1}>
+        <Button variant="contained" disabled={!!busy} onClick={async () => readPhoto(await pickFile(true))}>📷 Bill nu photo</Button>
+        <Button variant="outlined" disabled={!!busy} component="label">🖼️ Gallery<input hidden type="file" accept="image/*" onChange={e => { const f = e.target.files[0]; e.target.value = ''; readPhoto(f); }} /></Button>
+      </Stack>
+      {busy && <Alert severity="warning">{busy}</Alert>}
       <TextField label="Customer nu naam" value={v.name} onChange={e => set('name', e.target.value)} fullWidth />
       <TextField label="Mobile number" value={v.mobile} inputProps={{ inputMode: 'numeric' }} onChange={e => set('mobile', e.target.value)} fullWidth />
       <Stack direction="row" gap={1}>
