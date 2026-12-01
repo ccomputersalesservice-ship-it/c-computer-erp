@@ -8,17 +8,18 @@ import { api, esc, rid, toast, work, barcodeSvg, todayStr, shrinkImage, pickFile
 import { openDialog, openScanner } from '../lib/ui.jsx';
 import { refresh } from '../lib/nav.js';
 import { makeOwnSerials } from './Purchase.jsx';
-import { doPrint } from './Print.jsx';
+import { doPrint, PQ, SIZES } from './Print.jsx';
 
 const dmy = s => { const m = String(s || '').match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? m[3] + '-' + m[2] + '-' + m[1].slice(2) : String(s || ''); };
 const addMonths = (s, n) => { const d = new Date(s + 'T00:00:00'); d.setMonth(d.getMonth() + n); return d.toISOString().slice(0, 10); };
 
 export function printOwnStickers(rows) {
+  const size = SIZES[PQ.size] ? PQ.size : '50x25', [W, H] = SIZES[size], big = W >= 40, f = H >= 35 ? 1.3 : 1, pad = big ? 1 : 0.6;
   const html = rows.map(r => {
-    const bc = barcodeSvg(r.serial), k = Math.max(1, Math.floor(46 * 8 / bc.modules)), w = bc.modules * k / 8;
-    return `<div class="lbl" style="width:50mm;height:25mm;padding:1mm;box-sizing:border-box;display:flex;flex-direction:column;align-items:center"><div style="font:700 7pt Arial;line-height:1">C COMPUTER</div><div style="font:6pt Arial;line-height:1.1;height:2.2em;overflow:hidden;text-align:center">${esc(r.name)}</div>${bc.svg.replace('<svg ', `<svg width="${w}mm" height="6mm" `)}<div style="font:5.5pt Arial;line-height:1.1">${esc(r.serial)}</div></div>`;
+    const bc = barcodeSvg(r.serial), k = Math.max(1, Math.floor((W - pad * 2) * 8 / bc.modules)), w = bc.modules * k / 8, bh = big ? Math.min(12, H - 14) : 5;
+    return `<div class="lbl" style="width:${W}mm;height:${H}mm;padding:${pad}mm;box-sizing:border-box;display:flex;flex-direction:column;align-items:center;justify-content:center">${big ? `<div style="font:700 ${7 * f}pt Arial;line-height:1">C COMPUTER</div><div style="font:${6 * f}pt Arial;line-height:1.1;height:2.2em;overflow:hidden;text-align:center">${esc(r.name)}</div>` : ''}${bc.svg.replace('<svg ', `<svg width="${w}mm" height="${bh}mm" `)}<div style="font:${big ? 5.5 * f : 4}pt Arial;line-height:1.1">${esc(r.serial)}</div></div>`;
   }).join('');
-  doPrint(html, '50x25');
+  doPrint(html, size);
 }
 
 export function openOldBill() {

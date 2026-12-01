@@ -9,7 +9,7 @@ import { useList } from '../lib/hooks.js';
 
 /* ---------- Print stickers (same label maths as the live ERP) ---------- */
 export const PQ = { items: [], tpl: 'PRODUCT', size: (() => { try { const v = localStorage.getItem('ccStickerSize'); return v && /^\d+x\d+$/.test(v) ? v : '50x25'; } catch (e) { return '50x25'; } })(), tab: 'make' };
-const SIZES = { '50x25': [50, 25], '50x30': [50, 30], '50x38': [50, 38], '50x40': [50, 40], '20x10': [20, 10] };
+export const SIZES = { '50x25': [50, 25], '50x30': [50, 30], '50x38': [50, 38], '50x40': [50, 40], '20x10': [20, 10] };
 function fitBarcode(value, availMm) {
   const bc = barcodeSvg(value); let k = Math.floor(availMm * 8 / bc.modules); const small = k < 1; if (k < 1) k = 1;
   return { svg: bc.svg, w: bc.modules * k / 8, k, small };
