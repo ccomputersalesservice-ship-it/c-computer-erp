@@ -70,11 +70,12 @@ export function openOldBill() {
       const rows = v.rows.map(r => ({ part: r.part.trim(), serial: r.serial.trim().toUpperCase().replace(/\s+/g, '') })).filter(r => r.part || r.serial);
       if (v.name.trim().length < 2) throw new Error('Customer nu naam lakho.');
       if (!rows.length) throw new Error('Ek vastu nakho.');
-      rows.forEach((r, i) => { if (!r.part) throw new Error('Vastu ' + (i + 1) + ' nu naam lakho.'); if (!r.serial) throw new Error(r.part + ': serial nakho (🔢 Serial banavo dabavo).'); });
+      rows.forEach((r, i) => { if (!r.part) throw new Error('Vastu ' + (i + 1) + ' nu naam lakho.'); });
+      const have = rows.map(r => r.serial).filter(Boolean), miss = rows.filter(r => !r.serial), gen = makeOwnSerials(miss.length, have); miss.forEach((r, i) => { r.serial = gen[i]; r.own = true; });
       const wm = +v.wm, note = 'Jooni bill ' + dmy(v.date) + (wm ? ' · Warranty ' + (wm >= 12 ? wm / 12 + ' varsh' : wm + ' mahina') + ' (' + dmy(addMonths(v.date, wm)) + ' sudhi)' : ' · Warranty nathi');
       const r = await api('brec.create', { kind: 'OTHER', title: rows.map(x => x.part).join(', ').slice(0, 80), customer: { name: v.name.trim(), mobile: v.mobile.trim() }, note, parts: rows.map(x => ({ part: x.part.slice(0, 40), serial: x.serial })) }, { rid: rid(), loader: true });
       close(); refresh();
-      openDialog('✓ Save thayu ' + r.recId, () => <Typography>{rows.length} vastu save thai. Sticker print karo ane vastu par chipkavo.</Typography>, { maxWidth: 'xs', actions: c2 => <><Button color="inherit" onClick={c2}>Pachhi</Button><Button variant="contained" onClick={() => { c2(); printOwnStickers(rows.map(x => ({ name: x.part, serial: x.serial }))); }}>🖨️ Sticker print</Button></> });
+      openDialog('✓ Save thayu ' + r.recId, () => <Typography>{rows.length} vastu save thai.{rows.some(x => x.own) ? ' Jema serial nahoto ena mate ERP e potano serial banavyo.' : ''} Sticker print karo ane vastu par chipkavo.</Typography>, { maxWidth: 'xs', actions: c2 => <><Button color="inherit" onClick={c2}>Pachhi</Button><Button variant="contained" onClick={() => { c2(); printOwnStickers(rows.map(x => ({ name: x.part, serial: x.serial }))); }}>🖨️ Sticker print</Button></> });
     })}>Save</Button></>
   });
 }
