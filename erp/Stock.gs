@@ -285,8 +285,14 @@ function Stock_opening_(ctx, p) {
 }
 
 // ---------- own serial numbers for stock that has none (owner only) ----------
-function ownSerialMake_(used, n) {
-  var d = new Date(), pre = 'CC' + String(d.getFullYear()).slice(2) + pad_(d.getMonth() + 1, 2) + pad_(d.getDate(), 2) + '-', CH = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', out = [];
+function ownSerialCode_(prod) {
+  var t = up_(str_(prod && prod.Name) + ' ' + str_(prod && prod.Category)), M = [['SSD', /\bSSD\b|SOLID STATE/], ['HDD', /\bHDD\b|HARD DISK|HARDDISK|PASS ?PORT/], ['RAM', /\bRAM\b|DDR\d|MEMORY/], ['MON', /MONITOR|\bLED\b|\bLCD\b/], ['KBD', /KEYBOARD|KEY BOARD/], ['MSE', /\bMOUSE\b/], ['CAB', /CABLE|EXTENSION|\bHDMI\b|\bVGA\b/], ['CAS', /CASING|CABINET/], ['CPU', /PROCESSOR|\bCPU\b|CORE I\d|RYZEN/], ['MBD', /MOTHER ?BOARD|\bMB\b/], ['GPU', /GRAPHIC|\bGPU\b|GEFORCE/], ['SMP', /\bSMPS\b|\bPSU\b|POWER SUPPLY/], ['LAP', /LAPTOP|NOTEBOOK/], ['PRN', /PRINTER|CARTRIDGE|TONER/], ['PEN', /PEN ?DRIVE|PENDRIVE|FLASH DRIVE/], ['CAM', /WEB ?CAM|CAMERA|\bCCTV\b/], ['UPS', /\bUPS\b|BATTERY/]];
+  for (var i = 0; i < M.length; i++) if (M[i][1].test(t)) return M[i][0];
+  var c = up_(str_(prod && prod.Category)).replace(/[^A-Z]/g, '');
+  return c && c !== 'OTHER' ? c.slice(0, 3) : 'CC';
+}
+function ownSerialMake_(used, n, prod) {
+  var d = new Date(), pre = ownSerialCode_(prod) + String(d.getFullYear()).slice(2) + pad_(d.getMonth() + 1, 2) + pad_(d.getDate(), 2) + '-', CH = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', out = [];
   while (out.length < n) {
     var t = ''; for (var i = 0; i < 5; i++) t += CH.charAt(Math.floor(Math.random() * CH.length));
     var sn = pre + t; if (!used[up_(sn)]) { used[up_(sn)] = 1; out.push(sn); }
@@ -307,7 +313,7 @@ function Stock_serialize_(ctx, p) {
     must_(q <= 300, 'Ek var ma 300 sudhi j. Pehla stock ochhu karo.');
     must_(num_(s.Reserved) === 0 && num_(s.Returned) === 0 && num_(s.Damaged) === 0, 'Pehla pending order / return / damaged puru karo, pachhi serial banavo.');
     must_(!all_('SERIAL_REGISTER').some(function (x) { return x.ProductID === pid; }), 'Aa product ma item pehla thi chhe.');
-    var sns = ownSerialMake_(used, q), ids = nextIds_('ITM', q);
+    var sns = ownSerialMake_(used, q, prod), ids = nextIds_('ITM', q);
     for (var i = 0; i < q; i++) {
       var it = add_('SERIAL_REGISTER', { ItemID: ids[i], ProductID: pid, MfrSerial: sns[i], Barcode: itemBarcode_(ids[i]), PurchaseID: '', Status: 'Available', OrderID: '', BuildID: '', CreatedAt: now_(), UpdatedAt: now_() });
       made.push({ itemId: it.ItemID, serial: sns[i] });
@@ -316,7 +322,7 @@ function Stock_serialize_(ctx, p) {
   } else {
     var blanks = all_('SERIAL_REGISTER').filter(function (x) { return x.ProductID === pid && x.Status === 'Available' && !str_(x.MfrSerial); }).slice(0, 300);
     must_(blanks.length >= 1, 'Badha Available piece ma serial pehla thi chhe.');
-    var sn2 = ownSerialMake_(used, blanks.length);
+    var sn2 = ownSerialMake_(used, blanks.length, prod);
     blanks.forEach(function (x, j) { x.MfrSerial = sn2[j]; x.UpdatedAt = now_(); save_('SERIAL_REGISTER', x); made.push({ itemId: x.ItemID, serial: sn2[j] }); });
   }
   audit_(ctx, 'STOCK_SERIALIZE', 'PRODUCT', pid, prod.Name + ' x' + made.length);
