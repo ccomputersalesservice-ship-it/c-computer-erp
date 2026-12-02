@@ -144,6 +144,7 @@ function Pur_delete_(ctx, p) {
   Object.keys(qty).forEach(function (pid) { stockOp_(ctx, { pid: pid, type: 'ADJUST_MINUS', qty: qty[pid], ref: h.PurchaseID, note: note }); });
   mvs.forEach(function (m) { if (m.MfrSerial) { m.MfrSerial = ''; save_('STOCK_MOVEMENTS', m); } });   // frees typed serials so the bill can be entered again
   h.Status = 'Deleted'; save_('PURCHASES', h);
+  all_('PURIMP').forEach(function (x) { if (x.PurchaseID === h.PurchaseID && x.Status === 'Approved') { x.Status = 'Rejected'; save_('PURIMP', x); } });   // so the same bill can be imported again
   audit_(ctx, 'PURCHASE_DELETED', 'PURCHASE', h.PurchaseID, h.Vendor + ' / ' + h.BillNo);
   return { purchaseId: h.PurchaseID, deleted: true };
 }
