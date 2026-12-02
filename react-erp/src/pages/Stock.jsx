@@ -173,6 +173,8 @@ function HisabBody({ st }) {
     S.thumbs = {}; refresh(); st.rows = null; st.only = []; st.ex = []; re();
     setMsg('Thai gayu: ' + r.made + ' navu product Hisab na naam sathe bani gayu ane stock bhariyu.' + (r.fail.length ? ' Na thayu: ' + r.fail.join('; ') : '') + ' Have Excel pharithi upload karo.');
   });
+  const exQty = (st.ex || []).filter(x => x.p.TrackingType === 'QTY' && x.have > 0);
+  const zeroEx = () => { if (!window.confirm('Hisab ma nathi tevi ' + exQty.length + ' vastu no ERP stock 0 thase. Pakku?')) return; work(async () => { const r = await api('stock.sync', { rows: exQty.map(x => ({ productId: x.p.ProductID, qty: 0 })) }, { rid: rid() }); toast(r.length + ' product no stock 0 karyo', 'ok'); S.thumbs = {}; refresh(); st.rows = null; st.ex = []; st.only = []; re(); setMsg('Thai gayu: ' + r.length + ' product no stock 0 karyo. Excel farithi select karo.'); }); };
   const apply = () => work(async () => { const r = await api('stock.sync', { rows: ok.map(x => ({ productId: x.p.ProductID, qty: x.want })) }, { rid: rid() }); toast(r.length + ' product nu stock barabar thayu', 'ok'); st.rows = null; st.ex = []; st.only = []; S.thumbs = {}; refresh(); re(); setMsg('Thai gayu: ' + r.length + ' product nu stock Hisab jevu karyu. Photo / bija data ne kai nathi thayu.'); });
   return <Stack gap={1.5} sx={{ pt: 1 }}>
     <Alert severity="info">Hisab software ni stock report (Excel) select karo. Fakt <b>stock quantity</b> j barabar thase. Photo, price, naam kai nahi badlay. Pehla fer-far dekhase.{isAdmin() ? ' Tame dabavso tyare j thase.' : ' Tame Admin ne moklso, Admin approve karse tyare j stock badlase.'}</Alert>
@@ -193,6 +195,7 @@ function HisabBody({ st }) {
       {st.only.length > 0 && <Alert severity="warning">Hisab ma chhe pan ERP ma product nathi ({st.only.length}): {st.only.slice(0, 15).map(x => x.name).join(', ')}{st.only.length > 15 ? ' ...' : ''}</Alert>}
       {adm && newOnes.length > 0 && <Button variant="contained" color="warning" onClick={makeNew}>➕ {newOnes.length} navu product Hisab na naam sathe banavo (stock sathe)</Button>}
       {st.ex.length > 0 && <Alert severity="warning">ERP ma stock chhe pan Hisab ma nathi ({st.ex.length}): {st.ex.slice(0, 15).map(x => x.p.Name).join(', ')}{st.ex.length > 15 ? ' ...' : ''}</Alert>}
+      {adm && exQty.length > 0 && <Button variant="contained" color="error" onClick={zeroEx}>🧹 Hisab ma nathi te {exQty.length} product no ERP stock 0 karo</Button>}
     </>}
   </Stack>;
 }
