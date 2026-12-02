@@ -1,13 +1,18 @@
 /* Supabase read client (test only - the live app still reads Google Sheets). No library, plain fetch. */
-import { api, isAdmin, lastWriteAt, dbHook } from './core.js';
+import { api, S, isAdmin, lastWriteAt, dbHook } from './core.js';
 const VIEW = { erp_product_master: 'erp_v_product_master', erp_stock_register: 'erp_v_stock_register', erp_product_photos: 'erp_v_product_photos', erp_replace: 'erp_v_replace', erp_builds: 'erp_v_builds', erp_build_components: 'erp_v_build_components', erp_brec_main: 'erp_v_brec_main', erp_brec_parts: 'erp_v_brec_parts', erp_customers: 'erp_v_customers_lite', erp_serial_register: 'erp_v_serial_register', erp_sales_orders: 'erp_v_sales_orders_lite' };
 export const SUPA_URL = 'https://feqjjixmxdtkfcfhzmln.supabase.co';
 export const SUPA_KEY = 'sb_publishable_QQgMo3Knk2UUtiDVxhXx_w_pgOhE4OT';
 let jwt = null, jwtAt = 0;
 async function token() {
   if (jwt && Date.now() - jwtAt < 40 * 60 * 1000) return jwt;
+  try {   /* reuse the key saved by the last page load (saves one slow server call at every start) */
+    const o = JSON.parse(localStorage.getItem('ccJwt') || 'null');
+    if (o && o.u && o.u === S.token && o.t && Date.now() - o.at < 30 * 60 * 1000) { jwt = o.t; jwtAt = o.at; return jwt; }
+  } catch (e) { }
   const r = await api('supa.token', {}, { loader: false, fresh: true });
-  jwt = r.token; jwtAt = Date.now(); return jwt;
+  jwt = r.token; jwtAt = Date.now(); try { localStorage.setItem('ccJwt', JSON.stringify({ t: jwt, u: S.token, at: jwtAt })); } catch (e) { }
+  return jwt;
 }
 /** select('erp_product_master', {select:'name,category', limit:50, order:'name', filter:{active:'eq.YES'}}) */
 export async function supaSelect(table, o) {

@@ -14,7 +14,7 @@ import VisibilityIcon from '@mui/icons-material/Visibility';
 import VisibilityOffIcon from '@mui/icons-material/VisibilityOff';
 import ArrowForwardIcon from '@mui/icons-material/ArrowForward';
 import MoreHorizIcon from '@mui/icons-material/MoreHoriz';
-import { S, store, api, ui, toast, busy, swrClear, APIC, isAdmin, isAcct, LI, LT, LANGS, LOGO, ASSET_BASE, greetWord, debounce, work, CRM_URL, remote } from './lib/core.js';
+import { S, store, api, ui, toast, busy, swrClear, APIC, isAdmin, isAcct, LI, LT, LANGS, LOGO, ASSET_BASE, greetWord, debounce, work, CRM_URL, remote, lastWriteAt } from './lib/core.js';
 import { UiHost, openDialog, Loading } from './lib/ui.jsx';
 import { navStore, navItems, userMenus, go, setCrmBlocked, ROUTE_KEYS } from './lib/nav.js';
 import { NAV_ICON } from './lib/icons.jsx';
@@ -189,7 +189,7 @@ export default function App() {
   const [mode, setMode] = useState('boot'), [msg, setMsg] = useState(''), [, setN] = useState(0);
   const logout = auto => {
     APIC.clear(); swrClear();
-    const t = S.token; S.stack = []; store.del('tok'); store.del('route'); store.lset('tok2', ''); store.lset('boot2', '');
+    const t = S.token; S.stack = []; store.del('tok'); store.del('route'); store.lset('tok2', ''); store.lset('boot2', ''); try { localStorage.removeItem('ccJwt'); } catch (e) { }
     if (t && !auto) api('logout', {}).catch(() => { });
     S.token = null; S.user = null; S.boot = null;
     setMsg(auto ? 'Session ended. Please login again.' : ''); setMode('login');
@@ -239,5 +239,5 @@ export default function App() {
 function prefetchLists() {
   const q = [['prod.list', { q: '', category: '', status: 'all', low: false, page: 1, size: 24 }], ['stock.list', { q: '', category: '', low: false, page: 1, tab: 'stock', mtype: '', mq: '', mpage: 1 }], ['cust.list', { q: '', page: 1 }], ['ord.list', { q: '', status: '', page: 1 }], ['quote.list', { q: '', status: '', page: 1 }]];
   if (isAcct()) return;
-  setTimeout(() => { let i = 0; const next = () => { if (i >= q.length || !S.user) return; const x = q[i++]; api(x[0], x[1]).catch(() => { }).then(() => setTimeout(next, 150)); }; next(); }, 1500);
+  setTimeout(() => { let i = 0; const next = () => { if (i >= q.length || !S.user) return; if (Date.now() - lastWriteAt() < 120000) return; const x = q[i++]; api(x[0], x[1]).catch(() => { }).then(() => setTimeout(next, 150)); }; next(); }, 4000);
 }
