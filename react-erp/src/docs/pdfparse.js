@@ -40,6 +40,7 @@ export function piParseLines(lines) {
   if (!vf) { const c = T.match(/certified that\s+(.{3,60}?)\s+has supplied/i); if (c && !me.test(c[1])) vf = c[1]; }
   if (!vf && o.gstin) vf = piVendorMap()[o.gstin];
   if (!vf && PI_HINT.from) { const f = clean(String(PI_HINT.from).replace(/<.*>/, '')); if (f.length > 3 && !/@|gmail|account|noreply|^sales$|^tax invoice$/i.test(f)) vf = f.replace(/^Account\s+\w+\s+/i, ''); }
+  if (!vf) for (let i = 0; i < Math.min(L.length, 8); i++) { const t = clean(L[i]).replace(/\s+(CIN|PAN|GSTIN|Date|Voucher|Invoice|Original)\b.*$/i, '').trim(); if (t.length >= 6 && t.length <= 60 && /\b(PVT|LTD|LIMITED|LLP|TRADERS|ENTERPRISES?|INFOTECH|INFOWARE|SYSTEMS?|SOLUTIONS?|COMPUTERS?|TECHNOLOGIES|ELECTRONICS)\b/i.test(t) && !me.test(t) && !/head\s*office|bill\s*to|ship\s*to/i.test(t)) { vf = t; break; } }
   if (!vf) for (let i = 0; i < Math.min(L.length, 12); i++) { const t = clean(L[i]).replace(/\s+(Invoice\s*(No|Number)\.?|Dated?|Delivery Note|Mode\/Terms.*|Voucher No.*)(\s+(Dated?|Delivery Note.*))?$/i, '').trim(); if (PI_SKIP_VENDOR.test(t) || /\bCIN\b|PAN\s*No|GSTIN|head\s*office/i.test(t) || /invoice|voucher|shree|shri|jay |jai |namah|ganesh|printed on|user\s*:/i.test(t) || /^[\d\W]+$/.test(t) || /^[0-9a-f]{16,}/i.test(t) || t.length < 4) continue; vf = t.replace(/\s*\(.*$/, ''); break; }
   o.vendor = clean(vf);
   // find table
@@ -104,6 +105,22 @@ export function piParseLines(lines) {
       lastL = { sr: String(++n), desc, hsn: hs, gst: g, qty, rate: Math.round(amount / qty * 100) / 100, amount, serialCand: [], productId: '', has: true }; o.lines.push(lastL);
     });
     if (o.lines.length) { const ix = warn.indexOf('Item table not found - please add the items by hand.'); if (ix >= 0) warn.splice(ix, 1); warn.push('Aa bill no format alag chhe - items andaje vanchya chhe. Badhu barabar check karo.'); }
+  }
+  // layout with no unit word (Qty 3.00 Rate 1500.00 Amount 4500.00): row = "1 NAME HSN qty rate amount ..." and qty x rate = amount
+  if (!o.lines.length) {
+    const RW = /^(\d{1,3})\.?\s+([A-Za-z].*?)\s+(\d{4,8})\s+(\d+(?:\.\d+)?)\s+(\d[\d,]*\.\d\d)\s+(\d[\d,]*\.\d\d)\b/;
+    let cur2 = null;
+    for (let i = 0; i < L.length; i++) {
+      const t = L[i], m2 = t.match(RW);
+      if (m2 && Math.abs(piN(m2[4]) * piN(m2[5]) - piN(m2[6])) <= 1 && piN(m2[4]) > 0) {
+        cur2 = { sr: m2[1], desc: m2[2].trim(), hsn: m2[3], gst: '', qty: piN(m2[4]), rate: piN(m2[5]), amount: piN(m2[6]), listRate: piN(m2[5]), serialCand: [], productId: '', has: true }; o.lines.push(cur2); continue;
+      }
+      if (cur2) {
+        if (/^(total|sub\s*total|grand|bank|round)/i.test(t)) { cur2 = null; continue; }
+        t.split(/[\s,;]+/).map(x => x.replace(/\.+$/, '')).filter(x => /^[A-Z0-9][A-Z0-9\-\/]{5,24}$/i.test(x) && /\d/.test(x) && /[A-Za-z]/.test(x)).forEach(x => cur2.serialCand.push(x));
+      }
+    }
+    if (o.lines.length) { const ix = warn.indexOf('Item table not found - please add the items by hand.'); if (ix >= 0) warn.splice(ix, 1); }
   }
   // totals (never use Previous Balance / Outstanding)
   const last = re => { const x = L.find(t => re.test(t) && /\d/.test(t) && !/(previous|outstanding|balance)/i.test(t)); if (!x) return 0; const d = x.match(PI_NUM); return d ? piN(d[d.length - 1]) : (piN((x.match(/\d[\d,]*/g) || []).pop())); };
