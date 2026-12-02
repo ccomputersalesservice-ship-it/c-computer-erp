@@ -77,8 +77,11 @@ export async function stockDetail(id) {
 export function stockSerialize(p, closeParent) {
   const qty = p.TrackingType === 'QTY';
   openDialog('Serial banavo: ' + p.Name, () => <Stack gap={1.5}>
-    <Alert severity="info">{qty ? <>Aa product ma serial nathi. <b>{p.stock.available} piece</b> ne darek ne potano serial (CC + tarikh + 5 akshar) male chhe ane product "Item ID" type thai jay chhe. Stock ni sankhya badlati nathi.</> : <>Jena piece ma serial nathi tene potano serial male chhe. Stock ni sankhya badlati nathi.</>}</Alert>
+    <Alert severity="info">{qty ? <>Aa product ma serial nathi. <b>{p.stock.available} piece</b> ne darek ne potano serial (vastu no prakar + tarikh + 5 akshar) male chhe ane product "Item ID" type thai jay chhe. Stock ni sankhya badlati nathi.</> : <>Jena piece ma serial nathi tene potano serial male chhe. Stock ni sankhya badlati nathi.</>}</Alert>
     <Alert severity="warning">Ek var thai gaya pachhi pachhu na thay. Pehla check karo ke stock barabar chhe.</Alert>
+    <Typography variant="body2"><b>Sticker aavu dekhase</b> (example serial). Pasand na aave to nicha thi design chuno:</Typography>
+    <Stack direction="row" gap={1} sx={{ flexWrap: 'wrap' }}>{Object.keys(OWN_DESIGNS).map(k => <Box key={k} sx={{ textAlign: 'center' }}><Box sx={{ border: '1px solid #999', display: 'inline-block', bgcolor: '#fff', color: '#000', zoom: 1.6 }} dangerouslySetInnerHTML={{ __html: ownLabelHtml({ name: p.Name, serial: 'ABC261202-AB3KD' }, k) }} /><Typography variant="caption" display="block">Design {k}</Typography></Box>)}</Stack>
+    <TextField select size="small" label="Sticker design" defaultValue={ownDesign()} onChange={e => { try { localStorage.setItem('ccOwnDesign', e.target.value); } catch (er) { } }}>{Object.keys(OWN_DESIGNS).map(k => <MenuItem key={k} value={k}>{OWN_DESIGNS[k]}</MenuItem>)}</TextField>
   </Stack>, { maxWidth: 'xs', actions: close => <>
     <Button color="inherit" onClick={close}>Cancel</Button>
     <Button variant="contained" color="warning" onClick={() => work(async () => {
