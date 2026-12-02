@@ -21,7 +21,7 @@ function labelHtml(l, tpl, size) {
   const svg = h => bc.svg.replace('<svg ', `<svg width="${bc.w}mm" height="${h}mm" `);
   let inner;
   if (tpl === 'BARCODE') inner = `<div style="margin:auto">${svg(big ? Math.min(25, H - 8) : 7)}</div>`;
-  else if (big) inner = `<div style="font:700 ${7.5 * f}pt Arial;line-height:1">C COMPUTER</div><div style="font:${6.3 * f}pt Arial;line-height:1.1;height:2.3em;overflow:hidden;margin-top:.4mm">${name}</div>${l.serial ? `<div style="font:${5.8 * f}pt Arial;line-height:1.1">S/N: ${esc(l.serial)}</div>` : ''}<div style="margin:.6mm auto 0">${svg(bh)}</div><div style="font:${5.8 * f}pt Arial;text-align:center;line-height:1.1">${esc(l.itemId)}</div>`;
+  else if (big) inner = `<div style="font:700 ${7.5 * f}pt Arial;line-height:1">C COMPUTER</div><div style="font:${6.3 * f}pt Arial;line-height:1.1;height:2.3em;overflow:hidden;margin-top:.4mm">${name}</div>${l.serial ? `<div style="font:${5.8 * f}pt Arial;line-height:1.1">S/N: ${esc(l.serial)}</div>` : ''}<div style="margin:.6mm auto 0">${svg(bh)}</div><div style="font:700 ${6.8 * f}pt Arial;text-align:center;line-height:1.1;white-space:nowrap">${esc(l.itemId)}</div>`;
   else inner = `<div style="margin:auto">${svg(5.5)}</div><div style="font:4pt Arial;text-align:center;line-height:1.1">${esc(l.itemId)}</div>`;
   return `<div class="lbl" style="width:${W}mm;height:${H}mm;padding:${pad}mm;box-sizing:border-box;${tpl === 'BARCODE' ? 'justify-content:center' : ''}">${inner}</div>`;
 }
