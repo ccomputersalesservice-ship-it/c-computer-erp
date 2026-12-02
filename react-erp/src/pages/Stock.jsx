@@ -14,7 +14,7 @@ const MOVE_TYPES = ['PURCHASE_IN', 'OPENING_IN', 'RESERVE', 'RELEASE', 'DELIVER'
 export default function Stock() {
   const [tab, setTab] = useState(sf.tab);
   return <Box>
-    <PageHead title={LI('stock')}>{(isAdmin() || /nakul/i.test((S.user && S.user.name) || '')) && <Button variant="outlined" onClick={hisabSync}>📥 Hisab Excel</Button>}</PageHead>
+    <PageHead title={LI('stock')}>{(isAdmin() || /nakul/i.test((S.user && S.user.name) || '')) && <><Button variant="outlined" onClick={hisabSync}>📥 Hisab Excel</Button> <Button variant="outlined" sx={{ ml: 1 }} onClick={serialAll}>🔢 Badha ek sathe serial</Button></>}</PageHead>
     <Tabs value={tab} onChange={(e, v) => { sf.tab = v; setTab(v); }} sx={{ mb: 2 }}><Tab value="stock" label={LI('stock')} /><Tab value="moves" label={LI('moves')} /></Tabs>
     {tab === 'stock' ? <StockTab /> : <MovesTab />}
   </Box>;
@@ -73,6 +73,37 @@ export async function stockDetail(id) {
       <Button startIcon={<PrintIcon />} onClick={() => { close(); go('print', { productIds: [id] }); }}>Print</Button>
     </>
   });
+}
+function serialAll() {
+  openDialog('Badha product na serial ek sathe', () => {
+    const [st, setSt] = useState({ load: true });
+    useEffect(() => { erpAllStock().then(rows => { const c = rows.filter(x => x.TrackingType === 'QTY' && x.stock && x.stock.available >= 1 && x.stock.available <= 300); setSt({ c, pieces: c.reduce((a, x) => a + x.stock.available, 0) }); }).catch(e => setSt({ err: e.message })); }, []);
+    if (st.load) return <Typography>Tapas chale chhe...</Typography>;
+    if (st.err) return <Alert severity="error">{st.err}</Alert>;
+    return <Stack gap={1.5}>
+      <Alert severity="info"><b>{st.c.length} product</b> ma serial nathi (kul <b>{st.pieces} piece</b>). Badha ne ek sathe potano serial male chhe. Stock ni sankhya badlati nathi.</Alert>
+      <Alert severity="warning">Ek var thai gaya pachhi pachhu na thay. Je product ma pending order / return / damaged hoy te chhodi didhel batavse.</Alert>
+      <Box sx={{ maxHeight: 180, overflow: 'auto', fontSize: 13 }}>{st.c.map(x => <div key={x.ProductID}>{x.Name} - {x.stock.available}</div>)}</Box>
+    </Stack>;
+  }, { maxWidth: 'sm', actions: close => <>
+    <Button color="inherit" onClick={close}>Cancel</Button>
+    <Button variant="contained" color="warning" onClick={() => work(async () => {
+      const rows = await erpAllStock(), ids = rows.filter(x => x.TrackingType === 'QTY' && x.stock && x.stock.available >= 1 && x.stock.available <= 300).map(x => x.ProductID);
+      if (!ids.length) return toast('Koi product baki nathi.', 'ok');
+      const done = [], fail = [];
+      for (let i = 0; i < ids.length; i += 10) {
+        const r = await api('stock.serializemany', { productIds: ids.slice(i, i + 10) }, { rid: rid(), loader: true });
+        r.done.forEach(d => done.push(d)); r.fail.forEach(f => fail.push(f));
+      }
+      close(); S.thumbs = {};
+      const items = done.reduce((a, d) => a.concat(d.items.map(x => ({ name: d.name, serial: x.serial }))), []);
+      openDialog('✓ ' + done.length + ' product na ' + items.length + ' serial bani gaya', () => <Stack gap={1}>
+        {fail.length > 0 && <Alert severity="warning">{fail.length} product chhodi didha (pending order/return/damaged): {fail.slice(0, 8).map(f => f.name).join(', ')}{fail.length > 8 ? '...' : ''}</Alert>}
+        <TextField select size="small" label="Sticker design" defaultValue={ownDesign()} onChange={e => { try { localStorage.setItem('ccOwnDesign', e.target.value); } catch (er) { } }}>{Object.keys(OWN_DESIGNS).map(k => <MenuItem key={k} value={k}>{OWN_DESIGNS[k]}</MenuItem>)}</TextField>
+        <Typography variant="body2">Sticker 4-4 ni batch ma print thase (printer atke nahi).</Typography>
+      </Stack>, { maxWidth: 'xs', actions: c2 => <><Button color="inherit" onClick={c2}>Close</Button><Button variant="contained" startIcon={<PrintIcon />} onClick={() => printOwnStickers(items)}>Sticker print ({items.length})</Button></> });
+    })}>Haa, badha na serial banavo</Button>
+  </> });
 }
 export function stockSerialize(p, closeParent) {
   const qty = p.TrackingType === 'QTY';

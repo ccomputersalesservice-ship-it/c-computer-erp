@@ -107,7 +107,7 @@ function doPost(e) {
 }
 function include(name) { return HtmlService.createHtmlOutputFromFile(name).getContent(); }
 
-var ACCT_OK = { 'stock.serialize': 1, 'stock.syncreq': 1, 'logout': 1, 'bootstrap': 1, 'changePin': 1, 'ord.list': 1, 'ord.get': 1, 'ord.price': 1, 'cust.search': 1, 'cust.list': 1, 'photo.thumbs': 1 };
+var ACCT_OK = { 'stock.serialize': 1, 'stock.serializemany': 1, 'stock.syncreq': 1, 'logout': 1, 'bootstrap': 1, 'changePin': 1, 'ord.list': 1, 'ord.get': 1, 'ord.price': 1, 'cust.search': 1, 'cust.list': 1, 'photo.thumbs': 1 };
 // ---------- API router ----------
 // r: PUBLIC | USER (admin + staff) | ADMIN ; w: write action (takes lock)
 function routes_() {
@@ -152,6 +152,7 @@ function routes_() {
     'stock.inspect':  { r: 'ADMIN',  w: true, f: Stock_inspect_ },
     'stock.writeoff': { r: 'ADMIN',  w: true, f: Stock_writeoff_ },
     'stock.serialize': { r: 'USER',  w: true, f: Stock_serializeAllowed_ },
+    'stock.serializemany': { r: 'USER',  w: true, f: Stock_serializeMany_ },
     'stock.sync':     { r: 'ADMIN',  w: true, f: Stock_sync_ },
     'stock.bulknew':  { r: 'ADMIN',  w: true, f: Stock_bulkNew_ },
     'stock.syncreq':  { r: 'USER',   w: true, f: Stock_syncReq_ },

@@ -336,6 +336,17 @@ function Stock_serializeAllowed_(ctx, p) {
 }
 
 
+// many products at once (max 10 per call): same rules as one product; failures are listed, nothing else is touched
+function Stock_serializeMany_(ctx, p) {
+  must_(ctx.role === 'ADMIN' || /nakul/i.test(String(ctx.name || '')), 'Only Admin or Nakul can do this.');
+  var ids = (p.productIds || []).slice(0, 10), done = [], fail = [];
+  ids.forEach(function (pid) {
+    try { done.push(Stock_serialize_(ctx, { productId: pid })); }
+    catch (e) { fail.push({ productId: pid, name: (productById_(pid) || {}).Name || pid, error: String(e && e.message || e) }); }
+  });
+  return { done: done, fail: fail };
+}
+
 // ---------- Hisab Excel sync: ONLY stock quantity of QTY products (ADMIN). Photos / product data never touched ----------
 function Stock_sync_(ctx, p) {
   var rows = p.rows || [];
