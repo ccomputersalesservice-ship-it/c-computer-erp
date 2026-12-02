@@ -22,6 +22,7 @@ export default function Stock() {
 function StockTab() {
   const [f, set] = useFilter(sf);
   const [r] = useList('stock.list', f);
+  if (r && !r.totals) r.totals = { physical: 0, available: 0, reserved: 0, damaged: 0 };
   const q = useDebounced(v => set('q', v));
   return <>
     <Stack direction="row" gap={1} flexWrap="wrap" sx={{ mb: 2 }}>

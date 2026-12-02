@@ -68,7 +68,9 @@ export async function prodListDb(p) {
     const s = sm[x.productid] || {};
     return { ProductID: x.productid, Name: x.name, Category: x.category, Brand: x.brand, Model: x.model, SKU: x.sku, Barcode: x.barcode, Description: x.description, ReorderLevel: nn(x.reorderlevel), TrackingType: x.trackingtype, Active: x.active, SellPrice: nn(x.sellprice), CreatedAt: x.createdat, stock: { physical: nn(s.physical), available: nn(s.available), reserved: nn(s.reserved), sold: nn(s.sold), returned: nn(s.returned), damaged: nn(s.damaged) }, photos: pc[x.productid] || 0 };
   });
-  return { rows: out, total, page, size };
+  const totals = { physical: 0, available: 0, reserved: 0, damaged: 0 };
+  rows.forEach(x => { const s = sm[x.productid]; if (s) { totals.physical += nn(s.physical); totals.available += nn(s.available); totals.reserved += nn(s.reserved); totals.damaged += nn(s.damaged); } });
+  return { rows: out, total, totals, page, size };
 }
 
 /* ---------- Purchase list from the database (Admin only; same result shape as Apps Script pur.list) ---------- */
