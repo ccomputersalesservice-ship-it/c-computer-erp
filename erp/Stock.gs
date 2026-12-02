@@ -347,3 +347,30 @@ function Stock_sync_(ctx, p) {
   audit_(ctx, 'HISAB_STOCK_SYNC', 'STOCK', ref, done.length + ' products');
   return done;
 }
+
+// Nakul (or admin) sends the Hisab comparison for approval; admin approves -> only then stock changes
+function Stock_syncReq_(ctx, p) {
+  must_(ctx.role === 'ADMIN' || /nakul/i.test(ctx.name || ''), 'Aa option Nakul ane Admin mate j chhe.');
+  var rows = (p.rows || []).map(function (r) { return { productId: str_(r.productId), name: str_(r.name).slice(0, 80), from: Math.floor(num_(r.from)), qty: Math.floor(num_(r.qty)) }; })
+    .filter(function (r) { return r.productId && r.qty >= 0; });
+  must_(rows.length >= 1 && rows.length <= 400, '1 thi 400 row j.');
+  var id = nextId_('SSY');
+  add_('STOCKSYNC', { SyncID: id, Status: 'Pending', RowsJson: JSON.stringify(rows), Summary: rows.length + ' products', CreatedBy: ctx.name, CreatedAt: now_(), ApprovedBy: '', ApprovedAt: '', Note: '' });
+  audit_(ctx, 'STOCKSYNC_REQUEST', 'STOCKSYNC', id, rows.length + ' products');
+  return { id: id, count: rows.length };
+}
+function Stock_syncList_(ctx, p) {
+  return all_('STOCKSYNC').filter(function (x) { return !p.status || x.Status === p.status; }).reverse().slice(0, 20).map(function (x) {
+    return { id: x.SyncID, status: x.Status, by: x.CreatedBy, at: x.CreatedAt, approvedBy: x.ApprovedBy, rows: JSON.parse(x.RowsJson || '[]') };
+  });
+}
+function Stock_syncDo_(ctx, p) {
+  var x = idx_('STOCKSYNC', 'SyncID')[str_(p.id)]; must_(x, 'Request not found.');
+  must_(x.Status === 'Pending', 'Aa request pehla thi ' + x.Status + ' chhe.');
+  var done = [];
+  if (p.approve) done = Stock_sync_(ctx, { rows: JSON.parse(x.RowsJson || '[]') });
+  x.Status = p.approve ? 'Approved' : 'Rejected'; x.ApprovedBy = ctx.name; x.ApprovedAt = now_(); x.Note = p.approve ? done.length + ' changed' : '';
+  save_('STOCKSYNC', x);
+  audit_(ctx, p.approve ? 'STOCKSYNC_APPROVED' : 'STOCKSYNC_REJECTED', 'STOCKSYNC', x.SyncID, x.Note);
+  return { changed: done.length };
+}

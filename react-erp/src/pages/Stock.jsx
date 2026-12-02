@@ -14,7 +14,7 @@ const MOVE_TYPES = ['PURCHASE_IN', 'OPENING_IN', 'RESERVE', 'RELEASE', 'DELIVER'
 export default function Stock() {
   const [tab, setTab] = useState(sf.tab);
   return <Box>
-    <PageHead title={LI('stock')}>{isAdmin() && <Button variant="outlined" onClick={hisabSync}>📥 Hisab Excel</Button>}</PageHead>
+    <PageHead title={LI('stock')}>{(isAdmin() || /nakul/i.test((S.user && S.user.name) || '')) && <Button variant="outlined" onClick={hisabSync}>📥 Hisab Excel</Button>}</PageHead>
     <Tabs value={tab} onChange={(e, v) => { sf.tab = v; setTab(v); }} sx={{ mb: 2 }}><Tab value="stock" label={LI('stock')} /><Tab value="moves" label={LI('moves')} /></Tabs>
     {tab === 'stock' ? <StockTab /> : <MovesTab />}
   </Box>;
@@ -147,7 +147,7 @@ async function readHisab(file) {
   return m;
 }
 function hisabSync() {
-  const st = { rows: null, busy: false, ex: [], only: [], skip: {} };
+  const st = { rows: null, busy: false, ex: [], only: [], skip: {}, pend: null };
   openDialog('📥 Hisab stock Excel', () => <HisabBody st={st} />, { maxWidth: 'md' });
 }
 function HisabBody({ st }) {
@@ -162,15 +162,28 @@ function HisabBody({ st }) {
     re();
   };
   const ok = st.rows ? st.rows.filter(x => x.qty && !st.skip[x.p.ProductID]) : [];
+  const adm = isAdmin();
+  const loadPend = () => { if (adm) api('stock.synclist', { status: 'Pending' }, { loader: false }).then(r => { st.pend = r; re(); }).catch(() => { }); };
+  useEffect(() => { loadPend(); }, []);
+  const sendReq = () => work(async () => { const r = await api('stock.syncreq', { rows: ok.map(x => ({ productId: x.p.ProductID, name: x.p.Name, from: x.have, qty: x.want })) }, { rid: rid() }); toast('Admin ne approval mate moklyu (' + r.count + ' product)', 'ok'); st.rows = null; st.ex = []; st.only = []; re(); setMsg('Thai gayu: ' + r.count + ' product Admin ne approval mate moklya. Admin approve karse tyare j stock badlase.'); });
+  const decide = (q, yes) => work(async () => { const r = await api('stock.syncdo', { id: q.id, approve: yes }, { rid: rid() }); toast(yes ? r.changed + ' product nu stock barabar thayu' : 'Reject karyu', 'ok'); S.thumbs = {}; refresh(); loadPend(); });
   const apply = () => work(async () => { const r = await api('stock.sync', { rows: ok.map(x => ({ productId: x.p.ProductID, qty: x.want })) }, { rid: rid() }); toast(r.length + ' product nu stock barabar thayu', 'ok'); st.rows = null; st.ex = []; st.only = []; S.thumbs = {}; refresh(); re(); setMsg('Thai gayu: ' + r.length + ' product nu stock Hisab jevu karyu. Photo / bija data ne kai nathi thayu.'); });
   return <Stack gap={1.5} sx={{ pt: 1 }}>
-    <Alert severity="info">Hisab software ni stock report (Excel) select karo. Fakt <b>stock quantity</b> j barabar thase. Photo, price, naam kai nahi badlay. Pehla fer-far dekhase, pachhi tame dabavso tyare j thase.</Alert>
+    <Alert severity="info">Hisab software ni stock report (Excel) select karo. Fakt <b>stock quantity</b> j barabar thase. Photo, price, naam kai nahi badlay. Pehla fer-far dekhase.{isAdmin() ? ' Tame dabavso tyare j thase.' : ' Tame Admin ne moklso, Admin approve karse tyare j stock badlase.'}</Alert>
+    {adm && st.pend && st.pend.length > 0 && <Box sx={{ p: 1.5, borderRadius: 2, border: '1px solid #f59e0b', bgcolor: '#fffbeb' }}>
+      <Typography fontWeight={800}>⏳ Approval baki ({st.pend.length})</Typography>
+      {st.pend.map(q => <Box key={q.id} sx={{ mt: 1, pt: 1, borderTop: '1px solid #fde68a' }}>
+        <Typography variant="body2"><b>{q.by}</b> · {String(q.at).slice(0, 16)} · {q.rows.length} product</Typography>
+        <Box sx={{ maxHeight: 160, overflow: 'auto', fontSize: 13 }}>{q.rows.map(x => <div key={x.productId}>{x.name}: {x.from} → <b>{x.qty}</b></div>)}</Box>
+        <Stack direction="row" gap={1} sx={{ mt: .5 }}><Button size="small" variant="contained" color="success" onClick={() => decide(q, true)}>✅ Approve (stock badlo)</Button><Button size="small" color="inherit" onClick={() => decide(q, false)}>Reject</Button></Stack>
+      </Box>)}
+    </Box>}
     <Button variant="contained" component="label">📂 Excel file select karo<input hidden type="file" accept=".xlsx,.xls" onChange={pick} /></Button>
     {msg && <Alert severity={/Thai gayu/.test(msg) ? 'success' : /^Vanchi/.test(msg) ? 'info' : 'error'}>{msg}</Alert>}
     {st.rows && <>
       <Typography><b>{st.same}</b> product ma stock barabar j chhe. <b>{st.rows.length}</b> ma farak chhe.</Typography>
       {st.rows.length > 0 && <Box sx={{ maxHeight: 320, overflow: 'auto', border: '1px solid #e5e7eb', borderRadius: 1 }}><table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}><thead><tr style={{ textAlign: 'left', background: '#f3f4f6' }}><th style={{ padding: 6 }}>Product</th><th>ERP</th><th>Hisab</th><th></th></tr></thead><tbody>{st.rows.map(x => <tr key={x.p.ProductID} style={{ borderTop: '1px solid #eee' }}><td style={{ padding: 6 }}>{x.p.Name}</td><td>{x.have}</td><td><b>{x.want}</b>{x.raw < 0 ? ' (Hisab ma minus)' : ''}</td><td>{x.qty ? <Checkbox size="small" checked={!st.skip[x.p.ProductID]} onChange={e => { st.skip[x.p.ProductID] = !e.target.checked; re(); }} /> : <small>serial valu - jate</small>}</td></tr>)}</tbody></table></Box>}
-      {ok.length > 0 && <Button variant="contained" color="success" onClick={apply}>✅ {ok.length} product nu stock barabar karo</Button>}
+      {ok.length > 0 && (adm ? <Button variant="contained" color="success" onClick={apply}>✅ {ok.length} product nu stock barabar karo</Button> : <Button variant="contained" color="warning" onClick={sendReq}>📤 {ok.length} product Admin ne approval mate moklo</Button>)}
       {st.only.length > 0 && <Alert severity="warning">Hisab ma chhe pan ERP ma product nathi ({st.only.length}): {st.only.slice(0, 15).map(x => x.name).join(', ')}{st.only.length > 15 ? ' ...' : ''}</Alert>}
       {st.ex.length > 0 && <Alert severity="warning">ERP ma stock chhe pan Hisab ma nathi ({st.ex.length}): {st.ex.slice(0, 15).map(x => x.p.Name).join(', ')}{st.ex.length > 15 ? ' ...' : ''}</Alert>}
     </>}

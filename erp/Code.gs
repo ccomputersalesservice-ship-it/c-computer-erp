@@ -39,6 +39,7 @@ var SCHEMA = {
   QUOTE_ITEMS:     'LineID,QuoteID,Kind,Part,ProductID,Name,Brand,Model,Spec,Qty#,UnitPrice#,LineDisc#,GstRate#,Cost#,Taxable#,Tax#,Total#',
   QUOTE_TEMPLATES: 'TplID,Name,Kind,Json,CreatedBy,CreatedAt',
   QUOTE_LOG:       'LogID,QuoteID,DateTime,Who,Event,Detail',
+  STOCKSYNC:       'SyncID,Status,RowsJson,Summary,CreatedBy,CreatedAt,ApprovedBy,ApprovedAt,Note',
   SETTINGS:        'Key,Value,Note'
 };
 var TB = (function () {
@@ -78,6 +79,7 @@ var ID_DEF = {
   BRP: ['CC-BRP-', 'BREC_PARTS', 'PartID'],
   PIM: ['CC-PIM-', 'PURIMP', 'ImpID'],
   PMI: ['CC-PMI-', 'PURIMP_MAIL', 'MailID'],
+  SSY: ['CC-SSY-', 'STOCKSYNC', 'SyncID'],
   CHL: ['CC-CHL-', 'CHALLAN', 'ChalID'],
   REP: ['CC-REP-', 'REPLACE', 'RepID'],
   PRT: ['CC-PRT-', 'PRINT_HISTORY', 'PrintID'],
@@ -105,7 +107,7 @@ function doPost(e) {
 }
 function include(name) { return HtmlService.createHtmlOutputFromFile(name).getContent(); }
 
-var ACCT_OK = { 'stock.serialize': 1, 'logout': 1, 'bootstrap': 1, 'changePin': 1, 'ord.list': 1, 'ord.get': 1, 'ord.price': 1, 'cust.search': 1, 'cust.list': 1, 'photo.thumbs': 1 };
+var ACCT_OK = { 'stock.serialize': 1, 'stock.syncreq': 1, 'logout': 1, 'bootstrap': 1, 'changePin': 1, 'ord.list': 1, 'ord.get': 1, 'ord.price': 1, 'cust.search': 1, 'cust.list': 1, 'photo.thumbs': 1 };
 // ---------- API router ----------
 // r: PUBLIC | USER (admin + staff) | ADMIN ; w: write action (takes lock)
 function routes_() {
@@ -151,6 +153,9 @@ function routes_() {
     'stock.writeoff': { r: 'ADMIN',  w: true, f: Stock_writeoff_ },
     'stock.serialize': { r: 'USER',  w: true, f: Stock_serializeAllowed_ },
     'stock.sync':     { r: 'ADMIN',  w: true, f: Stock_sync_ },
+    'stock.syncreq':  { r: 'USER',   w: true, f: Stock_syncReq_ },
+    'stock.synclist': { r: 'ADMIN',  f: Stock_syncList_ },
+    'stock.syncdo':   { r: 'ADMIN',  w: true, f: Stock_syncDo_ },
     'stock.opening':  { r: 'ADMIN',  w: true, f: Stock_opening_ },
     'serial.list':    { r: 'USER',   f: Serial_list_ },
     'serial.item':    { r: 'USER',   f: Serial_item_ },
@@ -327,7 +332,7 @@ function ss_() {
 }
 function sh_(name) {
   var s = ss_().getSheetByName(name);
-  if (!s && SCHEMA[name] && (name.indexOf('QUOTE') === 0 || name.indexOf('BREC') === 0 || name.indexOf('PURIMP') === 0 || name.indexOf('CHALLAN') === 0 || name.indexOf('REPLACE') === 0)) {   // quotation + build-record sheets create themselves on first use
+  if (!s && SCHEMA[name] && (name.indexOf('QUOTE') === 0 || name.indexOf('BREC') === 0 || name.indexOf('PURIMP') === 0 || name.indexOf('STOCKSYNC') === 0 || name.indexOf('CHALLAN') === 0 || name.indexOf('REPLACE') === 0)) {   // quotation + build-record sheets create themselves on first use
     s = ss_().insertSheet(name); var cols = TB[name].cols;
     if (s.getMaxColumns() < cols.length + 1) s.insertColumnsAfter(s.getMaxColumns(), cols.length + 1 - s.getMaxColumns());
     s.getRange(1, 1, 1, cols.length).setValues([cols]).setFontWeight('bold').setBackground('#0b1f4b').setFontColor('#ffffff'); s.setFrozenRows(1);
