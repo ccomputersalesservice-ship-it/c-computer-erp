@@ -54,7 +54,7 @@ export function openImport() {
           if (d0.lines.length) { d0.warnings = ['Photo bill chhe - vendor, bill no, date, qty, price badhu barabar check karo.'].concat((d0.warnings || []).filter(w => !/Item table not found/i.test(w))); d0.copies = 1; close(); return piReview({ drafts: [d0], i: 0, hash, url, name: f.name || 'bill.jpg' }); }
         }
         setMsg('Server thi vanchu chhu...');
-        const r = await api('pur.scan', { dataUrl: url });
+        const r = await Promise.race([api('pur.scan', { dataUrl: url }), new Promise((_, no) => setTimeout(() => no(new Error('AI 70 second ma jawab na aapyo (Google AI vyast chhe). Thodi vaar pachi pharithi try karo athva PDF no text vali bill vapro.')), 70000))]);
         const lines = (r.lines || []).map(l => ({ desc: l.name, hsn: '', gst: '', qty: l.qty, rate: l.price, amount: Math.round(l.qty * l.price * 100) / 100, serialCand: [], _ser: (l.serials || []).join('\n'), productId: l.productId, pname: l.name, _tried: 1 }))
           .concat((r.pending || []).map(u => ({ desc: u.text, hsn: '', gst: '', qty: u.qty, rate: u.price, amount: Math.round(u.qty * u.price * 100) / 100, serialCand: [], _ser: (u.serials || []).join('\n'), productId: '' })));
         if (!lines.length) throw new Error('Photo mathi item vanchaya nahi. Saaf, sidhu photo lo athva PDF vapro.');
