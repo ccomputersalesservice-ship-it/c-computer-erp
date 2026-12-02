@@ -40,10 +40,10 @@ export function piParseLines(lines) {
   if (!vf) { const c = T.match(/certified that\s+(.{3,60}?)\s+has supplied/i); if (c && !me.test(c[1])) vf = c[1]; }
   if (!vf && o.gstin) vf = piVendorMap()[o.gstin];
   if (!vf && PI_HINT.from) { const f = clean(String(PI_HINT.from).replace(/<.*>/, '')); if (f.length > 3 && !/@|gmail|account|noreply|^sales$|^tax invoice$/i.test(f)) vf = f.replace(/^Account\s+\w+\s+/i, ''); }
-  if (!vf) for (let i = 0; i < Math.min(L.length, 12); i++) { const t = clean(L[i]).replace(/\s+(Invoice\s*(No|Number)\.?|Dated?|Delivery Note|Mode\/Terms.*|Voucher No.*)(\s+(Dated?|Delivery Note.*))?$/i, '').trim(); if (PI_SKIP_VENDOR.test(t) || /invoice|voucher|shree|shri|jay |jai |namah|ganesh|printed on|user\s*:/i.test(t) || /^[\d\W]+$/.test(t) || /^[0-9a-f]{16,}/i.test(t) || t.length < 4) continue; vf = t.replace(/\s*\(.*$/, ''); break; }
+  if (!vf) for (let i = 0; i < Math.min(L.length, 12); i++) { const t = clean(L[i]).replace(/\s+(Invoice\s*(No|Number)\.?|Dated?|Delivery Note|Mode\/Terms.*|Voucher No.*)(\s+(Dated?|Delivery Note.*))?$/i, '').trim(); if (PI_SKIP_VENDOR.test(t) || /\bCIN\b|PAN\s*No|GSTIN|head\s*office/i.test(t) || /invoice|voucher|shree|shri|jay |jai |namah|ganesh|printed on|user\s*:/i.test(t) || /^[\d\W]+$/.test(t) || /^[0-9a-f]{16,}/i.test(t) || t.length < 4) continue; vf = t.replace(/\s*\(.*$/, ''); break; }
   o.vendor = clean(vf);
   // find table
-  let hi = L.findIndex(t => /(description|particulars|item)/i.test(t) && /(qty|quantity)/i.test(t));
+  let hi = L.findIndex(t => /(description|particulars|item|product\s*name)/i.test(t) && /(qty|quantity)/i.test(t));
   if (hi < 0) hi = L.findIndex(t => /(description|particulars)/i.test(t));
   let end = L.findIndex((t, i) => i > hi && /^(sub\s*total|total\b|grand\s*total|amount in words|taxable|add\s*:|less\s*:)/i.test(t));
   if (hi < 0) warn.push('Item table not found - please add the items by hand.');

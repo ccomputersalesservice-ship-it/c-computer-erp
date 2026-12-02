@@ -65,7 +65,7 @@ export function openImport() {
       if (!/pdf$/i.test(f.type) && !/\.pdf$/i.test(f.name)) throw new Error('Aa PDF ke photo nathi.');
       if (f.size > 5000000) throw new Error('PDF is too big (max 5 MB).');
       setMsg('Reading PDF...');
-      const pages = await piPdfPages(f), drafts = piParsePages(pages).filter(d => d.lines.length || d.invoiceNo);
+      const pages = await piPdfPages(f), drafts = piParsePages(pages).filter(d => d.lines.length);
       if (!drafts.length) { setMsg('PDF ma text nathi, AI photo tarike vanche chhe...'); const ib = await pdfToImageBlob(f); ib.name = (f.name || 'bill').replace(/\.pdf$/i, '') + '.jpg'; return photoFlow(ib); }
       const hash = await piSha(f), url = await piDataUrl(f);
       close(); piReview({ drafts, i: 0, hash, url, name: f.name });
