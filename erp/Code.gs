@@ -149,6 +149,7 @@ function routes_() {
     'stock.damage':   { r: 'USER',   w: true, f: Stock_damage_ },
     'stock.inspect':  { r: 'ADMIN',  w: true, f: Stock_inspect_ },
     'stock.writeoff': { r: 'ADMIN',  w: true, f: Stock_writeoff_ },
+    'stock.serialize': { r: 'ADMIN', w: true, f: Stock_serialize_ },
     'stock.opening':  { r: 'ADMIN',  w: true, f: Stock_opening_ },
     'serial.list':    { r: 'USER',   f: Serial_list_ },
     'serial.item':    { r: 'USER',   f: Serial_item_ },

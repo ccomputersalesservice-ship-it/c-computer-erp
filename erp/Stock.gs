@@ -69,7 +69,22 @@ function receiveGoods_(ctx, prod, qty, serials, purchaseId, type, note) {
   qty = Math.floor(num_(qty));
   must_(qty >= 1, 'Quantity must be 1 or more.');
   if (prod.TrackingType === 'QTY') {
-    stockOp_(ctx, { pid: prod.ProductID, type: type, qty: qty, ref: purchaseId, note: note });
+    // no item register for QTY products, but the owner may type serials: each serial is stored on its own stock movement row (searchable in Stock moves)
+    var qs = (serials || []).map(str_).filter(Boolean), qseen = {}, used = {};
+    must_(qs.length <= qty, prod.Name + ': more serials than quantity.');
+    if (qs.length) {
+      var smq = serialMap_();
+      all_('STOCK_MOVEMENTS').forEach(function (m) { if (m.MfrSerial && (m.Type === 'PURCHASE_IN' || m.Type === 'OPENING_IN')) used[up_(m.MfrSerial)] = m.ProductID; });
+      qs.forEach(function (sn) {
+        var k = up_(sn);
+        must_(/^[A-Za-z0-9._\/\-]{3,40}$/.test(sn), 'Serial "' + sn + '" has invalid characters.');
+        must_(!qseen[k], 'Serial ' + sn + ' is repeated in this entry.');
+        must_(!smq[k] && !used[k], 'Serial ' + sn + ' is already registered.');
+        qseen[k] = 1;
+      });
+    }
+    qs.forEach(function (sn) { stockOp_(ctx, { pid: prod.ProductID, type: type, qty: 1, mfr: sn, ref: purchaseId, note: note }); });
+    if (qty - qs.length > 0) stockOp_(ctx, { pid: prod.ProductID, type: type, qty: qty - qs.length, ref: purchaseId, note: note });
     return [];
   }
   serials = (serials || []).map(str_).filter(Boolean);
@@ -266,4 +281,43 @@ function Stock_opening_(ctx, p) {
   });
   audit_(ctx, 'OPENING_STOCK', 'STOCK', ref, rows.length + ' rows');
   return done;
+}
+
+// ---------- own serial numbers for stock that has none (owner only) ----------
+function ownSerialMake_(used, n) {
+  var d = new Date(), pre = 'CC' + String(d.getFullYear()).slice(2) + pad_(d.getMonth() + 1, 2) + pad_(d.getDate(), 2) + '-', CH = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', out = [];
+  while (out.length < n) {
+    var t = ''; for (var i = 0; i < 5; i++) t += CH.charAt(Math.floor(Math.random() * CH.length));
+    var sn = pre + t; if (!used[up_(sn)]) { used[up_(sn)] = 1; out.push(sn); }
+  }
+  return out;
+}
+/** QTY product -> becomes Item-ID tracked and every Available piece gets its own serial.
+ *  Item/Serial product -> only pieces that have a blank serial get one. Stock numbers do not change. */
+function Stock_serialize_(ctx, p) {
+  var pid = str_(p.productId), prod = productById_(pid);
+  must_(prod, 'Product not found.');
+  var s = stk_(pid), used = {}, sm = serialMap_();
+  Object.keys(sm).forEach(function (k) { used[k] = 1; });
+  var made = [];
+  if (prod.TrackingType === 'QTY') {
+    var q = Math.floor(num_(s.Available));
+    must_(q >= 1, 'Aa product nu stock 0 chhe.');
+    must_(q <= 300, 'Ek var ma 300 sudhi j. Pehla stock ochhu karo.');
+    must_(num_(s.Reserved) === 0 && num_(s.Returned) === 0 && num_(s.Damaged) === 0, 'Pehla pending order / return / damaged puru karo, pachhi serial banavo.');
+    must_(!all_('SERIAL_REGISTER').some(function (x) { return x.ProductID === pid; }), 'Aa product ma item pehla thi chhe.');
+    var sns = ownSerialMake_(used, q), ids = nextIds_('ITM', q);
+    for (var i = 0; i < q; i++) {
+      var it = add_('SERIAL_REGISTER', { ItemID: ids[i], ProductID: pid, MfrSerial: sns[i], Barcode: itemBarcode_(ids[i]), PurchaseID: '', Status: 'Available', OrderID: '', BuildID: '', CreatedAt: now_(), UpdatedAt: now_() });
+      made.push({ itemId: it.ItemID, serial: sns[i] });
+    }
+    var prow = idx_('PRODUCT_MASTER', 'ProductID')[pid]; prow.TrackingType = 'ITEMID'; prow.UpdatedAt = now_(); save_('PRODUCT_MASTER', prow);
+  } else {
+    var blanks = all_('SERIAL_REGISTER').filter(function (x) { return x.ProductID === pid && x.Status === 'Available' && !str_(x.MfrSerial); }).slice(0, 300);
+    must_(blanks.length >= 1, 'Badha Available piece ma serial pehla thi chhe.');
+    var sn2 = ownSerialMake_(used, blanks.length);
+    blanks.forEach(function (x, j) { x.MfrSerial = sn2[j]; x.UpdatedAt = now_(); save_('SERIAL_REGISTER', x); made.push({ itemId: x.ItemID, serial: sn2[j] }); });
+  }
+  audit_(ctx, 'STOCK_SERIALIZE', 'PRODUCT', pid, prod.Name + ' x' + made.length);
+  return { productId: pid, name: prod.Name + (prod.Model ? ' ' + prod.Model : ''), items: made };
 }

@@ -6,6 +6,7 @@ import { PageHead, Skel, Pager, Thumb, DataTable, Stat, Grid, openDialog, Loadin
 import { useList, useFilter, useDebounced } from '../lib/hooks.js';
 import { go, refresh } from '../lib/nav.js';
 import { catItems } from './Products.jsx';
+import { printOwnStickers } from './BrecOld.jsx';
 
 export const sf = { q: '', category: '', low: false, page: 1, tab: 'stock', mtype: '', mq: '', mpage: 1 };
 const MOVE_TYPES = ['PURCHASE_IN', 'OPENING_IN', 'RESERVE', 'RELEASE', 'DELIVER', 'RETURN_IN', 'INSPECT_OK', 'INSPECT_DAMAGED', 'DAMAGE', 'WRITE_OFF', 'BUILD_USE', 'BUILD_RELEASE', 'BUILD_SOLD', 'ADJUST_PLUS', 'ADJUST_MINUS', 'HISAB_OUT'];
@@ -66,10 +67,28 @@ export async function stockDetail(id) {
       <Button onClick={() => stockAdjust(p, 'stock.damage', 'Mark damaged', close)}>{LT('damaged')} −</Button>
       {isAdmin() && s.returned > 0 && <Button onClick={() => stockAdjust(p, 'stock.inspect', 'Inspect returned', close)}>Inspect returned</Button>}
       {isAdmin() && s.damaged > 0 && <Button onClick={() => stockAdjust(p, 'stock.writeoff', 'Write off damaged', close)}>Write off damaged</Button>}
+      {isAdmin() && <Button color="warning" onClick={() => stockSerialize(p, close)}>🔢 Serial banavo</Button>}
       <Button onClick={() => { close(); S.sq = { productId: id }; go('serial'); }}>{LI('serial')}</Button>
       <Button startIcon={<PrintIcon />} onClick={() => { close(); go('print', { productIds: [id] }); }}>Print</Button>
     </>
   });
+}
+function stockSerialize(p, closeParent) {
+  const qty = p.TrackingType === 'QTY';
+  openDialog('Serial banavo: ' + p.Name, () => <Stack gap={1.5}>
+    <Alert severity="info">{qty ? <>Aa product ma serial nathi. <b>{p.stock.available} piece</b> ne darek ne potano serial (CC + tarikh + 5 akshar) male chhe ane product "Item ID" type thai jay chhe. Stock ni sankhya badlati nathi.</> : <>Jena piece ma serial nathi tene potano serial male chhe. Stock ni sankhya badlati nathi.</>}</Alert>
+    <Alert severity="warning">Ek var thai gaya pachhi pachhu na thay. Pehla check karo ke stock barabar chhe.</Alert>
+  </Stack>, { maxWidth: 'xs', actions: close => <>
+    <Button color="inherit" onClick={close}>Cancel</Button>
+    <Button variant="contained" color="warning" onClick={() => work(async () => {
+      const r = await api('stock.serialize', { productId: p.ProductID }, { rid: rid(), loader: true });
+      close(); closeParent(); S.thumbs = {}; refresh();
+      openDialog('✓ ' + r.items.length + ' serial bani gaya: ' + r.name, () => <Stack gap={1}>
+        <Alert severity="success">Have darek piece ne potano serial chhe. Sticker print karo ane piece par chipkavo.</Alert>
+        <Box sx={{ maxHeight: 260, overflow: 'auto', fontFamily: 'monospace', fontSize: 13 }}>{r.items.map(x => <div key={x.itemId}>{x.serial}</div>)}</Box>
+      </Stack>, { maxWidth: 'xs', actions: c2 => <><Button color="inherit" onClick={c2}>Close</Button><Button variant="contained" startIcon={<PrintIcon />} onClick={() => printOwnStickers(r.items.map(x => ({ name: r.name, serial: x.serial })))}>Sticker print ({r.items.length})</Button></> });
+    })}>Haa, serial banavo</Button>
+  </> });
 }
 async function stockAdjust(p, action, title, closeParent) {
   let items = null;
