@@ -38,7 +38,7 @@ export function piParseLines(lines) {
   let vf = (T.match(/^For\s+(?:M\/s\.?\s*)?([A-Z][A-Za-z0-9 &.,'()\-]{2,60}?)(?:\s+Authori[sz]ed.*)?$/mi) || [])[1];
   if (vf && me.test(vf)) vf = (T.match(/^For\s+(?!.*C\s*COMPUTER)(?:M\/s\.?\s*)?([A-Z][A-Za-z0-9 &.,'()\-]{2,60}?)(?:\s+Authori[sz]ed.*)?$/mi) || [])[1];
   if (!vf) { const c = T.match(/certified that\s+(.{3,60}?)\s+has supplied/i); if (c && !me.test(c[1])) vf = c[1]; }
-  if (!vf && o.gstin) vf = piVendorMap()[o.gstin];
+  if (!vf && o.gstin) { vf = piVendorMap()[o.gstin]; if (vf && /\bCIN\b|PAN\s*No|GSTIN|^\W*$/i.test(vf)) vf = ''; }
   if (!vf && PI_HINT.from) { const f = clean(String(PI_HINT.from).replace(/<.*>/, '')); if (f.length > 3 && !/@|gmail|account|noreply|^sales$|^tax invoice$/i.test(f)) vf = f.replace(/^Account\s+\w+\s+/i, ''); }
   if (!vf) for (let i = 0; i < Math.min(L.length, 8); i++) { const t = clean(L[i]).replace(/\s+(CIN|PAN|GSTIN|Date|Voucher|Invoice|Original)\b.*$/i, '').trim(); if (t.length >= 6 && t.length <= 60 && /\b(PVT|LTD|LIMITED|LLP|TRADERS|ENTERPRISES?|INFOTECH|INFOWARE|SYSTEMS?|SOLUTIONS?|COMPUTERS?|TECHNOLOGIES|ELECTRONICS)\b/i.test(t) && !me.test(t) && !/head\s*office|bill\s*to|ship\s*to/i.test(t)) { vf = t; break; } }
   if (!vf) for (let i = 0; i < Math.min(L.length, 12); i++) { const t = clean(L[i]).replace(/\s+(Invoice\s*(No|Number)\.?|Dated?|Delivery Note|Mode\/Terms.*|Voucher No.*)(\s+(Dated?|Delivery Note.*))?$/i, '').trim(); if (PI_SKIP_VENDOR.test(t) || /\bCIN\b|PAN\s*No|GSTIN|head\s*office/i.test(t) || /invoice|voucher|shree|shri|jay |jai |namah|ganesh|printed on|user\s*:/i.test(t) || /^[\d\W]+$/.test(t) || /^[0-9a-f]{16,}/i.test(t) || t.length < 4) continue; vf = t.replace(/\s*\(.*$/, ''); break; }
@@ -151,7 +151,7 @@ export function piParseLines(lines) {
 export let PI_HINT = {};
 export function setPiHint(h) { PI_HINT = h || {}; }
 export function piVendorMap() { try { return JSON.parse(localStorage.getItem('ccPiVendors') || '{}'); } catch (e) { return {}; } }
-export function piVendorSave(g, v) { if (!g || !v) return; try { const m = piVendorMap(); m[g] = v; localStorage.setItem('ccPiVendors', JSON.stringify(m)); } catch (e) { } }
+export function piVendorSave(g, v) { if (!g || !v || /\bCIN\b|PAN\s*No|GSTIN/i.test(v)) return; try { const m = piVendorMap(); m[g] = v; localStorage.setItem('ccPiVendors', JSON.stringify(m)); } catch (e) { } }
 /** pages: array of line-arrays. Same invoice number on several pages (Original / Transporter copy) = ONE invoice. */
 export function piParsePages(pages) {
   const out = [], seen = {};
