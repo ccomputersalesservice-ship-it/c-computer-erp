@@ -1,6 +1,6 @@
 /* ===== Purchase Invoice Import (PDF -> review -> approve). Admin only. Same steps as the live ERP. ===== */
 import React, { useEffect, useRef, useState } from 'react';
-import { Badge, Box, Button, Checkbox, FormControlLabel, MenuItem, Paper, Stack, TextField, Typography, Alert, Chip, Autocomplete } from '@mui/material';
+import { Badge, LinearProgress, Box, Button, Checkbox, FormControlLabel, MenuItem, Paper, Stack, TextField, Typography, Alert, Chip, Autocomplete } from '@mui/material';
 import { api, S, inr, LT, rid, toast, work, pickFile, debounce, loadThumbs, shrinkImage } from '../lib/core.js';
 import { openDialog, promptBox, Skel, Note, openScanner } from '../lib/ui.jsx';
 import { refresh } from '../lib/nav.js';
@@ -21,10 +21,17 @@ export function PurImportButtons() {
   </>;
 }
 
+/* shows elapsed seconds + an estimated % so the owner knows how long to wait (estimate only: finishes when the work really ends) */
+function ReadProgress() {
+  const [t, setT] = useState(0);
+  useEffect(() => { const st = Date.now(), id = setInterval(() => setT((Date.now() - st) / 1000), 300); return () => clearInterval(id); }, []);
+  const pct = Math.min(95, Math.round(100 * (1 - Math.exp(-t / 22))));
+  return <Box><LinearProgress variant="determinate" value={pct} sx={{ height: 8, borderRadius: 4 }} /><Typography variant="caption" color="text.secondary">Lagbhag {pct}% · {Math.floor(t)} second thaya · Photo/AI bill ma 20–40 second lage chhe, band na karo.</Typography></Box>;
+}
 /* ---------- choose a PDF ---------- */
 export function openImport() {
   let file = null, setMsg = () => { };
-  const Body = () => { const [m, sm] = useState(''); setMsg = sm; return <Stack gap={2}><Alert severity="info">Choose the vendor bill (PDF or photo). I will read it and show it to you. Nothing goes to stock until you press Approve.</Alert><input type="file" accept="application/pdf,image/*" onChange={e => { file = e.target.files[0]; }} /><Button size="small" variant="outlined" onClick={async () => { const c = await pickFile(true); if (c) { file = c; sm('📷 ' + (c.name || 'photo') + ' taiyar'); } }}>📷 Camera</Button>{m && <Chip label={m} />}</Stack>; };
+  const Body = () => { const [m, sm] = useState(''); setMsg = sm; return <Stack gap={2}><Alert severity="info">Choose the vendor bill (PDF or photo). I will read it and show it to you. Nothing goes to stock until you press Approve.</Alert><input type="file" accept="application/pdf,image/*" onChange={e => { file = e.target.files[0]; }} /><Button size="small" variant="outlined" onClick={async () => { const c = await pickFile(true); if (c) { file = c; sm('📷 ' + (c.name || 'photo') + ' taiyar'); } }}>📷 Camera</Button>{m && <Chip label={m} />}{m && !/^📷/.test(m) && <ReadProgress />}</Stack>; };
   openDialog('Import bill (PDF / photo)', () => <Body />, {
     maxWidth: 'sm', actions: close => <><Button color="inherit" onClick={close}>Cancel</Button><Button variant="contained" onClick={() => work(async () => {
       const f = file; if (!f) throw new Error('Choose a PDF file first.');
