@@ -126,6 +126,8 @@ export function piParseLines(lines) {
   const last = re => { const x = L.find(t => re.test(t) && /\d/.test(t) && !/(previous|outstanding|balance)/i.test(t)); if (!x) return 0; const d = x.match(PI_NUM); return d ? piN(d[d.length - 1]) : (piN((x.match(/\d[\d,]*/g) || []).pop())); };
   o.subtotal = last(/^sub\s*total/i); o.sgst = last(/\bSGST\b/i); o.cgst = last(/\bCGST\b/i); o.igst = last(/\bIGST\b/i);
   o.grandTotal = last(/(grand\s*total|net\s*amount|total\s*amount|invoice\s*total)/i);
+  if (!o.grandTotal) { const gm2 = T.match(/Grand\s*Total\s*[:\-]*\s*(\d[\d,]*\.\d\d)/i); if (gm2) o.grandTotal = piN(gm2[1]); }
+  o.lines.forEach(l => { l.serialCand = (l.serialCand || []).map(x => String(x).replace(/[.,;:]+$/, '')); });
   const sum = o.lines.reduce((a, l) => a + l.amount, 0);
   if (!o.subtotal && sum) { const sl = L.find(t => /^[\d,]+\.\d{1,2}$/.test(t) && Math.abs(piN(t) - sum) <= 1); if (sl) o.subtotal = piN(sl); }
   if (!o.subtotal && sum && o.grandTotal && Math.abs(sum + o.sgst + o.cgst + o.igst - o.grandTotal) <= 2) o.subtotal = Math.round(sum * 100) / 100;

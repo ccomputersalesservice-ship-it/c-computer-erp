@@ -16,7 +16,7 @@ import { findDupBill, dupText } from '../lib/dupbill.js';
 import { PurImportButtons } from './PurImport.jsx';
 
 export const lineTrkNote = t => t === 'SERIAL' ? 'Serial number needed for each piece' : t === 'ITEMID' ? 'Each piece gets its own Item ID' : 'Quantity only';
-export const splitSerials = v => String(v || '').split(/[\n,;]+/).map(s => s.trim()).filter(Boolean);
+export const splitSerials = v => String(v || '').split(/[\n,;]+/).map(s => s.trim().replace(/[.:]+$/, '')).filter(Boolean);
 /* Own serial numbers for pieces that have none: CC + date + 5 random letters/digits (no confusing 0/O/1/I) */
 const SER_CH = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 export function makeOwnSerials(n, existing) {
