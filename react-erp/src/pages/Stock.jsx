@@ -173,8 +173,16 @@ function HisabBody({ st }) {
     S.thumbs = {}; refresh(); st.rows = null; st.only = []; st.ex = []; re();
     setMsg('Thai gayu: ' + r.made + ' navu product Hisab na naam sathe bani gayu ane stock bhariyu.' + (r.fail.length ? ' Na thayu: ' + r.fail.join('; ') : '') + ' Have Excel pharithi upload karo.');
   });
-  const exQty = (st.ex || []).filter(x => x.p.TrackingType === 'QTY' && x.have > 0);
+  const exQty = (st.ex || []).filter(x => x.have > 0);
   const zeroEx = () => { if (!window.confirm('Hisab ma nathi tevi ' + exQty.length + ' vastu no ERP stock 0 thase. Pakku?')) return; work(async () => { const r = await api('stock.sync', { rows: exQty.map(x => ({ productId: x.p.ProductID, qty: 0 })) }, { rid: rid() }); toast(r.length + ' product no stock 0 karyo', 'ok'); S.thumbs = {}; refresh(); st.rows = null; st.ex = []; st.only = []; re(); setMsg('Thai gayu: ' + r.length + ' product no stock 0 karyo. Excel farithi select karo.'); }); };
+  const doAll = () => { if (!window.confirm('ERP ne Hisab jevu karshu: ' + newOnes.length + ' navu product, ' + ok.length + ' ma stock barabar, ' + exQty.length + ' no stock 0. Pakku?')) return; work(async () => {
+    let made = 0, fail = [];
+    if (newOnes.length) { const r = await api('stock.bulknew', { rows: newOnes.map(x => ({ name: x.name.trim(), qty: Math.floor(x.qty) })) }, { rid: rid() }); made = r.made; fail = r.fail; }
+    const rows = ok.map(x => ({ productId: x.p.ProductID, qty: x.want })).concat(exQty.map(x => ({ productId: x.p.ProductID, qty: 0 })));
+    let ch = 0; if (rows.length) { const r = await api('stock.sync', { rows }, { rid: rid() }); ch = r.length; }
+    S.thumbs = {}; refresh(); st.rows = null; st.ex = []; st.only = []; re();
+    setMsg('Thai gayu: ' + made + ' navu product, ' + ch + ' product nu stock Hisab jevu karyu.' + (fail.length ? ' Na thayu: ' + fail.join('; ') : '') + ' Pharithi Excel select karo to farak jova male.');
+  }); };
   const apply = () => work(async () => { const r = await api('stock.sync', { rows: ok.map(x => ({ productId: x.p.ProductID, qty: x.want })) }, { rid: rid() }); toast(r.length + ' product nu stock barabar thayu', 'ok'); st.rows = null; st.ex = []; st.only = []; S.thumbs = {}; refresh(); re(); setMsg('Thai gayu: ' + r.length + ' product nu stock Hisab jevu karyu. Photo / bija data ne kai nathi thayu.'); });
   return <Stack gap={1.5} sx={{ pt: 1 }}>
     <Alert severity="info">Hisab software ni stock report (Excel) select karo. Fakt <b>stock quantity</b> j barabar thase. Photo, price, naam kai nahi badlay. Pehla fer-far dekhase.{isAdmin() ? ' Tame dabavso tyare j thase.' : ' Tame Admin ne moklso, Admin approve karse tyare j stock badlase.'}</Alert>
@@ -189,6 +197,7 @@ function HisabBody({ st }) {
     <Button variant="contained" component="label">📂 Excel file select karo<input hidden type="file" accept=".xlsx,.xls" onChange={pick} /></Button>
     {msg && <Alert severity={/Thai gayu/.test(msg) ? 'success' : /^Vanchi/.test(msg) ? 'info' : 'error'}>{msg}</Alert>}
     {st.rows && <>
+      {adm && (newOnes.length > 0 || ok.length > 0 || exQty.length > 0) && <Button variant="contained" size="large" color="success" onClick={doAll}>✅ BADHU HISAB JEVU KARO (naam + stock)</Button>}
       <Typography><b>{st.same}</b> product ma stock barabar j chhe. <b>{st.rows.length}</b> ma farak chhe.</Typography>
       {st.rows.length > 0 && <Box sx={{ maxHeight: 320, overflow: 'auto', border: '1px solid #e5e7eb', borderRadius: 1 }}><table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}><thead><tr style={{ textAlign: 'left', background: '#f3f4f6' }}><th style={{ padding: 6 }}>Product</th><th>ERP</th><th>Hisab</th><th></th></tr></thead><tbody>{st.rows.map(x => <tr key={x.p.ProductID} style={{ borderTop: '1px solid #eee' }}><td style={{ padding: 6 }}>{x.p.Name}</td><td>{x.have}</td><td><b>{x.want}</b>{x.raw < 0 ? ' (Hisab ma minus)' : ''}</td><td>{x.qty ? <Checkbox size="small" checked={!st.skip[x.p.ProductID]} onChange={e => { st.skip[x.p.ProductID] = !e.target.checked; re(); }} /> : <small>serial valu - jate</small>}</td></tr>)}</tbody></table></Box>}
       {ok.length > 0 && (adm ? <Button variant="contained" color="success" onClick={apply}>✅ {ok.length} product nu stock barabar karo</Button> : <Button variant="contained" color="warning" onClick={sendReq}>📤 {ok.length} product Admin ne approval mate moklo</Button>)}

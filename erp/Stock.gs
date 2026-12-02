@@ -337,8 +337,19 @@ function Stock_sync_(ctx, p) {
   var ref = 'HISAB-SYNC-' + today_(), done = [];
   rows.forEach(function (r) {
     var pid = str_(r.productId), prod = productById_(pid);
-    if (!prod || prod.TrackingType !== 'QTY') return;
+    if (!prod) return;
     var want = Math.floor(num_(r.qty)); if (!(want >= 0)) return;
+    if (prod.TrackingType !== 'QTY') {   // serial / item-id products: only "not in Hisab at all" (0) -> every Available piece is removed from stock (history kept)
+      if (want !== 0) return;
+      var left = all_('SERIAL_REGISTER').filter(function (x) { return x.ProductID === pid && x.Status === 'Available'; });
+      if (!left.length || left.length > 100) return;
+      left.forEach(function (it) {
+        itemStatus_(it, 'Deleted');
+        stockOp_(ctx, { pid: pid, type: 'ADJUST_MINUS', qty: 1, itemId: it.ItemID, mfr: it.MfrSerial, ref: ref, note: 'Hisab stock sync (not in Hisab)' });
+      });
+      done.push({ productId: pid, name: prod.Name, from: left.length, to: 0 });
+      return;
+    }
     var s = stk_(pid), have = Math.floor(num_(s.Available)), d = want - have;
     if (d === 0) return;
     stockOp_(ctx, { pid: pid, type: d > 0 ? 'ADJUST_PLUS' : 'ADJUST_MINUS', qty: Math.abs(d), ref: ref, note: 'Hisab stock sync' });
