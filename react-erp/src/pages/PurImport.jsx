@@ -6,7 +6,7 @@ import { openDialog, promptBox, Skel, Note, openScanner } from '../lib/ui.jsx';
 import { refresh } from '../lib/nav.js';
 import { findDupBill, dupText } from '../lib/dupbill.js';
 import { uploadPhoto } from './Products.jsx';
-import { piParsePages, piParseLines, piOcrLines, piPdfPages, piSha, piDataUrl, piVendorSave, setPiHint } from '../docs/pdfparse.js';
+import { pdfToImageBlob, piParsePages, piParseLines, piOcrLines, piPdfPages, piSha, piDataUrl, piVendorSave, setPiHint } from '../docs/pdfparse.js';
 
 const badge = { n: 0, subs: new Set() };
 export async function piBadge() { try { const r = await api('purimp.inbox', {}, { loader: false }); badge.n = r.mail.length + r.pending.length; badge.subs.forEach(f => f(badge.n)); } catch (e) { } }
@@ -28,7 +28,7 @@ export function openImport() {
   openDialog('Import bill (PDF / photo)', () => <Body />, {
     maxWidth: 'sm', actions: close => <><Button color="inherit" onClick={close}>Cancel</Button><Button variant="contained" onClick={() => work(async () => {
       const f = file; if (!f) throw new Error('Choose a PDF file first.');
-      if (/^image\//.test(f.type) || /\.(jpe?g|png|webp)$/i.test(f.name)) {
+      const photoFlow = async f => {
         setMsg('Photo vanchu chhu...');
         const url = await shrinkImage(f, 1600, 0.8), hash = await piSha(f);
         setMsg('AI bill vanche chhe...');
@@ -53,12 +53,13 @@ export function openImport() {
         if (!lines.length) throw new Error('Photo mathi item vanchaya nahi. Saaf, sidhu photo lo athva PDF vapro.');
         const d = { vendor: r.vendor || '', gstin: '', invoiceNo: r.billNo || '', invoiceDate: r.date || '', terms: '', orderNo: '', subtotal: 0, sgst: 0, cgst: 0, igst: 0, grandTotal: 0, copies: 1, warnings: ['Photo bill chhe - badhi vigat (name, qty, price, bill no, date) barabar check karo.'], lines };
         close(); return piReview({ drafts: [d], i: 0, hash, url, name: f.name || 'bill.jpg' });
-      }
+      };
+      if (/^image\//.test(f.type) || /\.(jpe?g|png|webp)$/i.test(f.name)) return photoFlow(f);
       if (!/pdf$/i.test(f.type) && !/\.pdf$/i.test(f.name)) throw new Error('Aa PDF ke photo nathi.');
       if (f.size > 5000000) throw new Error('PDF is too big (max 5 MB).');
       setMsg('Reading PDF...');
       const pages = await piPdfPages(f), drafts = piParsePages(pages).filter(d => d.lines.length || d.invoiceNo);
-      if (!drafts.length) throw new Error('Could not read text from this PDF (scanned?). Use "New purchase" with the bill photo instead.');
+      if (!drafts.length) { setMsg('PDF ma text nathi, AI photo tarike vanche chhe...'); const ib = await pdfToImageBlob(f); ib.name = (f.name || 'bill').replace(/\.pdf$/i, '') + '.jpg'; return photoFlow(ib); }
       const hash = await piSha(f), url = await piDataUrl(f);
       close(); piReview({ drafts, i: 0, hash, url, name: f.name });
     })}>Read bill</Button></>
