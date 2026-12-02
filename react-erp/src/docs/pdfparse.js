@@ -165,12 +165,13 @@ export async function piPdfPages(file) {
   }
   return pages;
 }
-/** PDF (first 3 pages) -> one stacked JPEG Blob, so a PDF bill can be read / saved like a photo. */
-export async function pdfToImageBlob(file) {
+/** PDF (first page by default) -> one stacked JPEG Blob, so a PDF bill can be read / saved like a photo. */
+export async function pdfToImageBlob(file, maxPages, width) {
+  maxPages = maxPages || 1; width = width || 1300;
   await pdfLib();
   const pdf = await pdfOpen(file), cs = [];
-  for (let n = 1; n <= Math.min(pdf.numPages, 3); n++) {
-    const pg = await pdf.getPage(n), v0 = pg.getViewport({ scale: 1 }), v = pg.getViewport({ scale: 1100 / v0.width }), c = document.createElement('canvas');
+  for (let n = 1; n <= Math.min(pdf.numPages, maxPages); n++) {
+    const pg = await pdf.getPage(n), v0 = pg.getViewport({ scale: 1 }), v = pg.getViewport({ scale: width / v0.width }), c = document.createElement('canvas');
     c.width = Math.round(v.width); c.height = Math.round(v.height); const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
     await pg.render({ canvasContext: g, viewport: v }).promise; cs.push(c);
   }
