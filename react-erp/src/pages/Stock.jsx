@@ -135,8 +135,9 @@ export function NoSerial() {
 /* ---------- Hisab software stock Excel: compare + sync ONLY stock quantity (admin). Photos / product data never change ---------- */
 const hn = x => String(x || '').toUpperCase().replace(/[^A-Z0-9]+/g, ' ').trim();
 async function erpAllStock() { let all = []; for (let pg = 1; pg <= 8; pg++) { const r = await api('stock.list', { q: '', category: '', low: false, page: pg, size: 100 }); all = all.concat(r.rows); if (all.length >= r.total) break; } return all; }
+function loadXlsx() { return window.XLSX ? Promise.resolve(window.XLSX) : new Promise((ok, no) => { const e = document.createElement('script'); e.src = 'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js'; e.onload = () => ok(window.XLSX); e.onerror = () => no(new Error('Excel reader load na thayu - internet check karo.')); document.head.appendChild(e); }); }
 async function readHisab(file) {
-  const X = await import('xlsx'); const wb = X.read(await file.arrayBuffer(), { type: 'array' });
+  const X = await loadXlsx(); const wb = X.read(await file.arrayBuffer(), { type: 'array' });
   const rows = X.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, defval: '' });
   const hi = rows.findIndex(r => r.some(c => /^item$/i.test(String(c).trim())) && r.some(c => /^qty$/i.test(String(c).trim())));
   if (hi < 0) throw new Error('Aa Hisab stock report nathi lagti (Item / Qty column nathi malya).');
