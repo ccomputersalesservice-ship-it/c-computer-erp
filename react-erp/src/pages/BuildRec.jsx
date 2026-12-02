@@ -65,7 +65,7 @@ function brBgSave(payload, id, action, label) {
 
 export default function BuildRec() {
   const [q, setQ] = useState(''), [r, setR] = useState(null), [find, setFind] = useState(null), [n, setN] = useState(0), [hf, setHf] = useState('');
-  useEffect(() => { let on = true; setR(null); api('brec.list', { q }).then(x => { if (!on) return; setR(x); if (x.length && x[0].hisab === undefined) api('brec.list', { q }, { fresh: true }).then(y => { if (!on) return; const m = {}; y.forEach(z => { m[z.recId] = z; }); setR(a => a.map(z => m[z.recId] ? { ...z, hisab: m[z.recId].hisab, hisabNote: m[z.recId].hisabNote, hisabBy: m[z.recId].hisabBy, hisabAt: m[z.recId].hisabAt } : { ...z, hisab: 'NO' })); }, () => {}); }, e => toast(e.message, 'bad')); return () => { on = false; }; }, [q, n]);
+  useEffect(() => { let on = true; setR(null); api('brec.list', { q }).then(x => { if (!on) return; setR(x); if (x.length && x[0].hisab === undefined) api('brec.list', { q }, { fresh: true }).then(y => { if (!on) return; setR(y); }, () => {}); }, e => toast(e.message, 'bad')); return () => { on = false; }; }, [q, n]);
   const qd = useRef(debounce(setQ, 250)).current;
   const sf = useRef(debounce(async v => { v = v.trim(); if (v.length < 3) return setFind(null); try { setFind(await api('brec.find', { q: v })); } catch (e) { setFind({ err: e.message }); } }, 350)).current;
   return <Box>
