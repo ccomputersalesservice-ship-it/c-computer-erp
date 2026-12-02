@@ -79,7 +79,7 @@ export async function purListDb(p) {
   const gt = {}; im.forEach(x => { if (x.purchaseid && nn(x.grandtotal) > 0) gt[x.purchaseid] = nn(x.grandtotal); });
   const toks = q.split(/\s+/).filter(Boolean);
   const rows = ph.filter(h => {
-    if (!h.purchaseid) return false;
+    if (!h.purchaseid || h.status === 'Deleted') return false;
     if (st && h.status !== st) return false;
     if (toks.length) { const hay = (h.purchaseid + ' ' + h.vendor + ' ' + h.billno).toLowerCase(); if (!toks.every(t => hay.indexOf(t) >= 0)) return false; }
     return true;
@@ -164,6 +164,7 @@ export async function serialListDb(p) {
   const toks = q.split(/\s+/).filter(Boolean);
   const rows = sr.filter(it => {
     if (!it.itemid) return false;
+    if (it.status === 'Deleted' && st !== 'Deleted') return false;
     if (st && it.status !== st) return false;
     if (pid && it.productid !== pid) return false;
     if (toks.length) { const pr = prod[it.productid]; const hay = [it.itemid, it.mfrserial, it.barcode, it.orderid, pr ? pr.name + ' ' + pr.model : ''].join(' ').toLowerCase(); if (!toks.every(t => hay.indexOf(t) >= 0)) return false; }

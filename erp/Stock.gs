@@ -55,7 +55,7 @@ function stockOp_(ctx, spec) {
 function serialMap_() {
   if (G.sm) return G.sm;
   var m = {};
-  all_('SERIAL_REGISTER').forEach(function (it) { if (it.MfrSerial) m[up_(it.MfrSerial)] = it; });
+  all_('SERIAL_REGISTER').forEach(function (it) { if (it.MfrSerial && it.Status !== 'Deleted') m[up_(it.MfrSerial)] = it; });
   G.sm = m;
   return m;
 }
@@ -122,6 +122,7 @@ function Serial_list_(ctx, p) {
   var q = str_(p.q).toLowerCase(), st = str_(p.status), pid = str_(p.productId);
   var size = Math.min(Math.max(num_(p.size) || 25, 5), 100), page = Math.max(num_(p.page) || 1, 1);
   var rows = all_('SERIAL_REGISTER').filter(function (it) {
+    if (it.Status === 'Deleted' && st !== 'Deleted') return false;
     if (st && it.Status !== st) return false;
     if (pid && it.ProductID !== pid) return false;
     if (q) {

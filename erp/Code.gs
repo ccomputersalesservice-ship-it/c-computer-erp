@@ -159,6 +159,7 @@ function routes_() {
     'pur.create':     { r: 'USER',   w: true, f: Pur_create_ },
     'pur.receive':    { r: 'USER',   w: true, f: Pur_receive_ },
     'pur.bill':       { r: 'ADMIN',  f: Pur_bill_ },
+    'pur.delete':     { r: 'ADMIN',  w: true, f: Pur_delete_ },
     'serial.photo':   { r: 'USER',   f: Serial_photo_ },
     'purimp.save':    { r: 'ADMIN',  w: true, f: PurImp_save_ },
     'purimp.list':    { r: 'ADMIN',  f: PurImp_list_ },
