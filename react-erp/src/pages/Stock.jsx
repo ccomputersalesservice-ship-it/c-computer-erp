@@ -36,7 +36,7 @@ function StockTab() {
         { h: '', k: x => <Thumb id={x.ProductID} /> }, { h: LT('products'), k: x => <><b>{x.Name}</b><br /><small>{x.Category}</small></> },
         { h: LT('physical'), k: x => nf(x.stock.physical), align: 'right' },
         { h: LT('available'), k: x => <Chip size="small" color={x.ReorderLevel > 0 && x.stock.available <= x.ReorderLevel ? 'error' : 'success'} label={nf(x.stock.available)} />, align: 'right' },
-        { h: LT('reserved'), k: x => nf(x.stock.reserved), align: 'right' }, { h: LT('sold'), k: x => nf(x.stock.sold), align: 'right' }, { h: LT('returned'), k: x => nf(x.stock.returned), align: 'right' }, { h: LT('damaged'), k: x => nf(x.stock.damaged), align: 'right' }]} />
+        { h: LT('reserved'), k: x => nf(x.stock.reserved), align: 'right' }, { h: LT('sold'), k: x => nf(x.stock.sold), align: 'right' }, { h: LT('returned'), k: x => nf(x.stock.returned), align: 'right' }, { h: LT('damaged'), k: x => nf(x.stock.damaged), align: 'right' }].concat((isAdmin() || /nakul/i.test((S.user && S.user.name) || '')) ? [{ h: 'Serial', k: x => x.TrackingType === 'QTY' && x.stock.available > 0 ? <Button size="small" variant="outlined" color="warning" onClick={e => { e.stopPropagation(); stockSerialize(x, () => refresh()); }}>🔢 Serial banavo</Button> : null }] : [])} />
       <Pager res={r} onPage={p => set('page', p)} />
     </>}
   </>;
