@@ -6,7 +6,7 @@ import { PageHead, Skel, Pager, Thumb, DataTable, Stat, Grid, openDialog, Loadin
 import { useList, useFilter, useDebounced } from '../lib/hooks.js';
 import { go, refresh } from '../lib/nav.js';
 import { catItems } from './Products.jsx';
-import { printOwnStickers } from './BrecOld.jsx';
+import { printOwnStickers, OWN_DESIGNS, ownDesign } from './BrecOld.jsx';
 
 export const sf = { q: '', category: '', low: false, page: 1, tab: 'stock', mtype: '', mq: '', mpage: 1 };
 const MOVE_TYPES = ['PURCHASE_IN', 'OPENING_IN', 'RESERVE', 'RELEASE', 'DELIVER', 'RETURN_IN', 'INSPECT_OK', 'INSPECT_DAMAGED', 'DAMAGE', 'WRITE_OFF', 'BUILD_USE', 'BUILD_RELEASE', 'BUILD_SOLD', 'ADJUST_PLUS', 'ADJUST_MINUS', 'HISAB_OUT'];
@@ -87,6 +87,7 @@ export function stockSerialize(p, closeParent) {
       openDialog('✓ ' + r.items.length + ' serial bani gaya: ' + r.name, () => <Stack gap={1}>
         <Alert severity="success">Have darek piece ne potano serial chhe. Sticker print karo ane piece par chipkavo.</Alert>
         <Box sx={{ maxHeight: 260, overflow: 'auto', fontFamily: 'monospace', fontSize: 13 }}>{r.items.map(x => <div key={x.itemId}>{x.serial}</div>)}</Box>
+        <TextField select size="small" label="Sticker design" defaultValue={ownDesign()} onChange={e => { try { localStorage.setItem('ccOwnDesign', e.target.value); } catch (er) { } }}>{Object.keys(OWN_DESIGNS).map(k => <MenuItem key={k} value={k}>{OWN_DESIGNS[k]}</MenuItem>)}</TextField>
       </Stack>, { maxWidth: 'xs', actions: c2 => <><Button color="inherit" onClick={c2}>Close</Button><Button variant="contained" startIcon={<PrintIcon />} onClick={() => printOwnStickers(r.items.map(x => ({ name: r.name, serial: x.serial })))}>Sticker print ({r.items.length})</Button></> });
     })}>Haa, serial banavo</Button>
   </> });
