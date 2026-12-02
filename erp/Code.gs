@@ -153,6 +153,7 @@ function routes_() {
     'stock.writeoff': { r: 'ADMIN',  w: true, f: Stock_writeoff_ },
     'stock.serialize': { r: 'USER',  w: true, f: Stock_serializeAllowed_ },
     'stock.sync':     { r: 'ADMIN',  w: true, f: Stock_sync_ },
+    'stock.bulknew':  { r: 'ADMIN',  w: true, f: Stock_bulkNew_ },
     'stock.syncreq':  { r: 'USER',   w: true, f: Stock_syncReq_ },
     'stock.synclist': { r: 'ADMIN',  f: Stock_syncList_ },
     'stock.syncdo':   { r: 'ADMIN',  w: true, f: Stock_syncDo_ },

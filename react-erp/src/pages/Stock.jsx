@@ -135,7 +135,7 @@ export function NoSerial() {
 
 /* ---------- Hisab software stock Excel: compare + sync ONLY stock quantity (admin). Photos / product data never change ---------- */
 const hn = x => String(x || '').toUpperCase().replace(/[^A-Z0-9]+/g, ' ').trim();
-async function erpAllStock() { let all = []; for (let pg = 1; pg <= 8; pg++) { const r = await api('stock.list', { q: '', category: '', low: false, page: pg, size: 100 }); all = all.concat(r.rows); if (all.length >= r.total) break; } return all; }
+async function erpAllStock() { const f = pg => api('stock.list', { q: '', category: '', low: false, page: pg, size: 100 }, { loader: false }); const r1 = await f(1); const pages = Math.min(8, Math.ceil(r1.total / 100)); const rest = await Promise.all(Array.from({ length: Math.max(0, pages - 1) }, (_, i) => f(i + 2))); return rest.reduce((a, r) => a.concat(r.rows), r1.rows); }
 function loadXlsx() { return window.XLSX ? Promise.resolve(window.XLSX) : new Promise((ok, no) => { const e = document.createElement('script'); e.src = 'xlsx.full.min.js'; e.onload = () => ok(window.XLSX); e.onerror = () => { const e2 = document.createElement('script'); e2.src = 'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js'; e2.onload = () => ok(window.XLSX); e2.onerror = () => no(new Error('Excel reader load na thayu - internet check karo.')); document.head.appendChild(e2); }; document.head.appendChild(e); }); }
 async function readHisab(file) {
   const X = await loadXlsx(); const wb = X.read(await file.arrayBuffer(), { type: 'array' });
@@ -169,11 +169,9 @@ function HisabBody({ st }) {
   const decide = (q, yes) => work(async () => { const r = await api('stock.syncdo', { id: q.id, approve: yes }, { rid: rid() }); toast(yes ? r.changed + ' product nu stock barabar thayu' : 'Reject karyu', 'ok'); S.thumbs = {}; refresh(); loadPend(); });
   const newOnes = (st.only || []).filter(x => x.qty > 0 && !/CASH ON HAND|PC SERVICE|REPAIR|REPRING|GRAND TOTAL/i.test(x.name));
   const makeNew = () => work(async () => {
-    const made = [], fail = [];
-    for (const x of newOnes) { try { const r = await api('prod.save', { name: x.name.trim(), category: 'Other', trackingType: 'QTY', reorderLevel: 0, brand: '', model: '', sellPrice: 0 }, { rid: rid(), loader: false }); made.push({ productId: r.id, qty: Math.floor(x.qty) }); } catch (e) { fail.push(x.name + ' (' + e.message + ')'); } }
-    if (made.length) await api('stock.sync', { rows: made }, { rid: rid() });
+    const r = await api('stock.bulknew', { rows: newOnes.map(x => ({ name: x.name.trim(), qty: Math.floor(x.qty) })) }, { rid: rid() });
     S.thumbs = {}; refresh(); st.rows = null; st.only = []; st.ex = []; re();
-    setMsg('Thai gayu: ' + made.length + ' navu product Hisab na naam sathe bani gayu ane stock bhariyu.' + (fail.length ? ' Na thayu: ' + fail.join('; ') : '') + ' Have Excel pharithi upload karo.');
+    setMsg('Thai gayu: ' + r.made + ' navu product Hisab na naam sathe bani gayu ane stock bhariyu.' + (r.fail.length ? ' Na thayu: ' + r.fail.join('; ') : '') + ' Have Excel pharithi upload karo.');
   });
   const apply = () => work(async () => { const r = await api('stock.sync', { rows: ok.map(x => ({ productId: x.p.ProductID, qty: x.want })) }, { rid: rid() }); toast(r.length + ' product nu stock barabar thayu', 'ok'); st.rows = null; st.ex = []; st.only = []; S.thumbs = {}; refresh(); re(); setMsg('Thai gayu: ' + r.length + ' product nu stock Hisab jevu karyu. Photo / bija data ne kai nathi thayu.'); });
   return <Stack gap={1.5} sx={{ pt: 1 }}>

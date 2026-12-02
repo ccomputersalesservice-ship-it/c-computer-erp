@@ -374,3 +374,20 @@ function Stock_syncDo_(ctx, p) {
   audit_(ctx, p.approve ? 'STOCKSYNC_APPROVED' : 'STOCKSYNC_REJECTED', 'STOCKSYNC', x.SyncID, x.Note);
   return { changed: done.length };
 }
+
+// Admin: create many products from Hisab names (QTY, category Other) and fill stock in one call
+function Stock_bulkNew_(ctx, p) {
+  var rows = p.rows || [];
+  must_(rows.length >= 1 && rows.length <= 80, '1 thi 80 product j.');
+  var made = [], fail = [];
+  rows.forEach(function (r) {
+    try {
+      var o = Prod_create_(ctx, { name: str_(r.name).trim(), category: 'Other', trackingType: 'QTY', reorderLevel: 0, brand: '', model: '', sellPrice: 0 });
+      made.push({ productId: o.id, qty: Math.floor(num_(r.qty)) });
+    } catch (e) { fail.push(str_(r.name) + ' (' + e.message + ')'); }
+  });
+  var ref = 'HISAB-NEW-' + today_(), stocked = 0;
+  made.forEach(function (m) { if (m.qty >= 1) { stockOp_(ctx, { pid: m.productId, type: 'ADJUST_PLUS', qty: m.qty, ref: ref, note: 'Hisab new product' }); stocked++; } });
+  audit_(ctx, 'HISAB_NEW_PRODUCTS', 'STOCK', ref, made.length + ' products');
+  return { made: made.length, stocked: stocked, fail: fail };
+}
