@@ -73,7 +73,7 @@ export async function stockDetail(id) {
     </>
   });
 }
-function stockSerialize(p, closeParent) {
+export function stockSerialize(p, closeParent) {
   const qty = p.TrackingType === 'QTY';
   openDialog('Serial banavo: ' + p.Name, () => <Stack gap={1.5}>
     <Alert severity="info">{qty ? <>Aa product ma serial nathi. <b>{p.stock.available} piece</b> ne darek ne potano serial (CC + tarikh + 5 akshar) male chhe ane product "Item ID" type thai jay chhe. Stock ni sankhya badlati nathi.</> : <>Jena piece ma serial nathi tene potano serial male chhe. Stock ni sankhya badlati nathi.</>}</Alert>

@@ -3,7 +3,8 @@ import { Box, Button, MenuItem, Stack, TextField, Typography, Tab, Tabs, Alert, 
 import PrintIcon from '@mui/icons-material/PrintOutlined';
 import CloseIcon from '@mui/icons-material/Close';
 import QrCodeScannerIcon from '@mui/icons-material/QrCodeScanner';
-import { api, S, esc, LI, LT, rid, toast, work, barcodeSvg } from '../lib/core.js';
+import { api, S, esc, LI, LT, rid, toast, work, barcodeSvg, isAdmin } from '../lib/core.js';
+import { stockSerialize } from './Stock.jsx';
 import { PageHead, Skel, DataTable, Pager, Section, Grid, openDialog, openScanner, ProductPicker, Empty } from '../lib/ui.jsx';
 import { useList } from '../lib/hooks.js';
 
@@ -44,6 +45,21 @@ export default function Print({ params }) {
     {tab === 'make' ? <Make re={re} /> : <Hist />}
   </Box>;
 }
+
+/* products in stock that have no serial number (admin): make own serials + stickers */
+function NoSerial() {
+  const [rows, setRows] = useState(null), [n, setN] = useState(0);
+  useEffect(() => { let on = true; (async () => { try { let all = []; for (let pg = 1; pg <= 5; pg++) { const r = await api('stock.list', { q: '', category: '', low: false, page: pg, size: 100 }); all = all.concat(r.rows); if (all.length >= r.total) break; } if (on) setRows(all.filter(x => x.TrackingType === 'QTY' && x.stock && x.stock.available > 0)); } catch (e) { if (on) setRows([]); } })(); return () => { on = false; }; }, [n]);
+  if (!rows || !rows.length) return null;
+  return <Box sx={{ mb: 1.5, p: 1.5, borderRadius: 2, border: '1px solid #f59e0b', bgcolor: '#fffbeb' }}>
+    <Typography fontWeight={800} sx={{ mb: .5 }}>🔢 Serial vagar na product ({rows.length})</Typography>
+    <Typography variant="caption">Stock ma chhe pan serial nathi. "Serial banavo" dabavo to darek piece ne potano serial male ane sticker print thay.</Typography>
+    <Box sx={{ maxHeight: 220, overflow: 'auto', mt: 1 }}>{rows.map(p => <Stack key={p.ProductID} direction="row" alignItems="center" gap={1} sx={{ py: .5, borderBottom: '1px solid #fde68a' }}>
+      <Box sx={{ flex: 1, minWidth: 0 }}><b>{p.Name}</b> <small>· {p.stock.available} piece</small></Box>
+      <Button size="small" variant="outlined" color="warning" onClick={() => stockSerialize(p, () => setN(x => x + 1))}>Serial banavo</Button>
+    </Stack>)}</Box>
+  </Box>;
+}
 function Make({ re }) {
   const add = rows => { rows.forEach(addPrintRow); re(); };
   const onPick = async (p, item) => {
@@ -66,6 +82,7 @@ function Make({ re }) {
   const test = () => { const [W, H] = SIZES[PQ.size], t = { barcode: '9000000001', name: 'TEST STICKER', model: 'Model X', serial: 'ABC123456', itemId: 'CC-ITM-00001' }; doPrint(`<div class="lbl" style="width:${W}mm;height:${H}mm;box-sizing:border-box;border:.3mm solid #000;position:relative">${labelHtml(t, 'PRODUCT', PQ.size).replace('class="lbl"', 'class="lbl" data-t')}</div>`, PQ.size); };
   return <Grid cols={2}>
     <Section title="1. Choose what to print">
+      {isAdmin() && <NoSerial />}
       <ProductPicker placeholder="Search product (for qty items: mouse, cable...)" onPick={onPick} />
       <Button sx={{ my: 1 }} variant="outlined" startIcon={<QrCodeScannerIcon />} onClick={() => openScanner(async c => { try { const r = await api('scan', { code: c }, { loader: true }); add(await api('print.data', r.item ? { itemIds: [r.item.itemId] } : { productIds: [r.product.ProductID] })); } catch (e) { toast(e.message, 'bad'); } })}>{LT('scan')} item / barcode</Button>
       {PQ.items.length ? <DataTable rows={PQ.items} cols={[{ h: 'Label', k: i => <><b>{i.name}</b><br /><small>{i.serial || i.itemId}</small></> }, { h: 'Copies', k: i => <TextField size="small" type="number" sx={{ width: 80 }} inputProps={{ min: 1, max: 99 }} value={i.qty} onChange={e => { i.qty = Math.max(1, Math.min(99, +e.target.value || 1)); re(); }} /> }, { h: '', k: (i, n) => <IconButton color="error" size="small" onClick={() => { PQ.items.splice(n, 1); re(); }}><CloseIcon fontSize="small" /></IconButton>, align: 'right' }]} />
