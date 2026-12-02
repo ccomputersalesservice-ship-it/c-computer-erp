@@ -105,7 +105,7 @@ function doPost(e) {
 }
 function include(name) { return HtmlService.createHtmlOutputFromFile(name).getContent(); }
 
-var ACCT_OK = { 'logout': 1, 'bootstrap': 1, 'changePin': 1, 'ord.list': 1, 'ord.get': 1, 'ord.price': 1, 'cust.search': 1, 'cust.list': 1, 'photo.thumbs': 1 };
+var ACCT_OK = { 'stock.serialize': 1, 'logout': 1, 'bootstrap': 1, 'changePin': 1, 'ord.list': 1, 'ord.get': 1, 'ord.price': 1, 'cust.search': 1, 'cust.list': 1, 'photo.thumbs': 1 };
 // ---------- API router ----------
 // r: PUBLIC | USER (admin + staff) | ADMIN ; w: write action (takes lock)
 function routes_() {
@@ -149,7 +149,7 @@ function routes_() {
     'stock.damage':   { r: 'USER',   w: true, f: Stock_damage_ },
     'stock.inspect':  { r: 'ADMIN',  w: true, f: Stock_inspect_ },
     'stock.writeoff': { r: 'ADMIN',  w: true, f: Stock_writeoff_ },
-    'stock.serialize': { r: 'ADMIN', w: true, f: Stock_serialize_ },
+    'stock.serialize': { r: 'USER',  w: true, f: Stock_serializeAllowed_ },
     'stock.opening':  { r: 'ADMIN',  w: true, f: Stock_opening_ },
     'serial.list':    { r: 'USER',   f: Serial_list_ },
     'serial.item':    { r: 'USER',   f: Serial_item_ },

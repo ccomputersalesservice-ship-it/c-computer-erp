@@ -322,3 +322,9 @@ function Stock_serialize_(ctx, p) {
   audit_(ctx, 'STOCK_SERIALIZE', 'PRODUCT', pid, prod.Name + ' x' + made.length);
   return { productId: pid, name: prod.Name + (prod.Model ? ' ' + prod.Model : ''), items: made };
 }
+
+// own serials for stock without serial: Admin, and the staff member named Nakul (owner's choice)
+function Stock_serializeAllowed_(ctx, p) {
+  must_(ctx.role === 'ADMIN' || /nakul/i.test(String(ctx.name || '')), 'Only Admin or Nakul can do this.');
+  return Stock_serialize_(ctx, p);
+}
