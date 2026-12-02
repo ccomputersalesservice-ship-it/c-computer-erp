@@ -167,6 +167,14 @@ function HisabBody({ st }) {
   useEffect(() => { loadPend(); }, []);
   const sendReq = () => work(async () => { const r = await api('stock.syncreq', { rows: ok.map(x => ({ productId: x.p.ProductID, name: x.p.Name, from: x.have, qty: x.want })) }, { rid: rid() }); toast('Admin ne approval mate moklyu (' + r.count + ' product)', 'ok'); st.rows = null; st.ex = []; st.only = []; re(); setMsg('Thai gayu: ' + r.count + ' product Admin ne approval mate moklya. Admin approve karse tyare j stock badlase.'); });
   const decide = (q, yes) => work(async () => { const r = await api('stock.syncdo', { id: q.id, approve: yes }, { rid: rid() }); toast(yes ? r.changed + ' product nu stock barabar thayu' : 'Reject karyu', 'ok'); S.thumbs = {}; refresh(); loadPend(); });
+  const newOnes = (st.only || []).filter(x => x.qty > 0 && !/CASH ON HAND|PC SERVICE|REPAIR|REPRING|GRAND TOTAL/i.test(x.name));
+  const makeNew = () => work(async () => {
+    const made = [], fail = [];
+    for (const x of newOnes) { try { const r = await api('prod.save', { name: x.name.trim(), category: 'Other', trackingType: 'QTY', reorderLevel: 0, brand: '', model: '', sellPrice: 0 }, { rid: rid(), loader: false }); made.push({ productId: r.id, qty: Math.floor(x.qty) }); } catch (e) { fail.push(x.name + ' (' + e.message + ')'); } }
+    if (made.length) await api('stock.sync', { rows: made }, { rid: rid() });
+    S.thumbs = {}; refresh(); st.rows = null; st.only = []; st.ex = []; re();
+    setMsg('Thai gayu: ' + made.length + ' navu product Hisab na naam sathe bani gayu ane stock bhariyu.' + (fail.length ? ' Na thayu: ' + fail.join('; ') : '') + ' Have Excel pharithi upload karo.');
+  });
   const apply = () => work(async () => { const r = await api('stock.sync', { rows: ok.map(x => ({ productId: x.p.ProductID, qty: x.want })) }, { rid: rid() }); toast(r.length + ' product nu stock barabar thayu', 'ok'); st.rows = null; st.ex = []; st.only = []; S.thumbs = {}; refresh(); re(); setMsg('Thai gayu: ' + r.length + ' product nu stock Hisab jevu karyu. Photo / bija data ne kai nathi thayu.'); });
   return <Stack gap={1.5} sx={{ pt: 1 }}>
     <Alert severity="info">Hisab software ni stock report (Excel) select karo. Fakt <b>stock quantity</b> j barabar thase. Photo, price, naam kai nahi badlay. Pehla fer-far dekhase.{isAdmin() ? ' Tame dabavso tyare j thase.' : ' Tame Admin ne moklso, Admin approve karse tyare j stock badlase.'}</Alert>
@@ -185,6 +193,7 @@ function HisabBody({ st }) {
       {st.rows.length > 0 && <Box sx={{ maxHeight: 320, overflow: 'auto', border: '1px solid #e5e7eb', borderRadius: 1 }}><table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}><thead><tr style={{ textAlign: 'left', background: '#f3f4f6' }}><th style={{ padding: 6 }}>Product</th><th>ERP</th><th>Hisab</th><th></th></tr></thead><tbody>{st.rows.map(x => <tr key={x.p.ProductID} style={{ borderTop: '1px solid #eee' }}><td style={{ padding: 6 }}>{x.p.Name}</td><td>{x.have}</td><td><b>{x.want}</b>{x.raw < 0 ? ' (Hisab ma minus)' : ''}</td><td>{x.qty ? <Checkbox size="small" checked={!st.skip[x.p.ProductID]} onChange={e => { st.skip[x.p.ProductID] = !e.target.checked; re(); }} /> : <small>serial valu - jate</small>}</td></tr>)}</tbody></table></Box>}
       {ok.length > 0 && (adm ? <Button variant="contained" color="success" onClick={apply}>✅ {ok.length} product nu stock barabar karo</Button> : <Button variant="contained" color="warning" onClick={sendReq}>📤 {ok.length} product Admin ne approval mate moklo</Button>)}
       {st.only.length > 0 && <Alert severity="warning">Hisab ma chhe pan ERP ma product nathi ({st.only.length}): {st.only.slice(0, 15).map(x => x.name).join(', ')}{st.only.length > 15 ? ' ...' : ''}</Alert>}
+      {adm && newOnes.length > 0 && <Button variant="contained" color="warning" onClick={makeNew}>➕ {newOnes.length} navu product Hisab na naam sathe banavo (stock sathe)</Button>}
       {st.ex.length > 0 && <Alert severity="warning">ERP ma stock chhe pan Hisab ma nathi ({st.ex.length}): {st.ex.slice(0, 15).map(x => x.p.Name).join(', ')}{st.ex.length > 15 ? ' ...' : ''}</Alert>}
     </>}
   </Stack>;
