@@ -14,7 +14,7 @@ const MOVE_TYPES = ['PURCHASE_IN', 'OPENING_IN', 'RESERVE', 'RELEASE', 'DELIVER'
 export default function Stock() {
   const [tab, setTab] = useState(sf.tab);
   return <Box>
-    <PageHead title={LI('stock')} />
+    <PageHead title={LI('stock')}>{isAdmin() && <Button variant="outlined" onClick={hisabSync}>📥 Hisab Excel</Button>}</PageHead>
     <Tabs value={tab} onChange={(e, v) => { sf.tab = v; setTab(v); }} sx={{ mb: 2 }}><Tab value="stock" label={LI('stock')} /><Tab value="moves" label={LI('moves')} /></Tabs>
     {tab === 'stock' ? <StockTab /> : <MovesTab />}
   </Box>;
@@ -129,4 +129,48 @@ export function NoSerial() {
       <Button size="small" variant="outlined" color="warning" onClick={() => stockSerialize(p, () => setN(x => x + 1))}>Serial banavo</Button>
     </Stack>)}</Box>
   </Box>;
+}
+
+
+/* ---------- Hisab software stock Excel: compare + sync ONLY stock quantity (admin). Photos / product data never change ---------- */
+const hn = x => String(x || '').toUpperCase().replace(/[^A-Z0-9]+/g, ' ').trim();
+async function erpAllStock() { let all = []; for (let pg = 1; pg <= 8; pg++) { const r = await api('stock.list', { q: '', category: '', low: false, page: pg, size: 100 }); all = all.concat(r.rows); if (all.length >= r.total) break; } return all; }
+async function readHisab(file) {
+  const X = await import('xlsx'); const wb = X.read(await file.arrayBuffer(), { type: 'array' });
+  const rows = X.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, defval: '' });
+  const hi = rows.findIndex(r => r.some(c => /^item$/i.test(String(c).trim())) && r.some(c => /^qty$/i.test(String(c).trim())));
+  if (hi < 0) throw new Error('Aa Hisab stock report nathi lagti (Item / Qty column nathi malya).');
+  const h = rows[hi].map(c => String(c).trim().toLowerCase()), ci = h.indexOf('item'), qi = h.indexOf('qty'), m = {};
+  rows.slice(hi + 1).forEach(r => { const nm = String(r[ci] || '').trim(); if (!nm) return; const k = hn(nm); (m[k] = m[k] || { name: nm, qty: 0 }).qty += parseFloat(String(r[qi]).replace(/,/g, '')) || 0; });
+  return m;
+}
+function hisabSync() {
+  const st = { rows: null, busy: false, ex: [], only: [], skip: {} };
+  openDialog('📥 Hisab stock Excel', () => <HisabBody st={st} />, { maxWidth: 'md' });
+}
+function HisabBody({ st }) {
+  const [, setN] = useState(0), re = () => setN(n => n + 1), [msg, setMsg] = useState('');
+  const pick = async e => {
+    const f = e.target.files[0]; if (!f) return; setMsg('Vanchi rahyo chhu...'); st.rows = null; re();
+    try {
+      const hm = await readHisab(f), erp = await erpAllStock(), used = {}, diff = [], same = [];
+      erp.forEach(p => { const k = hn(p.Name), h = hm[k]; const have = Math.floor((p.stock && p.stock.available) || 0); if (!h) { if (have > 0) st.ex.push({ p, have }); return; } used[k] = 1; const want = Math.max(0, Math.floor(h.qty)); (want === have ? same : diff).push({ p, have, want, raw: h.qty, qty: p.TrackingType === 'QTY' }); });
+      st.only = Object.keys(hm).filter(k => !used[k]).map(k => hm[k]); st.rows = diff; st.same = same.length; st.ex = st.ex; setMsg('');
+    } catch (er) { setMsg(er.message || String(er)); }
+    re();
+  };
+  const ok = st.rows ? st.rows.filter(x => x.qty && !st.skip[x.p.ProductID]) : [];
+  const apply = () => work(async () => { const r = await api('stock.sync', { rows: ok.map(x => ({ productId: x.p.ProductID, qty: x.want })) }, { rid: rid() }); toast(r.length + ' product nu stock barabar thayu', 'ok'); st.rows = null; st.ex = []; st.only = []; S.thumbs = {}; refresh(); re(); setMsg('Thai gayu: ' + r.length + ' product nu stock Hisab jevu karyu. Photo / bija data ne kai nathi thayu.'); });
+  return <Stack gap={1.5} sx={{ pt: 1 }}>
+    <Alert severity="info">Hisab software ni stock report (Excel) select karo. Fakt <b>stock quantity</b> j barabar thase. Photo, price, naam kai nahi badlay. Pehla fer-far dekhase, pachhi tame dabavso tyare j thase.</Alert>
+    <Button variant="contained" component="label">📂 Excel file select karo<input hidden type="file" accept=".xlsx,.xls" onChange={pick} /></Button>
+    {msg && <Alert severity={/Thai gayu/.test(msg) ? 'success' : /^Vanchi/.test(msg) ? 'info' : 'error'}>{msg}</Alert>}
+    {st.rows && <>
+      <Typography><b>{st.same}</b> product ma stock barabar j chhe. <b>{st.rows.length}</b> ma farak chhe.</Typography>
+      {st.rows.length > 0 && <Box sx={{ maxHeight: 320, overflow: 'auto', border: '1px solid #e5e7eb', borderRadius: 1 }}><table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}><thead><tr style={{ textAlign: 'left', background: '#f3f4f6' }}><th style={{ padding: 6 }}>Product</th><th>ERP</th><th>Hisab</th><th></th></tr></thead><tbody>{st.rows.map(x => <tr key={x.p.ProductID} style={{ borderTop: '1px solid #eee' }}><td style={{ padding: 6 }}>{x.p.Name}</td><td>{x.have}</td><td><b>{x.want}</b>{x.raw < 0 ? ' (Hisab ma minus)' : ''}</td><td>{x.qty ? <Checkbox size="small" checked={!st.skip[x.p.ProductID]} onChange={e => { st.skip[x.p.ProductID] = !e.target.checked; re(); }} /> : <small>serial valu - jate</small>}</td></tr>)}</tbody></table></Box>}
+      {ok.length > 0 && <Button variant="contained" color="success" onClick={apply}>✅ {ok.length} product nu stock barabar karo</Button>}
+      {st.only.length > 0 && <Alert severity="warning">Hisab ma chhe pan ERP ma product nathi ({st.only.length}): {st.only.slice(0, 15).map(x => x.name).join(', ')}{st.only.length > 15 ? ' ...' : ''}</Alert>}
+      {st.ex.length > 0 && <Alert severity="warning">ERP ma stock chhe pan Hisab ma nathi ({st.ex.length}): {st.ex.slice(0, 15).map(x => x.p.Name).join(', ')}{st.ex.length > 15 ? ' ...' : ''}</Alert>}
+    </>}
+  </Stack>;
 }

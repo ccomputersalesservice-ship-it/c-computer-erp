@@ -328,3 +328,22 @@ function Stock_serializeAllowed_(ctx, p) {
   must_(ctx.role === 'ADMIN' || /nakul/i.test(String(ctx.name || '')), 'Only Admin or Nakul can do this.');
   return Stock_serialize_(ctx, p);
 }
+
+
+// ---------- Hisab Excel sync: ONLY stock quantity of QTY products (ADMIN). Photos / product data never touched ----------
+function Stock_sync_(ctx, p) {
+  var rows = p.rows || [];
+  must_(rows.length >= 1 && rows.length <= 400, '1 thi 400 row j.');
+  var ref = 'HISAB-SYNC-' + today_(), done = [];
+  rows.forEach(function (r) {
+    var pid = str_(r.productId), prod = productById_(pid);
+    if (!prod || prod.TrackingType !== 'QTY') return;
+    var want = Math.floor(num_(r.qty)); if (!(want >= 0)) return;
+    var s = stk_(pid), have = Math.floor(num_(s.Available)), d = want - have;
+    if (d === 0) return;
+    stockOp_(ctx, { pid: pid, type: d > 0 ? 'ADJUST_PLUS' : 'ADJUST_MINUS', qty: Math.abs(d), ref: ref, note: 'Hisab stock sync' });
+    done.push({ productId: pid, name: prod.Name, from: have, to: want });
+  });
+  audit_(ctx, 'HISAB_STOCK_SYNC', 'STOCK', ref, done.length + ' products');
+  return done;
+}
