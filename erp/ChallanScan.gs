@@ -59,10 +59,11 @@ function chalGemini_(key, imgs, prompt, fast) {
   if (fast) names.sort(function (p, q) { return (/lite/.test(q) ? 1 : 0) - (/lite/.test(p) ? 1 : 0); });
   var opt0 = opt, gc = { temperature: 0, responseMimeType: 'application/json', thinkingConfig: { thinkingBudget: 0 } };
   opt = { method: 'post', contentType: 'application/json', muteHttpExceptions: true, headers: { 'x-goog-api-key': key }, payload: JSON.stringify({ contents: [{ parts: parts }], generationConfig: gc }) };
-  for (i = 0; i < names.length && tried < 4; i++) {
+  var t0 = Date.now();
+  for (i = 0; i < names.length && tried < 4 && (tried === 0 || Date.now() - t0 < 45000); i++) {
     tried++;
     r = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models/' + names[i] + ':generateContent', opt); code = r.getResponseCode();
-    if (code === 500 || code === 503) { Utilities.sleep(2500); r = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models/' + names[i] + ':generateContent', opt); code = r.getResponseCode(); }
+    if ((code === 500 || code === 503) && Date.now() - t0 < 30000) { Utilities.sleep(2500); r = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models/' + names[i] + ':generateContent', opt); code = r.getResponseCode(); }
     if (code === 400) { r = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models/' + names[i] + ':generateContent', opt0); code = r.getResponseCode(); }
     if (code === 200) break;
   }

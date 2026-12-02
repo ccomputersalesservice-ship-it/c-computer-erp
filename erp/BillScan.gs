@@ -31,7 +31,7 @@ var PUR_PROMPT = 'You read a photo of an Indian purchase invoice (a vendor bill 
   'serials = serial numbers printed under the item. Do NOT list tax lines (CGST/SGST/IGST), Total rows, bank details or balances as items. ' +
   'Never guess; use "" or 0 when missing. Dates are day-month-year.';
 function purGemini_(key, bp) {
-  var o = chalGemini_(key, [bp], PUR_PROMPT), items = [];
+  var o = chalGemini_(key, [bp], PUR_PROMPT, true), items = [];
   (o.items || []).forEach(function (x) {
     var d = String(x.desc || '').replace(/^\s*\d{1,2}\s*[|.)]\s*/, '').trim(), q = +x.qty, r = +x.rate;
     if (!d || /^\W*(sub\s*)?total\b/i.test(d) || !(q > 0) || !(r >= 0)) return;
