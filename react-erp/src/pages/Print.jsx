@@ -25,7 +25,19 @@ function labelHtml(l, tpl, size) {
   else inner = `<div style="margin:auto">${svg(5.5)}</div><div style="font:4pt Arial;text-align:center;line-height:1.1">${esc(l.itemId)}</div>`;
   return `<div class="lbl" style="width:${W}mm;height:${H}mm;padding:${pad}mm;box-sizing:border-box;${tpl === 'BARCODE' ? 'justify-content:center' : ''}">${inner}</div>`;
 }
+const PRINT_BATCH = 4;
+/* label printer stops after ~5 pages in one job -> print in small batches; user presses "Biju batch" for the next */
 export function doPrint(html, size) {
+  const parts = html.split(/(?=<div class="lbl")/).filter(x => x.trim());
+  if (parts.length <= PRINT_BATCH) return doPrint1(html, size);
+  let i = 0;
+  const next = () => {
+    doPrint1(parts.slice(i, i + PRINT_BATCH).join(''), size); i += PRINT_BATCH;
+    if (i < parts.length) openDialog('Sticker batch print', () => <Alert severity="info">{Math.min(i, parts.length)} / {parts.length} sticker print mate mokalya. Printer ma badha sticker nikli jaay tyare niche nu button dabavo.</Alert>, { maxWidth: 'xs', actions: close => <><Button color="inherit" onClick={close}>Stop</Button><Button variant="contained" onClick={() => { close(); setTimeout(next, 200); }}>Biju batch ({Math.min(PRINT_BATCH, parts.length - i)} sticker)</Button></> });
+  };
+  next();
+}
+function doPrint1(html, size) {
   const [W, H] = Array.isArray(size) ? size : SIZES[size];
   const one = (html.match(/class="lbl"/g) || []).length === 1;
   const old = document.getElementById('printFrame'); if (old) old.remove();
