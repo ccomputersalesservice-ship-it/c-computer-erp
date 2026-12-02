@@ -189,16 +189,24 @@ export default function App() {
   const [mode, setMode] = useState('boot'), [msg, setMsg] = useState(''), [, setN] = useState(0);
   const logout = auto => {
     APIC.clear(); swrClear();
-    const t = S.token; S.stack = []; store.del('tok'); store.del('route'); store.lset('tok2', '');
+    const t = S.token; S.stack = []; store.del('tok'); store.del('route'); store.lset('tok2', ''); store.lset('boot2', '');
     if (t && !auto) api('logout', {}).catch(() => { });
     S.token = null; S.user = null; S.boot = null;
     setMsg(auto ? 'Session ended. Please login again.' : ''); setMode('login');
   };
   ui.onLogout = logout;
   const start = async () => {
+    let cb = null; try { cb = JSON.parse(store.lget('boot2') || 'null'); } catch (e) { }
+    if (cb && cb.t === S.token && cb.b && cb.b.user) {   /* opened before: show the app at once, refresh the settings quietly */
+      S.boot = cb.b; S.user = cb.b.user; S.lang = store.lget('lang') || S.boot.lang || 'both';
+      const r0 = store.get('route'); go(r0 && ROUTE_KEYS.includes(r0) ? r0 : (isAcct() ? 'sales' : 'dash'), {}, true);
+      setMode('in'); idleReset(); prefetchLists();
+      api('bootstrap', {}).then(b => { S.boot = b; S.user = b.user; try { store.lset('boot2', JSON.stringify({ t: S.token, b })); } catch (e) { } setN(n => n + 1); }).catch(() => { });
+      return;
+    }
     setMode('splash');
     try {
-      S.boot = await api('bootstrap', {});
+      S.boot = await api('bootstrap', {}); try { store.lset('boot2', JSON.stringify({ t: S.token, b: S.boot })); } catch (e) { }
       S.user = S.boot.user; S.lang = store.lget('lang') || S.boot.lang || 'both';
       const r = store.get('route'); go(r && ROUTE_KEYS.includes(r) ? r : (isAcct() ? 'sales' : 'dash'), {}, true);
       setTimeout(() => setMode('in'), 600); idleReset(); prefetchLists();
