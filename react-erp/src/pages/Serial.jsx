@@ -8,7 +8,7 @@ import { api, S, nf, isAdmin, LI, LT, toast, TRK } from '../lib/core.js';
 import { PageHead, Skel, Pager, Thumb, DataTable, Stat, Grid, Pill, openDialog, openScanner, Note } from '../lib/ui.jsx';
 import { useList, useFilter, useDebounced } from '../lib/hooks.js';
 import { go } from '../lib/nav.js';
-import { movesCols, stockDetail } from './Stock.jsx';
+import { movesCols, stockDetail, NoSerial } from './Stock.jsx';
 import { openProduct } from './Products.jsx';
 import { openOrder } from './Sales.jsx';
 
@@ -22,6 +22,7 @@ export default function Serial() {
   const q = useDebounced(v => set('q', v));
   return <Box>
     <PageHead title={LI('serial')}><Button variant="contained" startIcon={<QrCodeScannerIcon />} onClick={() => go('scan')}>{LT('scan')}</Button></PageHead>
+    {(isAdmin() || /nakul/i.test((S.user && S.user.name) || '')) && <NoSerial />}
     <Stack direction="row" gap={1} flexWrap="wrap" sx={{ mb: 2 }}>
       <TextField placeholder="Serial / Item ID / Product / Order" defaultValue={f.q} onChange={e => q(e.target.value)} sx={{ flex: 1, minWidth: 200, bgcolor: '#fff' }} />
       <Select value={f.status} displayEmpty onChange={e => set('status', e.target.value)} sx={{ minWidth: 150, bgcolor: '#fff' }}><MenuItem value="">{LT('all')}</MenuItem>{SER_ST.map(s => <MenuItem key={s} value={s}>{s}</MenuItem>)}</Select>

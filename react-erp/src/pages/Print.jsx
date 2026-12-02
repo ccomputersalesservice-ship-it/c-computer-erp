@@ -4,7 +4,7 @@ import PrintIcon from '@mui/icons-material/PrintOutlined';
 import CloseIcon from '@mui/icons-material/Close';
 import QrCodeScannerIcon from '@mui/icons-material/QrCodeScanner';
 import { api, S, esc, LI, LT, rid, toast, work, barcodeSvg, isAdmin } from '../lib/core.js';
-import { stockSerialize } from './Stock.jsx';
+import { NoSerial } from './Stock.jsx';
 import { PageHead, Skel, DataTable, Pager, Section, Grid, openDialog, openScanner, ProductPicker, Empty } from '../lib/ui.jsx';
 import { useList } from '../lib/hooks.js';
 
@@ -46,20 +46,6 @@ export default function Print({ params }) {
   </Box>;
 }
 
-/* products in stock that have no serial number (admin): make own serials + stickers */
-function NoSerial() {
-  const [rows, setRows] = useState(null), [n, setN] = useState(0);
-  useEffect(() => { let on = true; (async () => { try { let all = []; for (let pg = 1; pg <= 5; pg++) { const r = await api('stock.list', { q: '', category: '', low: false, page: pg, size: 100 }); all = all.concat(r.rows); if (all.length >= r.total) break; } if (on) setRows(all.filter(x => x.TrackingType === 'QTY' && x.stock && x.stock.available > 0)); } catch (e) { if (on) setRows([]); } })(); return () => { on = false; }; }, [n]);
-  if (!rows || !rows.length) return null;
-  return <Box sx={{ mb: 1.5, p: 1.5, borderRadius: 2, border: '1px solid #f59e0b', bgcolor: '#fffbeb' }}>
-    <Typography fontWeight={800} sx={{ mb: .5 }}>🔢 Serial vagar na product ({rows.length})</Typography>
-    <Typography variant="caption">Stock ma chhe pan serial nathi. "Serial banavo" dabavo to darek piece ne potano serial male ane sticker print thay.</Typography>
-    <Box sx={{ maxHeight: 220, overflow: 'auto', mt: 1 }}>{rows.map(p => <Stack key={p.ProductID} direction="row" alignItems="center" gap={1} sx={{ py: .5, borderBottom: '1px solid #fde68a' }}>
-      <Box sx={{ flex: 1, minWidth: 0 }}><b>{p.Name}</b> <small>· {p.stock.available} piece</small></Box>
-      <Button size="small" variant="outlined" color="warning" onClick={() => stockSerialize(p, () => setN(x => x + 1))}>Serial banavo</Button>
-    </Stack>)}</Box>
-  </Box>;
-}
 function Make({ re }) {
   const add = rows => { rows.forEach(addPrintRow); re(); };
   const onPick = async (p, item) => {
