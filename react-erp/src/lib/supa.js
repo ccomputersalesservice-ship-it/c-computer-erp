@@ -1,5 +1,5 @@
 /* Supabase read client (test only - the live app still reads Google Sheets). No library, plain fetch. */
-import { api, S, isAdmin, lastWriteAt, dbHook } from './core.js';
+import { api, S, isAdmin, lastWriteAt, dbHook, DBW } from './core.js';
 const VIEW = { erp_product_master: 'erp_v_product_master', erp_stock_register: 'erp_v_stock_register', erp_product_photos: 'erp_v_product_photos', erp_replace: 'erp_v_replace', erp_builds: 'erp_v_builds', erp_build_components: 'erp_v_build_components', erp_brec_main: 'erp_v_brec_main', erp_brec_parts: 'erp_v_brec_parts', erp_customers: 'erp_v_customers_lite', erp_serial_register: 'erp_v_serial_register', erp_sales_orders: 'erp_v_sales_orders_lite' };
 export const SUPA_URL = 'https://feqjjixmxdtkfcfhzmln.supabase.co';
 export const SUPA_KEY = 'sb_publishable_QQgMo3Knk2UUtiDVxhXx_w_pgOhE4OT';
@@ -40,7 +40,7 @@ async function allRows(table0, select) {
 export function supaClearCache() { Object.keys(mem).forEach(k => delete mem[k]); }
 const nn = v => { const x = parseFloat(String(v == null ? '' : v).replace(/,/g, '')); return isNaN(x) ? 0 : x; };
 export const DB_DEFAULT = true; /* one-click rollback: set false and redeploy; per-browser override: localStorage ccDb 0/1 */
-export const supaOn = () => { if (Date.now() - lastWriteAt() < 120000) return false; /* just saved something here: read live Sheets for 2 min so new data shows at once */ try { const v = localStorage.getItem('ccDb'); return v === '1' ? true : v === '0' ? false : DB_DEFAULT; } catch (e) { return DB_DEFAULT; } };
+export const supaOn = () => { if (DBW.pending > 0 || Date.now() - DBW.badAt < 120000) return false; /* just saved something here: read live Sheets for 2 min so new data shows at once */ try { const v = localStorage.getItem('ccDb'); return v === '1' ? true : v === '0' ? false : DB_DEFAULT; } catch (e) { return DB_DEFAULT; } };
 export async function prodListDb(p) {
   const q = String(p.q || '').trim().toLowerCase(), cat = p.category || '', st = p.status || 'active', low = !!p.low;
   const size = Math.min(Math.max(+p.size || 20, 5), 50), page = Math.max(+p.page || 1, 1);

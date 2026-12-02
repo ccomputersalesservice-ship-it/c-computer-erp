@@ -79,6 +79,8 @@ export const APIC = new Map();
 const API_READ = /^(brec\.get|brec\.list|stock\.list|stock\.moves|prod\.list|prod\.get|cust\.list|cust\.search|ord\.list|ord\.get|pur\.list|pur\.get|serial\.list|serial\.item|quote\.list|quote\.get|quote\.dash|cash\.list|crm\.jobs|crm\.job|rep\.[a-z]+|dash|dash\.ops|aud\.list|print\.history)$/;
 let SWR_W = 0;
 export const lastWriteAt = () => SWR_W;
+/* DB freshness: while a save is running or its database sync is pending, reads go to live Sheets; after the sync finishes the fast database is used again */
+export const DBW = { pending: 0, badAt: 0 };
 const SWR_OK = /^(dash|dash\.ops|stock\.list|prod\.list|crm\.jobs|cust\.list|ord\.list|pur\.list|quote\.list|brec\.list|serial\.list|chal\.list)$/;
 const swrKey = rk => 'ccswr|' + ((S.user && S.user.loginId) || '') + '|' + rk;
 function swrGet(k) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : null; } catch (e) { return null; } }
@@ -104,8 +106,9 @@ function api_sheets(action, payload, opt) {
     const c = APIC.get(rk);
     if (c && c.s !== undefined && Date.now() - c.t < 90000) return Promise.resolve(JSON.parse(c.s));
     if (c && c.p) return c.p.then(x => JSON.parse(JSON.stringify(x)));
-  } else { APIC.clear(); if (/(save|create|add|new|upd|delete|del$|cancel|approve|reject|receive|status$|upload|transfer|edit|damage|inspect|writeoff|opening|change|ignore|price|mailcheck)/.test(action)) SWR_W = Date.now(); }
+  } else { APIC.clear(); if (/(save|create|add|new|upd|delete|del$|cancel|approve|reject|receive|status$|upload|transfer|edit|damage|inspect|writeoff|opening|change|ignore|price|mailcheck|sync|bulknew|serialize|syncdo)/.test(action)) { SWR_W = Date.now(); if (action !== 'supa.flush') { DBW.pending++; const done = () => { api_('supa.flush', {}, { loader: false }).then(r => { if (r && r.busy) DBW.badAt = Date.now(); }, () => { DBW.badAt = Date.now(); }).then(() => { DBW.pending--; }); }; setTimeout(() => { }, 0); opt.__after = done; } } }
   const pr = api_(action, payload, opt);
+  if (opt.__after) pr.then(opt.__after, () => { DBW.pending--; });
   if (rk && SWR_OK.test(action) && !opt.noswr) {
     const sk = swrKey(rk), old = swrGet(sk), route = S.route;
     pr.then(d => { const s = JSON.stringify(d); swrPut(sk, s); if (old && old.s !== s) setTimeout(() => swrListeners.forEach(f => f(route)), 0); }, () => { });
