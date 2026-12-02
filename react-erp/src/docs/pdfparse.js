@@ -1,5 +1,5 @@
 /* Purchase PDF bill reader - same parser as the live ERP (JS_PurImport.html). Never invents data. */
-import { qLoadJs } from '../lib/core.js';
+import { qLoadJs, ASSET_BASE } from '../lib/core.js';
 const PI_NUM = /\d[\d,]*\.\d{1,2}/g;
 export const piN = s => { const v = parseFloat(String(s || '').replace(/,/g, '')); return isFinite(v) ? v : 0; };
 export const piNorm = s => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
@@ -143,10 +143,20 @@ export function piParsePages(pages) {
   });
   return out;
 }
+/* pdf.js is served from our own site first (fast, no CDN needed); CDN only as a fallback */
+const PDFJS_OWN = ASSET_BASE + 'pdfjs/';
+export async function pdfLib() {
+  if (!window.pdfjsLib) await qLoadJs([PDFJS_OWN + 'pdf.min.js', 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js', 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js']);
+  window.pdfjsLib.GlobalWorkerOptions.workerSrc = PDFJS_OWN + 'pdf.worker.min.js';
+}
+async function pdfOpen(file) {
+  const data = new Uint8Array(await file.arrayBuffer());
+  const t = new Promise((_, no) => setTimeout(() => no(new Error('PDF vanchvama bov var lage chhe. Net check karo athva photo upload karo.')), 25000));
+  return Promise.race([window.pdfjsLib.getDocument({ data }).promise, t]);
+}
 export async function piPdfPages(file) {
-  if (!window.pdfjsLib) { await qLoadJs(['https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js', 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js']); }
-  window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
-  const pdf = await window.pdfjsLib.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise, pages = [];
+  await pdfLib();
+  const pdf = await pdfOpen(file), pages = [];
   for (let n = 1; n <= Math.min(pdf.numPages, 12); n++) {
     const tc = await (await pdf.getPage(n)).getTextContent(), rows = [];
     tc.items.forEach(it => { if (!it.str || !it.str.trim()) return; const y = it.transform[5], x = it.transform[4]; let r = rows.find(q => Math.abs(q.y - y) < 3); if (!r) { r = { y, it: [] }; rows.push(r); } r.it.push({ x, w: it.width || 0, s: it.str }); });
@@ -157,9 +167,8 @@ export async function piPdfPages(file) {
 }
 /** PDF (first 3 pages) -> one stacked JPEG Blob, so a PDF bill can be read / saved like a photo. */
 export async function pdfToImageBlob(file) {
-  if (!window.pdfjsLib) { await qLoadJs(['https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js', 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js']); }
-  window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
-  const pdf = await window.pdfjsLib.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise, cs = [];
+  await pdfLib();
+  const pdf = await pdfOpen(file), cs = [];
   for (let n = 1; n <= Math.min(pdf.numPages, 3); n++) {
     const pg = await pdf.getPage(n), v0 = pg.getViewport({ scale: 1 }), v = pg.getViewport({ scale: 1100 / v0.width }), c = document.createElement('canvas');
     c.width = Math.round(v.width); c.height = Math.round(v.height); const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
