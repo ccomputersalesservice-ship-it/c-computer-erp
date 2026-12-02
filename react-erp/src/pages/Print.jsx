@@ -32,7 +32,7 @@ export function doPrint(html, size) {
   const f = document.createElement('iframe'); f.id = 'printFrame'; f.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden';
   document.body.appendChild(f);
   const d = f.contentWindow.document; d.open();
-  d.write(`<!doctype html><html><head><meta charset="utf-8"><title>Sticker</title><style>@page{size:${W}mm ${H}mm;margin:0}html,body{margin:0;padding:0;background:#fff;width:${W}mm}.lbl{page-break-after:always;break-after:page;overflow:hidden;background:#fff;color:#000;font-family:Arial,sans-serif;display:flex;flex-direction:column;justify-content:center}.lbl:last-child{page-break-after:auto;break-after:auto}.lbl svg{display:block}${one ? `html,body{height:${H - 0.4}mm;overflow:hidden}.lbl{height:${H - 0.4}mm!important}` : ''}</style></head><body>${html}</body></html>`);
+  d.write(`<!doctype html><html><head><meta charset="utf-8"><title>Sticker</title><style>@page{size:${W}mm ${H}mm;margin:0}html,body{margin:0;padding:0;background:#fff;width:${W}mm}.lbl{page-break-after:always;break-after:page;overflow:hidden;background:#fff;color:#000;font-family:Arial,sans-serif;display:flex;flex-direction:column;justify-content:center}.lbl:last-child{page-break-after:auto;break-after:auto}.lbl svg{display:block}${one ? `html,body{height:${H - 0.4}mm;overflow:hidden}` : ''}.lbl{height:${H - 0.4}mm!important;max-height:${H - 0.4}mm;page-break-inside:avoid;break-inside:avoid}</style></head><body>${html}</body></html>`);
   d.close();
   setTimeout(() => { try { f.contentWindow.focus(); f.contentWindow.print(); } catch (e) { } setTimeout(() => { try { f.remove(); } catch (e) { } }, 120000); }, 350);
 }
