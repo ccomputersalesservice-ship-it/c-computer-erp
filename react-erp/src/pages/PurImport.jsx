@@ -6,6 +6,7 @@ import { openDialog, promptBox, Skel, Note, openScanner } from '../lib/ui.jsx';
 import { refresh } from '../lib/nav.js';
 import { findDupBill, dupText } from '../lib/dupbill.js';
 import { uploadPhoto } from './Products.jsx';
+import { makeOwnSerials, splitSerials as piSplit } from './Purchase.jsx';
 import { pdfToImageBlob, piParsePages, piParseLines, piOcrLines, piPdfPages, piSha, piDataUrl, piVendorSave, setPiHint } from '../docs/pdfparse.js';
 
 const badge = { n: 0, subs: new Set() };
@@ -133,6 +134,7 @@ function LineCard({ l, red, re }) {
       <Button size="small" onClick={async () => phSave(await pickFile(true))}>📷 Camera</Button><Button size="small" onClick={async () => phSave(await pickFile(false))}>🖼 Gallery</Button>
       <Button size="small" href={`https://www.google.com/search?tbm=isch&q=${encodeURIComponent(l.desc)}`} target="ccgimg" rel="noopener">🔍 Google</Button><Button size="small" onClick={() => paste(phSave)}>📋 Paste</Button>
       <Box data-pz="1" tabIndex={0} contentEditable suppressContentEditableWarning onInput={e => { e.currentTarget.innerText = ''; }} sx={{ flexBasis: '100%', border: '2px dashed #f59e0b', borderRadius: 1, p: 1, textAlign: 'center', fontSize: 13, color: '#92400e', cursor: 'text', outline: 'none', '&:focus': { bgcolor: '#fef3c7', borderColor: '#d97706' } }}>📋 Ahi click karo, pachi Ctrl+V (mobile: lamba dabavi Paste) dabavo - photo aapo-aap aavi jase</Box></Stack>
+    <Button size="small" sx={{ mt: 1, mr: 1 }} onClick={() => { const have = piSplit(l._ser), need = Math.max(0, Math.floor(+l.qty || 0) - have.length); if (!need) return toast('Serial pehla thi puri chhe.', 'ok'); set('_ser', have.concat(makeOwnSerials(need, have)).join('\n')); toast(need + ' serial banavya. Save pachhi sticker print karo.', 'ok'); }}>🔢 Serial banavo (potana)</Button>
     <Button size="small" sx={{ mt: 1 }} onClick={() => openScanner(c => { const cur = String(l._ser || '').trim(); set('_ser', (cur ? cur + '\n' : '') + c); toast('Serial umeryo: ' + c, 'ok'); }, 'Scan serial / barcode')}>📷 Serial scan karo</Button>
     <TextField fullWidth multiline minRows={2} sx={{ mt: 1 }} label={<>Serial numbers (one per line){l.serialCand && l.serialCand.length ? <span style={{ color: '#b45309' }}> ⚠ read from bill - please confirm</span> : null}</>} value={l._ser} onChange={e => set('_ser', e.target.value)} />
   </Paper>;
