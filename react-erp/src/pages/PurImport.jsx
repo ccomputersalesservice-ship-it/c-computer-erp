@@ -6,6 +6,7 @@ import { openDialog, promptBox, Skel, Note, openScanner } from '../lib/ui.jsx';
 import { refresh, go } from '../lib/nav.js';
 import { findDupBill, dupText } from '../lib/dupbill.js';
 import { uploadPhoto } from './Products.jsx';
+import { printItemsNow } from './Print.jsx';
 import { makeOwnSerials, splitSerials as piSplit } from './Purchase.jsx';
 import { pdfToImageBlob, piParsePages, piParseLines, piOcrLines, piPdfPages, piSha, piDataUrl, piVendorSave, setPiHint } from '../docs/pdfparse.js';
 
@@ -99,7 +100,7 @@ function piReview(PI) {
         const cont = () => { if (PI.i + 1 < PI.drafts.length) { PI.i++; PI.id = null; PI.rid = null; piReview(PI); } else if (S.route === 'purchase') refresh(); };
         const its = (r.items || []).map(i => i.itemId).filter(Boolean);
         if (!its.length) return cont();
-        openDialog('✓ ' + r.purchaseId, () => <Typography>{its.length} item(s) ma serial / ID banya. Have sticker print karo?</Typography>, { maxWidth: 'xs', onClose: cont, actions: c2 => <><Button onClick={() => { c2(); }}>Pachhi</Button><Button variant="contained" onClick={() => { c2(); setTimeout(() => go('print', { itemIds: its }), 0); }}>🖨 Sticker print karo</Button></> });
+        openDialog('✓ ' + r.purchaseId, () => <Typography>{its.length} item(s) ma serial / ID banya. Have sticker print karo?</Typography>, { maxWidth: 'xs', onClose: cont, actions: c2 => <><Button onClick={() => { c2(); }}>Pachhi</Button><Button variant="contained" onClick={() => { c2(); work(() => printItemsNow(its)); }}>🖨 Sticker print karo</Button></> });
       })}>Approve &amp; add to stock</Button>
     </>
   });

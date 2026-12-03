@@ -56,6 +56,14 @@ function doPrint1(html, size) {
   d.close();
   setTimeout(() => { try { f.contentWindow.focus(); f.contentWindow.print(); } catch (e) { } setTimeout(() => { try { f.remove(); } catch (e) { } }, 120000); }, 350);
 }
+
+/* print the stickers of just-created items right here (no page change) */
+export async function printItemsNow(itemIds) {
+  const rows = await api('print.data', { itemIds }, { loader: true });
+  if (!rows.length) return toast('Print karva jevu kai nathi', 'bad');
+  await api('print.log', { refs: rows.map(i => i.ref), size: PQ.size, template: 'PRODUCT', qty: 1 }, { rid: rid() });
+  doPrint(rows.map(i => labelHtml(i, 'PRODUCT', PQ.size)).join(''), PQ.size);
+}
 export default function Print({ params }) {
   const [tab, setTab] = useState(PQ.tab), [, setN] = useState(0); const re = () => setN(n => n + 1);
   useEffect(() => { if (params.itemIds || params.productIds) { const p = { itemIds: params.itemIds, productIds: params.productIds }; params.itemIds = params.productIds = undefined; api('print.data', p, { loader: true }).then(rows => { rows.forEach(addPrintRow); re(); }).catch(e => toast(e.message, 'bad')); } }, []);

@@ -9,6 +9,7 @@ import QrCodeScannerIcon from '@mui/icons-material/QrCodeScanner';
 import SaveIcon from '@mui/icons-material/SaveAlt';
 import { api, S, inr, nf, isAdmin, isAcct, LI, LT, rid, toast, work, dtm, todayStr, shrinkImage, busy, pickFile } from '../lib/core.js';
 import { uploadPhoto, PhotoWidget } from './Products.jsx';
+import { printItemsNow } from './Print.jsx';
 import { confirmBox, PageHead, Skel, Pager, Thumb, DataTable, Stat, Grid, Pill, openDialog, openScanner, ProductPicker, Empty } from '../lib/ui.jsx';
 import { useList, useFilter, useDebounced } from '../lib/hooks.js';
 import { go, refresh } from '../lib/nav.js';
@@ -146,7 +147,7 @@ function PurchaseForm({ params }) {
     const r = await api('pur.create', body, { rid: PF.current.rid });
     PF.current.rid = rid();
     openDialog('✓ ' + LT('newpurchase') + ' ' + r.purchaseId, () => <><Alert severity="info">Status: <Pill s={r.status} /> · {r.items.length} item(s) registered</Alert>{r.items.length > 0 && <DataTable rows={r.items} cols={[{ h: LT('itemid'), k: i => i.itemId }, { h: LT('serialno'), k: i => i.serial || '-' }, { h: LT('products'), k: i => i.productName }]} />}</>, {
-      maxWidth: 'sm', sticky: true, onClose: () => go('purchase'), actions: close => <>{r.items.length > 0 && <Button variant="contained" startIcon={<PrintIcon />} onClick={() => { close(); setTimeout(() => go('print', { itemIds: r.items.map(i => i.itemId) }), 0); }}>{LT('printsticker')}</Button>}<Button onClick={close}>OK</Button></>
+      maxWidth: 'sm', sticky: true, onClose: () => go('purchase'), actions: close => <>{r.items.length > 0 && <Button variant="contained" startIcon={<PrintIcon />} onClick={() => { close(); setTimeout(() => work(() => printItemsNow(r.items.map(i => i.itemId))), 0); }}>{LT('printsticker')}</Button>}<Button onClick={close}>OK</Button></>
     });
   });
   const tot = a ? 'Total received: ' + inr(lines.reduce((s, l) => s + (+l.qr || 0) * (+l.price || 0), 0)) : 'Total pieces received: ' + lines.reduce((s, l) => s + (+l.qr || 0), 0);
@@ -229,12 +230,12 @@ export async function openPurchase(id) {
     maxWidth: 'lg', actions: close => <>
       {a && <Button color="error" onClick={() => delPurchase(p, close)}>🗑 Delete</Button>}
       {a && p.hasBill && <Button onClick={() => viewBill(p.purchaseId)}>View bill</Button>}
-      {p.items.length > 0 && <Button startIcon={<PrintIcon />} onClick={() => { close(); go('print', { itemIds: p.items.map(i => i.itemId) }); }}>{LT('printsticker')}</Button>}
+      {p.items.length > 0 && <Button startIcon={<PrintIcon />} onClick={() => { close(); work(() => printItemsNow(p.items.map(i => i.itemId))); }}>{LT('printsticker')}</Button>}
       {pend.length > 0 && <Button variant="contained" color="success" onClick={() => work(async () => {
         const lines = pend.map(l => ({ lineId: l.lineId, qty: +rec[l.lineId].qty, serials: l.tracking !== 'QTY' ? splitSerials(rec[l.lineId].ser) : [] })).filter(l => l.qty > 0);
         if (!lines.length) throw new Error('Enter quantity to receive.');
         const r = await api('pur.receive', { purchaseId: p.purchaseId, lines }, { rid: _rid }); toast('Goods received', 'ok'); close(); if (S.route === 'purchase') refresh();
-        if (r.items.length) openDialog('Print stickers?', () => <Typography>{r.items.length} new item(s) registered.</Typography>, { maxWidth: 'xs', actions: c2 => <><Button variant="contained" startIcon={<PrintIcon />} onClick={() => { c2(); go('print', { itemIds: r.items.map(i => i.itemId) }); }}>{LT('printsticker')}</Button><Button onClick={c2}>{LT('close')}</Button></> });
+        if (r.items.length) openDialog('Print stickers?', () => <Typography>{r.items.length} new item(s) registered.</Typography>, { maxWidth: 'xs', actions: c2 => <><Button variant="contained" startIcon={<PrintIcon />} onClick={() => { c2(); work(() => printItemsNow(r.items.map(i => i.itemId))); }}>{LT('printsticker')}</Button><Button onClick={c2}>{LT('close')}</Button></> });
       })}>Receive goods</Button>}
     </>
   });
