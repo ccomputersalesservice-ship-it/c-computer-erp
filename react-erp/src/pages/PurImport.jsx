@@ -146,8 +146,15 @@ async function piSuggest(d, i, re) {   // suggestion only - owner must confirm
   }
 }
 function PickBody({ l, onPick }) {
-  const [q, setQ] = useState(l.desc.split(' ').slice(0, 3).join(' ')), [r, setR] = useState(null);
-  const run = useRef(debounce(async v => { try { let x = await api('prod.quick', { q: v }, { loader: false }); const w = String(v || '').trim().split(/\s+/)[0]; if (!x.length && w && w !== String(v || '').trim()) x = await api('prod.quick', { q: w }, { loader: false }); setR(x); } catch (e) { setR([]); } }, 250)).current;
+  const [q, setQ] = useState(l.desc.split(' ').slice(0, 2).join(' ')), [r, setR] = useState(null);
+  const run = useRef(debounce(async v => {
+    try {
+      const qs = String(v || '').replace(/[^A-Za-z0-9 .+\-]/g, ' ').trim().split(/\s+/).filter(Boolean); let x = [];
+      const tries = []; for (let n = qs.length; n >= 1; n--) tries.push(qs.slice(0, n).join(' ')); qs.slice(1).forEach(w => { if (w.length > 1) tries.push(w); });
+      for (const t of tries) { x = await api('prod.quick', { q: t }, { loader: false }); if (x.length) break; }
+      setR(x);
+    } catch (e) { setR([]); }
+  }, 250)).current;
   useEffect(() => { run(q); }, []);
   return <Stack gap={1}><TextField autoFocus placeholder="Search product" value={q} onChange={e => { setQ(e.target.value); run(e.target.value); }} />
     {r === null ? <Skel /> : r.length ? r.map(p => <Paper key={p.ProductID} variant="outlined" sx={{ p: 1.2, cursor: 'pointer' }} onClick={() => onPick(p)}><b>{p.Name}</b>{p.Model && <b style={{ color: '#4b5563' }}> · {p.Model}</b>}<br /><Chip size="small" label={`${p.Brand || ''} ${p.Category} · ${p.TrackingType}`} /></Paper>) : <i>Product nathi malyu. Search ma ek j shabd lakho (jem ke Speaker) athva "+ New" vapro.</i>}</Stack>;
