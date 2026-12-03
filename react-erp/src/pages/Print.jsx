@@ -101,7 +101,7 @@ function Make({ re }) {
       <Typography variant="subtitle1" fontWeight={800} sx={{ mt: 2 }}>3. {LT('preview')}</Typography>
       <Box>{PQ.items.length ? PQ.items.slice(0, 4).map((i, k) => <span key={k} className="prevlbl" style={{ zoom: SIZES[PQ.size][0] >= 40 ? 2.2 : 4 }} dangerouslySetInnerHTML={{ __html: labelHtml(i, PQ.tpl, PQ.size) }} />) : <Empty>Nothing to preview</Empty>}</Box>
       <Stack direction="row" gap={1} sx={{ mt: 2 }}><Button variant="contained" color="success" startIcon={<PrintIcon />} disabled={!PQ.items.length} onClick={go}>{LT('print1')} {total} label(s)</Button><Button variant="outlined" onClick={test}>Test sticker</Button></Stack>
-      <Alert severity="warning" sx={{ mt: 1.5 }}>Printer: EXEO EX58L. Print from the print window: choose the EX58L printer, paper size = the label size shown here, margins = None, scale = 100%. See the printer guide.</Alert>
+      <Alert severity="warning" sx={{ mt: 1.5 }}>Printer LP46 Dlite: Print dabavya pachhi Chrome ni screen ma niche 'Print using system dialog (Ctrl+Shift+P)' par click karo. Tya Printer = SNBC LP46 Dlite BPLE, Orientation = Landscape, Paper = USER (50x25), Scale 100. Pachhi Print.</Alert>
     </Section>
   </Grid>;
 }
