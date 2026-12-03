@@ -63,6 +63,11 @@ function stkPrint(j, S) {
   const html = `<div class="lbl" style="width:${W}mm;height:${H}mm;padding:0;box-sizing:border-box;justify-content:flex-start"><div style="width:${W - 4}mm;margin:0 auto;padding-top:.8mm;transform:scale(${sc});transform-origin:top center"><div style="margin:.5mm 0">${svg}</div><div style="font:800 11pt Arial;line-height:1.1;text-align:center;letter-spacing:1px">${esc(j.sid)}</div><div style="${t}"><b>${esc(j.name)}</b> ${esc(j.phone)}</div><div style="${t}">${esc(j.device)}${j.brand ? ' - ' + esc(j.brand) : ''} | ${esc(j.date)}</div><div style="${t}">${esc(j.issue)}</div></div></div>`;
   doPrint(html, [W, H, S.rot || 0]);
 }
+function stkTest(S) {
+  const W = S.w, H = S.h;
+  const html = `<div class="lbl" style="width:${W}mm;height:${H}mm;padding:0;box-sizing:border-box;border:.5mm solid #000;position:relative;justify-content:flex-start"><div style="position:absolute;left:1mm;top:.5mm;font:700 8pt Arial">UPAR-DABE (TOP-LEFT)</div><div style="position:absolute;right:1mm;bottom:.5mm;font:700 8pt Arial">NICHE-JAMNE</div><div style="position:absolute;left:0;right:0;top:${H / 2 - 3}mm;text-align:center;font:800 14pt Arial">${W}x${H} &rarr; SIDHU</div></div>`;
+  doPrint(html, [W, H, S.rot || 0]);
+}
 function StkForm({ S }) {
   const [, setN] = useState(0); const set = (k, x) => { S[k] = x; setN(n => n + 1); };
   return <Stack gap={1.5}>
@@ -73,6 +78,7 @@ function StkForm({ S }) {
     <TextField type="number" label="Width (mm)" value={S.w} onChange={e => set('w', +e.target.value)} />
     <TextField type="number" label="Height (mm)" value={S.h} onChange={e => set('h', +e.target.value)} />
     <TextField type="number" label="Scale % (100 = normal, nanu karva 90)" value={S.sc} onChange={e => set('sc', +e.target.value)} />
+    <Button variant="outlined" onClick={() => stkTest(S)}>🧪 Test sticker (border + tir) print karo</Button>
     <FormControlLabel control={<Checkbox checked={!S.ask} onChange={e => set('ask', !e.target.checked)} />} label="Aa size yaad rakho, pachhi puchhvu nahi" />
   </Stack>;
 }
