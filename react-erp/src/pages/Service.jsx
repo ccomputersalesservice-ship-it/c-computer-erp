@@ -54,8 +54,8 @@ export default function Service() {
 }
 
 /* ---------- Job sticker (same as the CRM sticker: 50x25, no shop-name line, one label) ---------- */
-const STK_KEY = 'ccJobStk4';
-const stkGet = () => { try { const o = JSON.parse(localStorage.getItem(STK_KEY) || '{}'); return { w: +o.w || 50, h: +o.h || 25, sc: +o.sc || 100, rot: o.rot === 0 ? 0 : [90, 270].indexOf(+o.rot) >= 0 ? +o.rot : 'tall', ask: o.ask !== false }; } catch (e) { return { w: 50, h: 25, sc: 100, rot: 'tall', ask: true }; } };
+const STK_KEY = 'ccJobStk5';
+const stkGet = () => { try { const o = JSON.parse(localStorage.getItem(STK_KEY) || '{}'); return { w: +o.w || 50, h: +o.h || 25, sc: +o.sc || 100, rot: o.rot === 0 ? 0 : [90, 270].indexOf(+o.rot) >= 0 ? +o.rot : o.rot === 'tall' ? 'tall' : 'auto', ask: o.ask !== false }; } catch (e) { return { w: 50, h: 25, sc: 100, rot: 'auto', ask: true }; } };
 function stkPrint(j, S) {
   const W = S.w, H = S.h, sc = S.sc / 100, due = Math.max(0, (j.total || 0) - (j.paid || 0)), bc = barcodeSvg(String(j.sid || ''), { style: 'display:block;margin:0 auto' }), bw = Math.min(W - 4, bc.modules * 0.375);
   const t = 'font:7.5pt Arial;line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis';
@@ -65,7 +65,7 @@ function stkPrint(j, S) {
 }
 function stkTest(S) {
   const W = S.w, H = S.h;
-  const html = `<div class="lbl" style="width:${W}mm;height:${H}mm;padding:0;box-sizing:border-box;border:.5mm solid #000;position:relative;justify-content:flex-start"><div style="position:absolute;left:1mm;top:.5mm;font:700 8pt Arial">UPAR-DABE (TOP-LEFT) [${S.rot === 90 ? '90J' : S.rot === 270 ? '90D' : S.rot === 'tall' ? 'LAMBU' : 'SIDHI'}]</div><div style="position:absolute;right:1mm;bottom:.5mm;font:700 8pt Arial">NICHE-JAMNE</div><div style="position:absolute;left:0;right:0;top:${H / 2 - 3}mm;text-align:center;font:800 14pt Arial">${W}x${H} &rarr; SIDHU</div></div>`;
+  const html = `<div class="lbl" style="width:${W}mm;height:${H}mm;padding:0;box-sizing:border-box;border:.5mm solid #000;position:relative;justify-content:flex-start"><div style="position:absolute;left:1mm;top:.5mm;font:700 8pt Arial">UPAR-DABE (TOP-LEFT) [${S.rot === 90 ? '90J' : S.rot === 270 ? '90D' : S.rot === 'tall' ? 'LAMBU' : S.rot === 'auto' ? 'AUTO' : 'SIDHI'}]</div><div style="position:absolute;right:1mm;bottom:.5mm;font:700 8pt Arial">NICHE-JAMNE</div><div style="position:absolute;left:0;right:0;top:${H / 2 - 3}mm;text-align:center;font:800 14pt Arial">${W}x${H} &rarr; SIDHU</div></div>`;
   doPrint(html, [W, H, S.rot || 0]);
 }
 function StkForm({ S }) {
@@ -74,7 +74,7 @@ function StkForm({ S }) {
     <Typography variant="body2" color="text.secondary">Printer EX58L. Tamara printer (LABEL) nu paper 50 x 25 che, etle Height 25 rakho. Sticker upar-niche khisake to Scale 95 karo.</Typography>
     <Stack direction="row" gap={1} flexWrap="wrap">{[[50, 25], [50, 24], [50, 30]].map(([w, h]) => <Chip key={h} label={w + ' x ' + h} onClick={() => { S.w = w; S.h = h; setN(n => n + 1); }} color={S.w === w && S.h === h ? 'primary' : 'default'} />)}</Stack>
  <Typography variant="body2" fontWeight={700}>Sticker aadi / ulti nikle to aa badlo:</Typography>
-    <Stack direction="row" gap={1} flexWrap="wrap">{[[0, 'Sidhi (normal)'], [90, 'Fervo 90° jamna'], [270, 'Fervo 90° dabe'], ['tall', 'Lambu paper']].map(([r, lb]) => <Chip key={r} label={lb} onClick={() => set('rot', r)} color={S.rot === r ? 'primary' : 'default'} />)}</Stack>
+    <Stack direction="row" gap={1} flexWrap="wrap">{[[0, 'Sidhi (normal)'], [90, 'Fervo 90° jamna'], [270, 'Fervo 90° dabe'], ['tall', 'Lambu paper'], ['auto', 'Printer nu paper (auto)']].map(([r, lb]) => <Chip key={r} label={lb} onClick={() => set('rot', r)} color={S.rot === r ? 'primary' : 'default'} />)}</Stack>
     <TextField type="number" label="Width (mm)" value={S.w} onChange={e => set('w', +e.target.value)} />
     <TextField type="number" label="Height (mm)" value={S.h} onChange={e => set('h', +e.target.value)} />
     <TextField type="number" label="Scale % (100 = normal, nanu karva 90)" value={S.sc} onChange={e => set('sc', +e.target.value)} />
