@@ -54,7 +54,8 @@ export function qcalc(e) {
   let gross = 0, ld = 0; const base = e.lines.map(l => { const g = (+l.qty || 0) * (+l.unitPrice || 0), d = Math.min(Math.max(0, +l.lineDisc || 0), g); gross += g; ld += d; return g - d; });
   const after = gross - ld, bill = Math.min(Math.max(0, +e.billDisc || 0), after); let taxable = 0, tax = 0, cost = 0; const brk = {};
   e.lines.forEach((l, i) => {
-    const t = after > 0 ? base[i] - bill * base[i] / after : 0, rate = e.gst ? (l.gstRate === '' || l.gstRate == null ? +e.gstRate : +l.gstRate) : 0, tx = r2(t * rate / 100);
+    let t = after > 0 ? base[i] - bill * base[i] / after : 0; const rate = e.gst ? (l.gstRate === '' || l.gstRate == null ? +e.gstRate : +l.gstRate) : 0; let tx;
+    if (e.gst && e.incl && rate > 0) { const gt = r2(t), tb = r2(gt * 100 / (100 + rate)); tx = r2(gt - tb); t = tb; } else tx = r2(t * rate / 100);
     l._tx = tx; l._tot = r2(t + tx); taxable += r2(t); tax += tx; cost += (+l.cost || 0) * (+l.qty || 0);
     const b = brk[rate] = brk[rate] || { rate, taxable: 0, tax: 0 }; b.taxable += r2(t); b.tax += tx;
   });
@@ -95,9 +96,9 @@ async function qAddProduct(pid) {
   if (r.sellPrice === 0) toast('Selling price of ' + r.name + ' is 0. Type the price.', 'bad');
   reQ();
 }
-function qApply(q) { Object.assign(QE, { id: q.id, status: q.status, discStatus: q.discStatus, orderId: q.orderId, followDate: q.followDate, followNote: q.followNote, followBy: q.followBy, log: q.log, shop: q.shop, validUntil: q.validUntil, billDisc: q.billDisc, createdBy: q.createdBy, taxType: q.taxType, gst: q.gst, lines: q.lines.map(mapLine) }); QE._fd = q.followDate || ''; QE._fn = q.followNote || ''; reQ(); }
+function qApply(q) { Object.assign(QE, { id: q.id, status: q.status, discStatus: q.discStatus, orderId: q.orderId, followDate: q.followDate, followNote: q.followNote, followBy: q.followBy, log: q.log, shop: q.shop, validUntil: q.validUntil, billDisc: q.billDisc, createdBy: q.createdBy, taxType: q.taxType, gst: q.gst, incl: q.incl, lines: q.lines.map(mapLine) }); QE._fd = q.followDate || ''; QE._fn = q.followNote || ''; reQ(); }
 const qsave = () => work(async () => {
-  const x = QE, a = isAdmin(), body = { id: x.id || undefined, name: x.name, mobile: x.mobile, address: x.address, gstNo: x.gstNo, customerId: x.customerId, gst: x.gst, gstRate: x.gstRate, taxType: x.taxType, date: x.date, validUntil: x.validUntil, billDisc: x.billDisc, note: x.note, terms: x.terms, format: x.format, followDate: x.followDate,
+  const x = QE, a = isAdmin(), body = { id: x.id || undefined, name: x.name, mobile: x.mobile, address: x.address, gstNo: x.gstNo, customerId: x.customerId, gst: x.gst, incl: x.gst && x.incl, gstRate: x.gstRate, taxType: x.taxType, date: x.date, validUntil: x.validUntil, billDisc: x.billDisc, note: x.note, terms: x.terms, format: x.format, followDate: x.followDate,
     lines: x.lines.map(l => ({ kind: l.kind, part: l.part, productId: l.productId, name: l.name, brand: l.brand, model: l.model, spec: l.spec, qty: l.qty, unitPrice: l.unitPrice, lineDisc: l.lineDisc, gstRate: l.gstRate === '' ? undefined : l.gstRate, cost: a ? l.cost : undefined })) };
   const r = await api('quote.save', body, { rid: rid(), loader: true }); toast('Saved ' + r.id); S.params = { id: r.id }; qApply(r); try { localStorage.removeItem(QDK); } catch (e) { }
 });
@@ -267,8 +268,8 @@ export function Quote({ params }) {
     work(async () => {
       const p = params || {}; let q = null; const cfg = await api('quote.cfg', {});
       if (p.id) q = await api('quote.get', { id: p.id });
-      QE = q ? { id: q.id, status: q.status, date: q.date, validUntil: q.validUntil, name: q.name, mobile: q.mobile, address: q.address, gstNo: q.gstNo, customerId: q.customerId, gst: q.gst, taxType: q.taxType, gstRate: (q.lines[0] && q.lines[0].gstRate) || 18, billDisc: q.billDisc, note: q.note, terms: q.terms, format: q.format || 'premium', discStatus: q.discStatus, orderId: q.orderId, followDate: q.followDate, followNote: q.followNote, followBy: q.followBy, log: q.log, shop: q.shop, createdBy: q.createdBy, lines: q.lines.map(mapLine) }
-        : { id: '', status: 'Draft', date: new Date().toISOString().slice(0, 10), validUntil: '', name: '', mobile: '', address: '', gstNo: '', customerId: '', gst: false, taxType: '', gstRate: 18, billDisc: 0, note: '', terms: '', format: 'premium', lines: [], log: [], discStatus: 'OK' };
+      QE = q ? { id: q.id, status: q.status, date: q.date, validUntil: q.validUntil, name: q.name, mobile: q.mobile, address: q.address, gstNo: q.gstNo, customerId: q.customerId, gst: q.gst, incl: q.incl, taxType: q.taxType, gstRate: (q.lines[0] && q.lines[0].gstRate) || 18, billDisc: q.billDisc, note: q.note, terms: q.terms, format: q.format || 'premium', discStatus: q.discStatus, orderId: q.orderId, followDate: q.followDate, followNote: q.followNote, followBy: q.followBy, log: q.log, shop: q.shop, createdBy: q.createdBy, lines: q.lines.map(mapLine) }
+        : { id: '', status: 'Draft', date: new Date().toISOString().slice(0, 10), validUntil: '', name: '', mobile: '', address: '', gstNo: '', customerId: '', gst: false, incl: true, taxType: '', gstRate: 18, billDisc: 0, note: '', terms: '', format: 'premium', lines: [], log: [], discStatus: 'OK' };
       if (!q && bootDraft && !(p.id)) { QE = bootDraft; bootDraft = null; toast('Adhuri quotation pachi aavi gai'); }
       QE.stateCode = cfg.state; QE.maxDisc = cfg.maxDiscPct; if (!q) QE.gstRate = cfg.gstRate; QE._fd = QE.followDate || ''; QE._fn = QE.followNote || '';
       const ids = QE.lines.map(qPhId).filter(x => x && !/^data:/.test(x)); if (ids.length) loadThumbs(ids).then(() => reQ(), () => { });
@@ -348,7 +349,7 @@ function QuoteBody() {
           <div className="qd-tot"><div className="qrow"><span>Subtotal</span><b>{inr(c.gross)}</b></div>
             {c.ld ? <div className="qrow"><span>Item discounts</span><b>- {inr(c.ld)}</b></div> : null}
             <div className="qrow"><span><b>Discount (₹)</b></span><input inputMode="decimal" placeholder="0" style={{ width: 110, textAlign: 'right' }} disabled={lock} value={e.billDisc === 0 || e.billDisc == null ? '' : e.billDisc} onChange={ev => set('billDisc', ev.target.value)} /></div>
-            <div className="qrow"><span><b>GST</b></span><span style={{ display: 'flex', gap: 6, alignItems: 'center' }}><select disabled={lock} value={e.gst ? '1' : '0'} onChange={ev => set('gst', ev.target.value === '1')}><option value="0">No GST</option><option value="1">With GST</option></select>{e.gst && <><input inputMode="decimal" style={{ width: 54 }} disabled={lock} value={e.gstRate} onChange={ev => set('gstRate', ev.target.value)} /> %</>}</span></div>
+            <div className="qrow"><span><b>GST</b></span><span style={{ display: 'flex', gap: 6, alignItems: 'center' }}><select disabled={lock} value={!e.gst ? '0' : e.incl ? '2' : '1'} onChange={ev => { const v = ev.target.value; QE.incl = v === '2'; set('gst', v !== '0'); }}><option value="0">No GST</option><option value="2">With GST (price ma GST aavi gayo)</option><option value="1">With GST (price upar GST umero)</option></select>{e.gst && <><input inputMode="decimal" style={{ width: 54 }} disabled={lock} value={e.gstRate} onChange={ev => set('gstRate', ev.target.value)} /> %</>}</span></div>
             {e.gst && <><div className="qrow"><span>Taxable amount</span><b>{inr(c.taxable)}</b></div>
               {c.brk.map(b => intra ? <React.Fragment key={b.rate}><div className="qrow"><span>CGST {b.rate / 2}%</span><b>{inr(r2(b.tax / 2))}</b></div><div className="qrow"><span>SGST {b.rate / 2}%</span><b>{inr(b.tax - r2(b.tax / 2))}</b></div></React.Fragment> : <div key={b.rate} className="qrow"><span>IGST {b.rate}%</span><b>{inr(b.tax)}</b></div>)}
               <small>{intra ? 'Same state: CGST + SGST' : 'Other state: IGST'}</small></>}
