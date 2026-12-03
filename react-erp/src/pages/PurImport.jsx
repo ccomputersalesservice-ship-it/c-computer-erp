@@ -3,7 +3,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Badge, LinearProgress, Box, Button, Checkbox, FormControlLabel, MenuItem, Paper, Stack, TextField, Typography, Alert, Chip, Autocomplete } from '@mui/material';
 import { api, S, inr, LT, rid, toast, work, pickFile, debounce, loadThumbs, shrinkImage } from '../lib/core.js';
 import { openDialog, promptBox, Skel, Note, openScanner } from '../lib/ui.jsx';
-import { refresh } from '../lib/nav.js';
+import { refresh, go } from '../lib/nav.js';
 import { findDupBill, dupText } from '../lib/dupbill.js';
 import { uploadPhoto } from './Products.jsx';
 import { makeOwnSerials, splitSerials as piSplit } from './Purchase.jsx';
@@ -96,7 +96,10 @@ function piReview(PI) {
         const id = await saveDraft(true);
         const r = await api('purimp.approve', { id, receiveNow: st.recv, lines: d.lines.map(l => ({ productId: l.productId, qty: l.qty, rate: l.rate, serials: String(l._ser || '').split(/[\s,;]+/).filter(Boolean) })) }, { rid: PI.rid || (PI.rid = rid()) });
         toast('Saved as ' + r.purchaseId, 'ok'); try { localStorage.removeItem('ccPiOpen'); } catch (e) { } close(); piBadge();
-        if (PI.i + 1 < PI.drafts.length) { PI.i++; PI.id = null; PI.rid = null; piReview(PI); } else if (S.route === 'purchase') refresh();
+        const cont = () => { if (PI.i + 1 < PI.drafts.length) { PI.i++; PI.id = null; PI.rid = null; piReview(PI); } else if (S.route === 'purchase') refresh(); };
+        const its = (r.items || []).map(i => i.itemId).filter(Boolean);
+        if (!its.length) return cont();
+        openDialog('✓ ' + r.purchaseId, () => <Typography>{its.length} item(s) ma serial / ID banya. Have sticker print karo?</Typography>, { maxWidth: 'xs', onClose: cont, actions: c2 => <><Button onClick={() => { c2(); }}>Pachhi</Button><Button variant="contained" onClick={() => { c2(); setTimeout(() => go('print', { itemIds: its }), 0); }}>🖨 Sticker print karo</Button></> });
       })}>Approve &amp; add to stock</Button>
     </>
   });
