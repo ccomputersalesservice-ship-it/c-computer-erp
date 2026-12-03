@@ -163,8 +163,7 @@ function PurchaseForm({ params }) {
           <TextField fullWidth type="number" label={LT('price') + ' ₹ (per piece) *'} inputProps={{ min: 0, step: 0.01, inputMode: 'decimal' }} value={l.price} onChange={e => updLine(i, 'price', e.target.value)} />
         </Stack>
         {l.tr === 'QTY' && <Button size="small" variant="outlined" sx={{ mt: 1.5 }} onClick={() => work(async () => {
-          const pr = await api('prod.get', { id: l.productId }, { loader: false });
-          await api('prod.save', { id: l.productId, name: pr.Name, category: pr.Category, brand: pr.Brand, model: pr.Model, sku: pr.SKU, barcode: pr.Barcode, trackingType: 'ITEMID', reorderLevel: pr.ReorderLevel, sellPrice: isAdmin() ? pr.SellPrice : 0, costPrice: isAdmin() ? pr.CostPrice : undefined, description: pr.Description, active: pr.Active === 'YES' }, { rid: rid() }).catch(e => { throw new Error('Aa product ma pehla thi stock chhe etle tracking badlay nahi. (' + e.message + ')'); });
+          await api('stock.trkitem', { productId: l.productId }, { rid: rid() });
           setLines(ls => ls.map((x, j) => j === i ? { ...x, tr: 'ITEMID', ser: makeOwnSerials(+x.qr || 1, []).join('\n') } : x)); toast('Have darek piece ne potano serial malse.', 'ok');
         })}>🔢 Darek piece ne serial apo</Button>}
         {l.tr !== 'QTY' && <Box sx={{ mt: 1.5 }}>

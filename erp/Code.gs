@@ -152,6 +152,7 @@ function routes_() {
     'stock.inspect':  { r: 'ADMIN',  w: true, f: Stock_inspect_ },
     'stock.writeoff': { r: 'ADMIN',  w: true, f: Stock_writeoff_ },
     'stock.serialize': { r: 'USER',  w: true, f: Stock_serializeAllowed_ },
+    'stock.trkitem': { r: 'USER',  w: true, f: Prod_trkItem_ },
     'stock.serializemany': { r: 'USER',  w: true, f: Stock_serializeMany_ },
     'stock.sync':     { r: 'ADMIN',  w: true, f: Stock_sync_ },
     'stock.bulknew':  { r: 'ADMIN',  w: true, f: Stock_bulkNew_ },

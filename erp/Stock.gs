@@ -335,6 +335,20 @@ function Stock_serializeAllowed_(ctx, p) {
   return Stock_serialize_(ctx, p);
 }
 
+// Purchase screen: "Darek piece ne serial apo" -> product becomes Item-ID tracked. Admin or Nakul (same rule as own serials).
+function Prod_trkItem_(ctx, p) {
+  must_(ctx.role === 'ADMIN' || /nakul/i.test(String(ctx.name || '')), 'Only Admin or Nakul can do this.');
+  var pid = str_(p.productId), prod = productById_(pid);
+  must_(prod, 'Product not found.');
+  if (prod.TrackingType !== 'QTY') return { productId: pid, tracking: prod.TrackingType };
+  var s = stk_(pid);
+  if (Math.floor(num_(s.Available)) >= 1) { Stock_serialize_(ctx, { productId: pid }); return { productId: pid, tracking: 'ITEMID' }; }
+  must_(num_(s.Physical) + num_(s.Sold) + num_(s.Returned) + num_(s.Damaged) === 0 && !all_('SERIAL_REGISTER').some(function (x) { return x.ProductID === pid; }), 'Aa product ma pehla no hisab chhe, Admin ne kaho.');
+  var prow = idx_('PRODUCT_MASTER', 'ProductID')[pid]; prow.TrackingType = 'ITEMID'; prow.UpdatedAt = now_(); save_('PRODUCT_MASTER', prow);
+  audit_(ctx, 'PRODUCT_TRACK_ITEMID', 'PRODUCT', pid, prod.Name);
+  after_(function () { cacheDropBig_('PM'); });
+  return { productId: pid, tracking: 'ITEMID' };
+}
 
 // many products at once (max 10 per call): same rules as one product; failures are listed, nothing else is touched
 function Stock_serializeMany_(ctx, p) {
