@@ -38,13 +38,19 @@ export function doPrint(html, size) {
   next();
 }
 function doPrint1(html, size) {
-  const [W, H] = Array.isArray(size) ? size : SIZES[size];
+  let [W, H, rot] = Array.isArray(size) ? size : SIZES[size];
+  if (rot === 90 || rot === 270) {
+    /* printer driver feeds the label sideways: send a tall page and turn every label inside it */
+    const w0 = W, h0 = H;
+    html = html.split(/(?=<div class="lbl")/).filter(x => x.trim()).map(x => `<div class="rot" style="position:relative;width:${h0}mm;height:${w0}mm;overflow:hidden;page-break-after:always;break-after:page"><div style="position:absolute;left:0;top:0;width:${w0}mm;height:${h0}mm;transform-origin:0 0;transform:${rot === 90 ? `translate(${h0}mm,0) rotate(90deg)` : `translate(0,${w0}mm) rotate(-90deg)`}">${x}</div></div>`).join('');
+    W = h0; H = w0;
+  }
   const one = (html.match(/class="lbl"/g) || []).length === 1;
   const old = document.getElementById('printFrame'); if (old) old.remove();
   const f = document.createElement('iframe'); f.id = 'printFrame'; f.style.cssText = `position:fixed;left:-2000px;top:0;width:${W}mm;height:${H}mm;border:0;background:#fff`;
   document.body.appendChild(f);
   const d = f.contentWindow.document; d.open();
-  d.write(`<!doctype html><html><head><meta charset="utf-8"><title>Sticker</title><style>@page{size:${W}mm ${H}mm;margin:0}html,body{margin:0;padding:0;background:#fff;width:${W}mm}.lbl{page-break-after:always;break-after:page;overflow:hidden;background:#fff;color:#000;font-family:Arial,sans-serif;display:flex;flex-direction:column;justify-content:center}.lbl:last-child{page-break-after:auto;break-after:auto}.lbl svg{display:block}${one ? `html,body{height:${H - 0.4}mm;overflow:hidden}` : ''}.lbl{height:${H - 0.4}mm!important;max-height:${H - 0.4}mm;page-break-inside:avoid;break-inside:avoid}</style></head><body>${html}</body></html>`);
+  d.write(`<!doctype html><html><head><meta charset="utf-8"><title>Sticker</title><style>@page{size:${W}mm ${H}mm;margin:0}html,body{margin:0;padding:0;background:#fff;width:${W}mm}.rot:last-child{page-break-after:auto;break-after:auto}.lbl{page-break-after:always;break-after:page;overflow:hidden;background:#fff;color:#000;font-family:Arial,sans-serif;display:flex;flex-direction:column;justify-content:center}.lbl:last-child{page-break-after:auto;break-after:auto}.lbl svg{display:block}${one ? `html,body{height:${H - 0.4}mm;overflow:hidden}` : ''}.lbl{height:${H - 0.4}mm!important;max-height:${H - 0.4}mm;page-break-inside:avoid;break-inside:avoid}</style></head><body>${html}</body></html>`);
   d.close();
   setTimeout(() => { try { f.contentWindow.focus(); f.contentWindow.print(); } catch (e) { } setTimeout(() => { try { f.remove(); } catch (e) { } }, 120000); }, 350);
 }
