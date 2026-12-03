@@ -12,6 +12,7 @@ function piDate(s) {
   if (mo < 1 || mo > 12 || d < 1 || d > 31) return '';
   return y + '-' + String(mo).padStart(2, '0') + '-' + String(d).padStart(2, '0');
 }
+const piQtyUnit = t => { const re = /(\d+(?:\.\d+)?)\s*(Nos|No|Pcs|Pc|Unit|Units|Set|Sets|Pkt|Box|Mtr|Mtrs|Meter|Kg|Ltr|Pair|Roll|Rolls|Bdl|Ea|Each)\b/gi; let m, last = null; while ((m = re.exec(t))) last = m; return last; };
 const PI_SKIP_VENDOR = /^(irn\b|ack\b|e-?invoice|tax\s*invoice|invoice|original|duplicate|triplicate|bill of supply|gstin|e-?way|page|\(?(original|duplicate)|cash|credit)/i;
 /** lines: array of text lines of ONE invoice page. Returns a draft. Never invents data. */
 export function piParseLines(lines) {
@@ -54,7 +55,7 @@ export function piParseLines(lines) {
     const flush = () => { if (cur) { if (cur.has) o.lines.push(cur); cur = null; } };
     const SER = /^[A-Z0-9][A-Z0-9\-\/]{7,24}$/i;
     const fill = (c, t) => {   // numbers of one item line: HSN, GST %, qty, rate, amount (+ a serial printed after the amount)
-      const qm = t.match(/(\d+(?:\.\d+)?)\s*(Nos|No|Pcs|Pc|Unit|Units|Set|Sets|Pkt|Box|Mtr|Mtrs|Meter|Kg|Ltr|Pair|Roll|Rolls|Bdl|Ea|Each)\b/i);
+      const qm = piQtyUnit(t);   // LAST qty+unit on the row (a name like '1.5 MTR CAT-6' must not be read as the quantity)
       const hl = (t.match(/\b(\d{4,8})\b/g) || []).filter(h => h !== c.sr), hs = hl.find(h => h.length >= 6) || hl[0] || '';
       if (hs && !c.hsn) c.hsn = hs;
       const g = (t.match(/(\d{1,2}(?:\.\d+)?)\s*%/) || [])[1]; if (g) c.gst = g;
@@ -67,9 +68,9 @@ export function piParseLines(lines) {
       c.qty = qty; c.amount = amount; c.listRate = dec.length > 1 ? dec[0] : 0; c.rate = qty ? Math.round(amount / qty * 100) / 100 : c.listRate; c.has = true;
     };
     for (let i = hi + 1; i < end; i++) {
-      const t = L[i], sr = t.match(/^(\d{1,3})\.?\s+(?=[A-Za-z])(.*)$/), hasQ = /(\d+(?:\.\d+)?)\s*(Nos|No|Pcs|Pc|Unit|Units|Set|Sets|Pkt|Box|Mtr|Mtrs|Meter|Kg|Ltr|Pair|Roll|Rolls|Bdl|Ea|Each)\b/i.test(t);
+      const t = L[i], sr = t.match(/^(\d{1,3})\.?\s+(?=[A-Za-z0-9])(.*)$/), hasQ = (() => { const q = piQtyUnit(t); return !!q && /\d[\d,]*\.\d{1,2}/.test(t.replace(q[0], ' ')); })();   // qty+unit AND money on the row
       const next = o.lines.length + (cur && cur.has ? 1 : 0) + 1;
-      if (sr && +sr[1] === next && !(cur && !cur.has)) {
+      if (sr && +sr[1] === next && /[A-Za-z]{2}/.test(sr[2]) && !(cur && !cur.has)) {
         flush(); cur = { sr: sr[1], desc: '', hsn: '', gst: '', qty: 0, rate: 0, amount: 0, serialCand: [], productId: '', has: false };
         if (hasQ) fill(cur, sr[2]); else cur.desc = sr[2].replace(/\s+\d{4,8}\s*$/, m => { cur.hsn = m.trim(); return ''; }).trim();
       } else if (cur && !cur.has && hasQ) fill(cur, t);
