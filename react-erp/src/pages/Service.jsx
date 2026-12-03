@@ -54,8 +54,8 @@ export default function Service() {
 }
 
 /* ---------- Job sticker (same as the CRM sticker: 50x25, no shop-name line, one label) ---------- */
-const STK_KEY = 'ccJobStk3';
-const stkGet = () => { try { const o = JSON.parse(localStorage.getItem(STK_KEY) || '{}'); return { w: +o.w || 50, h: +o.h || 25, sc: +o.sc || 100, rot: o.rot === 'tall' ? 'tall' : [90, 270].indexOf(+o.rot) >= 0 ? +o.rot : 0, ask: o.ask !== false }; } catch (e) { return { w: 50, h: 25, sc: 100, rot: 0, ask: true }; } };
+const STK_KEY = 'ccJobStk4';
+const stkGet = () => { try { const o = JSON.parse(localStorage.getItem(STK_KEY) || '{}'); return { w: +o.w || 50, h: +o.h || 25, sc: +o.sc || 100, rot: o.rot === 0 ? 0 : [90, 270].indexOf(+o.rot) >= 0 ? +o.rot : 'tall', ask: o.ask !== false }; } catch (e) { return { w: 50, h: 25, sc: 100, rot: 'tall', ask: true }; } };
 function stkPrint(j, S) {
   const W = S.w, H = S.h, sc = S.sc / 100, due = Math.max(0, (j.total || 0) - (j.paid || 0)), bc = barcodeSvg(String(j.sid || ''), { style: 'display:block;margin:0 auto' }), bw = Math.min(W - 4, bc.modules * 0.375);
   const t = 'font:7.5pt Arial;line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis';
