@@ -433,3 +433,16 @@ function Stock_bulkNew_(ctx, p) {
   audit_(ctx, 'HISAB_NEW_PRODUCTS', 'STOCK', ref, made.length + ' products');
   return { made: made.length, stocked: stocked, fail: fail };
 }
+
+// Purchase screen: fix the product NAME (photos use photo.upload, open to all staff). Admin or Nakul.
+function Prod_rename_(ctx, p) {
+  must_(ctx.role === 'ADMIN' || /nakul/i.test(String(ctx.name || '')), 'Only Admin or Nakul can do this.');
+  var pid = str_(p.productId), nm = str_(p.name).replace(/\s+/g, ' ').trim();
+  must_(nm.length >= 2 && nm.length <= 120, 'Name 2 thi 120 akshar nu rakho.');
+  var prow = idx_('PRODUCT_MASTER', 'ProductID')[pid];
+  must_(prow, 'Product not found.');
+  var old = prow.Name; prow.Name = nm; prow.UpdatedAt = now_(); save_('PRODUCT_MASTER', prow);
+  audit_(ctx, 'PRODUCT_RENAMED', 'PRODUCT', pid, old + ' -> ' + nm);
+  after_(function () { cacheDropBig_('PM'); });
+  return { productId: pid, name: nm };
+}

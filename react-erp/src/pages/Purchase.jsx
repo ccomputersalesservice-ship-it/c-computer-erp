@@ -8,7 +8,7 @@ import PrintIcon from '@mui/icons-material/PrintOutlined';
 import QrCodeScannerIcon from '@mui/icons-material/QrCodeScanner';
 import SaveIcon from '@mui/icons-material/SaveAlt';
 import { api, S, inr, nf, isAdmin, isAcct, LI, LT, rid, toast, work, dtm, todayStr, shrinkImage, busy, pickFile } from '../lib/core.js';
-import { uploadPhoto } from './Products.jsx';
+import { uploadPhoto, PhotoWidget } from './Products.jsx';
 import { confirmBox, PageHead, Skel, Pager, Thumb, DataTable, Stat, Grid, Pill, openDialog, openScanner, ProductPicker, Empty } from '../lib/ui.jsx';
 import { useList, useFilter, useDebounced } from '../lib/hooks.js';
 import { go, refresh } from '../lib/nav.js';
@@ -27,6 +27,20 @@ export function makeOwnSerials(n, existing) {
 }
 const purGone = new Set();
 export const purf = { q: '', status: '', page: 1 };
+
+const canEditProd = () => isAdmin() || /nakul/i.test((S.user && S.user.name) || '');
+function EditProd({ pid, name0, photos, onName }) {
+  const [nm, setNm] = useState(name0);
+  return <Stack gap={2}>
+    <Stack direction="row" gap={1}><TextField fullWidth label="Product name" value={nm} onChange={e => setNm(e.target.value)} />
+      <Button variant="contained" onClick={() => work(async () => { const r = await api('prod.rename', { productId: pid, name: nm }, { rid: rid() }); S.thumbs = {}; onName(r.name); toast('Name saved', 'ok'); })}>Save</Button></Stack>
+    <PhotoWidget pid={pid} photos={photos} name={nm} />
+  </Stack>;
+}
+async function openEditProd(l, setLines) {
+  const pr = await api('prod.get', { id: l.productId }, { loader: true });
+  openDialog('Name / Photo', () => <EditProd pid={l.productId} name0={pr.Name} photos={pr.photos || []} onName={n => setLines(ls => ls.map(x => x.productId === l.productId ? { ...x, name: n } : x))} />, { maxWidth: 'sm' });
+}
 
 export default function Purchase({ params }) {
   if (params.new) return <PurchaseForm params={params} />;
@@ -156,7 +170,7 @@ function PurchaseForm({ params }) {
       <Typography variant="h6" fontWeight={800} sx={{ mb: 1 }}>{LT('products')}</Typography>
       <ProductPicker placeholder="Search product or scan barcode to add" onPick={addLine} />
       <Box sx={{ mt: 2 }}>{lines.length ? lines.map((l, i) => <Paper key={l.productId} variant="outlined" sx={{ p: 1.5, mb: 1.2 }}>
-        <Stack direction="row" gap={1.5} alignItems="center"><Thumb id={l.productId} /><Box sx={{ flex: 1 }}><b>{l.name}</b><br /><Chip size="small" label={lineTrkNote(l.tr)} /></Box><IconButton color="error" onClick={() => setLines(ls => ls.filter((x, j) => j !== i))}><CloseIcon /></IconButton></Stack>
+        <Stack direction="row" gap={1.5} alignItems="center"><Thumb id={l.productId} /><Box sx={{ flex: 1 }}><b>{l.name}</b><br /><Chip size="small" label={lineTrkNote(l.tr)} /></Box>{canEditProd() && <Button size="small" onClick={() => work(() => openEditProd(l, setLines))}>✏️ Name / Photo</Button>}<IconButton color="error" onClick={() => setLines(ls => ls.filter((x, j) => j !== i))}><CloseIcon /></IconButton></Stack>
         <Stack direction={{ xs: 'column', sm: 'row' }} gap={1.5} sx={{ mt: 1.5 }}>
           <TextField fullWidth type="number" label="Qty ordered" inputProps={{ min: 1 }} value={l.qo} onChange={e => updLine(i, 'qo', e.target.value)} />
           <TextField fullWidth type="number" label="Qty received now" inputProps={{ min: 0 }} value={l.qr} onChange={e => updLine(i, 'qr', e.target.value)} />
