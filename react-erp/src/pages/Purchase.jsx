@@ -87,7 +87,7 @@ function PurchaseForm({ params }) {
   const a = isAdmin();
   const PF = useRef(null);
   if (!PF.current) { PF.current = { rid: rid(), preSerial: params.serial || '' }; params.serial = ''; }
-  const [head, setHead] = useState({ vendor: '', billNo: '', date: todayStr(), note: '' });
+  const [head, setHead] = useState({ vendor: '', billNo: '', date: todayStr(), note: '', gst: '' });
   const [lines, setLines] = useState([]), [bills, setBills] = useState([]), [pending, setPending] = useState([]), [msg, setMsg] = useState(null);
   const [dup, setDup] = useState(null);
   useEffect(() => { let on = true; const t = setTimeout(async () => { const d = await findDupBill(head.vendor, head.billNo); if (on) setDup(d); }, 500); return () => { on = false; clearTimeout(t); }; }, [head.billNo, head.vendor]);
@@ -137,7 +137,7 @@ function PurchaseForm({ params }) {
         if (!String(v.n || '').trim()) return toast('Product nu naam lakho', 'bad');
         const r = await api('prod.quickadd', { name: v.n.trim(), category: v.c, trackingType: v.t }, { rid: rid() });
         if (v.file) { try { await uploadPhoto(r.id, v.file); } catch (e) { toast('Product banyu, photo save na thayo: ' + e.message, 'bad'); } }
-        close(); const pr = await api('prod.get', { id: r.id }); addLine(pr, null, { price: v.price, qty: v.qty }); toast('Product banyu ane list ma umeryu', 'ok');
+        close(); const pr = await api('prod.get', { id: r.id }); if (v.gst) H('gst', v.gst); addLine(pr, null, { price: v.price, qty: v.qty }); toast('Product banyu ane list ma umeryu', 'ok');
       })}>Banavo & add karo</Button></>
     });
   };
@@ -154,7 +154,7 @@ function PurchaseForm({ params }) {
     });
   };
   const save = () => work(async () => {
-    const body = { vendor: head.vendor, billNo: head.billNo, date: head.date, note: head.note, bills: bills.map(b => ({ dataUrl: b.dataUrl })), lines: lines.map(l => ({ productId: l.productId, qtyOrdered: +l.qo, qtyReceived: +l.qr, price: +l.price, serials: splitSerials(l.ser) })) };
+    const body = { vendor: head.vendor, billNo: head.billNo, date: head.date, note: [head.note, head.gst ? '[GST: price ma ' + head.gst + ']' : ''].filter(Boolean).join(' '), bills: bills.map(b => ({ dataUrl: b.dataUrl })), lines: lines.map(l => ({ productId: l.productId, qtyOrdered: +l.qo, qtyReceived: +l.qr, price: +l.price, serials: splitSerials(l.ser) })) };
     const r = await api('pur.create', body, { rid: PF.current.rid });
     PF.current.rid = rid();
     openDialog('✓ ' + LT('newpurchase') + ' ' + r.purchaseId, () => <><Alert severity="info">Status: <Pill s={r.status} /> · {r.items.length} item(s) registered</Alert>{r.items.length > 0 && <DataTable rows={r.items} cols={[{ h: LT('itemid'), k: i => i.itemId }, { h: LT('serialno'), k: i => i.serial || '-' }, { h: LT('products'), k: i => i.productName }]} />}</>, {
@@ -200,6 +200,7 @@ function PurchaseForm({ params }) {
       </Paper>) : <Empty>Search or scan a product to add it</Empty>}</Box>
     </CardContent></Card>
     <Card sx={{ mt: 2 }}><CardContent><Stack gap={2}>
+      <TextField select label="Price ma GST included che?" value={head.gst} onChange={e => H('gst', e.target.value)}><MenuItem value="">- pasand karo -</MenuItem><MenuItem value="included">Yes - GST included</MenuItem><MenuItem value="extra">No - GST alag (extra)</MenuItem></TextField>
       <TextField label="Note" value={head.note} onChange={e => H('note', e.target.value)} />
       {!a && <Alert severity="info">🔒 You type the purchase price once. After saving, only Admin can see it.</Alert>}
       <Stack direction="row" alignItems="center" justifyContent="space-between" flexWrap="wrap" gap={1}><b>{tot}</b><Button variant="contained" color="success" size="large" startIcon={<SaveIcon />} onClick={save}>{LT('save')}</Button></Stack>
@@ -221,7 +222,8 @@ function NewManualBody({ v }) {
   const [, setN] = useState(0);
   return <><NewFromBill v={v} /><Stack direction="row" gap={2} sx={{ mt: 2 }}>
     <TextField fullWidth type="number" label="Purchase price (kharid bhav)" value={v.price} onChange={e => { v.price = e.target.value; setN(n => n + 1); }} />
-    <TextField fullWidth type="number" label="Qty" inputProps={{ min: 1 }} value={v.qty} onChange={e => { v.qty = e.target.value; setN(n => n + 1); }} /></Stack></>;
+    <TextField fullWidth type="number" label="Qty" inputProps={{ min: 1 }} value={v.qty} onChange={e => { v.qty = e.target.value; setN(n => n + 1); }} /></Stack>
+    <TextField select fullWidth sx={{ mt: 2 }} label="Price ma GST included che?" value={v.gst || ''} onChange={e => { v.gst = e.target.value; setN(n => n + 1); }}><MenuItem value="">- pasand karo -</MenuItem><MenuItem value="included">Yes - GST included</MenuItem><MenuItem value="extra">No - GST alag (extra)</MenuItem></TextField></>;
 }
 function NewFromBill({ v }) {
   const [, setN] = useState(0); const set = (k, x) => { v[k] = x; setN(n => n + 1); };
