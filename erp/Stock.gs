@@ -441,8 +441,9 @@ function Prod_rename_(ctx, p) {
   must_(nm.length >= 2 && nm.length <= 120, 'Name 2 thi 120 akshar nu rakho.');
   var prow = idx_('PRODUCT_MASTER', 'ProductID')[pid];
   must_(prow, 'Product not found.');
-  var old = prow.Name; prow.Name = nm; prow.UpdatedAt = now_(); save_('PRODUCT_MASTER', prow);
+  var old = prow.Name; prow.Name = nm; if (p.brand !== undefined) prow.Brand = str_(p.brand).replace(/\s+/g, ' ').trim().slice(0, 60);
+  prow.UpdatedAt = now_(); save_('PRODUCT_MASTER', prow);
   audit_(ctx, 'PRODUCT_RENAMED', 'PRODUCT', pid, old + ' -> ' + nm);
   after_(function () { cacheDropBig_('PM'); });
-  return { productId: pid, name: nm };
+  return { productId: pid, name: nm, brand: prow.Brand || '' };
 }
