@@ -21,6 +21,7 @@ function labelHtml(l, tpl, size) {
   const svg = h => bc.svg.replace('<svg ', `<svg width="${bc.w}mm" height="${h}mm" `);
   let inner;
   if (tpl === 'BARCODE') inner = `<div style="margin:auto">${svg(big ? Math.min(25, H - 8) : 7)}</div>`;
+  else if (tpl === 'CLEAN' && big) inner = `<div style="font:800 ${9 * f}pt Arial;line-height:1.1;height:2.2em;overflow:hidden;text-align:center;display:flex;align-items:center;justify-content:center"><span>${name}</span></div><div style="font:800 ${9 * f}pt Arial;text-align:center;line-height:1.15;white-space:nowrap;margin-top:.3mm">${esc(l.serial || l.itemId)}</div><div style="margin:.5mm auto 0">${svg(Math.min(8, H - 17))}</div>`;
   else if (tpl === 'NAMEBIG' && big) inner = `<div style="font:700 ${8.5 * f}pt Arial;line-height:1.1;height:2.2em;overflow:hidden;text-align:center">${name}</div>${l.serial ? `<div style="font:${6 * f}pt Arial;line-height:1.1;text-align:center">S/N: ${esc(l.serial)}</div>` : ''}<div style="margin:.6mm auto 0">${svg(bh)}</div><div style="font:700 ${6.8 * f}pt Arial;text-align:center;line-height:1.1;white-space:nowrap">${esc(l.itemId)}</div>`;
   else if (big) inner = `<div style="font:700 ${7.5 * f}pt Arial;line-height:1">C COMPUTER</div><div style="font:${6.3 * f}pt Arial;line-height:1.1;height:2.3em;overflow:hidden;margin-top:.4mm">${name}</div>${l.serial ? `<div style="font:${5.8 * f}pt Arial;line-height:1.1">S/N: ${esc(l.serial)}</div>` : ''}<div style="margin:.6mm auto 0">${svg(bh)}</div><div style="font:700 ${6.8 * f}pt Arial;text-align:center;line-height:1.1;white-space:nowrap">${esc(l.itemId)}</div>`;
   else inner = `<div style="margin:auto">${svg(5.5)}</div><div style="font:4pt Arial;text-align:center;line-height:1.1">${esc(l.itemId)}</div>`;
@@ -68,8 +69,8 @@ export async function printItemsNow(itemIds) {
     await api('print.log', { refs: rows.map(i => i.ref), size: PQ.size, template: tpl, qty: 1 }, { rid: rid() });
     doPrint(rows.map(i => labelHtml(i, tpl, PQ.size)).join(''), PQ.size);
   };
-  let last = 'PRODUCT'; try { last = localStorage.getItem('ccStickerTpl') || 'PRODUCT'; } catch (e) { }
-  const DES = [['PRODUCT', 'Design 1: C COMPUTER + naam + S/N + barcode'], ['NAMEBIG', 'Design 2: motu naam + S/N + barcode'], ['BARCODE', 'Design 3: matra motu barcode']];
+  let last = 'CLEAN'; try { last = localStorage.getItem('ccStickerTpl') || 'CLEAN'; } catch (e) { }
+  const DES = [['CLEAN', 'Design 1: motu naam + ID + lamba barcode (saaf)'], ['PRODUCT', 'Design 2: C COMPUTER + naam + S/N + barcode'], ['NAMEBIG', 'Design 3: motu naam + S/N + barcode'], ['BARCODE', 'Design 4: matra motu barcode']];
   openDialog('Sticker design pasand karo (' + rows.length + ' sticker)', close => <Box sx={{ display: 'grid', gap: 1.5 }}>{DES.map(([t, lb]) => <Box key={t} onClick={() => { close(); setTimeout(() => go1(t), 100); }} sx={{ cursor: 'pointer', border: '2px solid', borderColor: t === last ? 'primary.main' : 'divider', borderRadius: 2, p: 1, display: 'flex', alignItems: 'center', gap: 1.5 }}><span className="prevlbl" style={{ zoom: 2, border: '1px solid #ccc', flex: '0 0 auto' }} dangerouslySetInnerHTML={{ __html: labelHtml(rows[0], t, PQ.size) }} /><b>{lb}{t === last ? ' (chhello vapryo)' : ''}</b></Box>)}</Box>, { maxWidth: 'sm', actions: close => <Button onClick={close}>Cancel</Button> });
 }
 export default function Print({ params }) {
