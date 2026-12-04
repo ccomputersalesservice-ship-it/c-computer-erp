@@ -67,8 +67,8 @@ export async function printItemsNow(itemIds) {
   if (!rows.length) return toast('Print karva jevu kai nathi', 'bad');
   const go1 = async tpl => {
     try { localStorage.setItem('ccStickerTpl', tpl); } catch (e) { }
-    await api('print.log', { refs: rows.map(i => i.ref), size: PQ.size, template: tpl, qty: 1 }, { rid: rid() });
-    doPrint(rows.map(i => labelHtml(i, tpl, PQ.size)).join(''), PQ.size);
+    doPrint(rows.map(i => labelHtml(i, tpl, PQ.size)).join(''), PQ.size);  /* print first, log in background (no waiting) */
+    api('print.log', { refs: rows.map(i => i.ref), size: PQ.size, template: tpl, qty: 1 }, { rid: rid(), loader: false }).catch(() => { });
   };
   await go1('CLEAN');  /* Design 1 always - no question each time */
 }
