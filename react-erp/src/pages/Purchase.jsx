@@ -130,6 +130,17 @@ function PurchaseForm({ params }) {
     else setLines(ls => ls.concat([{ productId: prod.ProductID, name: prod.Name, tr: prod.TrackingType, qo: p.qty, qr: p.qty, price: p.price, ser: prod.TrackingType !== 'QTY' ? p.serials.join('\n') : '' }]));
     setPending(ps => ps.filter((x, j) => j !== i));
   };
+  const newManual = () => {
+    const cats = S.boot.categories, v = { n: '', c: cats.includes('Other') ? 'Other' : cats[0], t: 'QTY' };
+    openDialog('Navu product', () => <NewFromBill v={v} />, {
+      maxWidth: 'sm', actions: close => <><Button color="inherit" onClick={close}>Cancel</Button><Button variant="contained" onClick={() => work(async () => {
+        if (!String(v.n || '').trim()) return toast('Product nu naam lakho', 'bad');
+        const r = await api('prod.quickadd', { name: v.n.trim(), category: v.c, trackingType: v.t }, { rid: rid() });
+        if (v.file) { try { await uploadPhoto(r.id, v.file); } catch (e) { toast('Product banyu, photo save na thayo: ' + e.message, 'bad'); } }
+        close(); const pr = await api('prod.get', { id: r.id }); addLine(pr); toast('Product banyu ane list ma umeryu', 'ok');
+      })}>Banavo & add karo</Button></>
+    });
+  };
   const newFromBill = i => {
     const p = pending[i], cats = S.boot.categories;
     let cat = (CAT_GUESS.find(g => g[0].test(p.text)) || [])[1]; if (!cats.includes(cat)) cat = cats.includes('Other') ? 'Other' : cats[0];
@@ -169,7 +180,7 @@ function PurchaseForm({ params }) {
     </Stack></CardContent></Card>
     <Card sx={{ mt: 2 }}><CardContent>
       <Typography variant="h6" fontWeight={800} sx={{ mb: 1 }}>{LT('products')}</Typography>
-      <ProductPicker placeholder="Search product or scan barcode to add" onPick={addLine} />
+      <Stack direction={{ xs: 'column', sm: 'row' }} gap={1} alignItems={{ sm: 'center' }}><ProductPicker placeholder="Search product or scan barcode to add" onPick={addLine} />{canEditProd() && <Button variant="outlined" onClick={() => newManual()}>➕ Navu product (photo sathe)</Button>}</Stack>
       <Box sx={{ mt: 2 }}>{lines.length ? lines.map((l, i) => <Paper key={l.productId} variant="outlined" sx={{ p: 1.5, mb: 1.2 }}>
         <Stack direction="row" gap={1.5} alignItems="center"><Thumb id={l.productId} /><Box sx={{ flex: 1 }}><b>{l.name}</b><br /><Chip size="small" label={lineTrkNote(l.tr)} /></Box>{canEditProd() && <Button size="small" onClick={() => work(() => openEditProd(l, setLines))}>✏️ Name / Photo</Button>}<IconButton color="error" onClick={() => setLines(ls => ls.filter((x, j) => j !== i))}><CloseIcon /></IconButton></Stack>
         <Stack direction={{ xs: 'column', sm: 'row' }} gap={1.5} sx={{ mt: 1.5 }}>
