@@ -142,9 +142,21 @@ export async function work(fn) {
 const C128 = '212222,222122,222221,121223,121322,131222,122213,122312,132212,221213,221312,231212,112232,122132,122231,113222,123122,123221,223211,221132,221231,213212,223112,312131,311222,321122,321221,312212,322112,322211,212123,212321,232121,111323,131123,131321,112313,132113,132311,211313,231113,231311,112133,112331,132131,113123,113321,133121,313121,211331,231131,213113,213311,213131,311123,311321,331121,312113,312311,332111,314111,221411,431111,111224,111422,121124,121421,141122,141221,112214,112412,122114,122411,142112,142211,241211,221114,413111,241112,134111,111242,121142,121241,114212,124112,124211,411212,421112,421211,212141,214121,412121,111143,111341,131141,114113,114311,411113,411311,113141,114131,311141,411131,211412,211214,211232,2331112'.split(',');
 function c128codes(v) {
   v = String(v); const codes = [];
-  if (/^\d+$/.test(v) && v.length % 2 === 0) { codes.push(105); for (let i = 0; i < v.length; i += 2) codes.push(parseInt(v.substr(i, 2), 10)); }
-  else { codes.push(104); for (const ch of v) { const c = ch.charCodeAt(0) - 32; if (c < 0 || c > 95) throw new Error('Barcode text has unsupported character'); codes.push(c); } }
-  let sum = codes[0]; for (let i = 1; i < codes.length; i++) sum += codes[i] * i;
+  /* Code128 with automatic subset C for long digit runs (fewer symbols = thicker bars on a small label) */
+  const runs = []; { const re = /\d{4,}/g; let m; while ((m = re.exec(v))) runs.push([m.index, m.index + m[0].length]); }
+  let cur = null, i = 0;
+  const useC = (a, b) => { const L = b - a; return (a === 0 || b === v.length) ? L >= 4 : L >= 6; };
+  const segs = []; // [start,end,isC]
+  const cr = runs.filter(r => useC(r[0], r[1])).map(r => { let a = r[0], b = r[1]; if ((b - a) % 2) { if (a === 0) b--; else a++; } return [a, b]; }).filter(r => r[1] - r[0] >= 4);
+  let p = 0; cr.forEach(r => { if (r[0] > p) segs.push([p, r[0], false]); segs.push([r[0], r[1], true]); p = r[1]; }); if (p < v.length) segs.push([p, v.length, false]);
+  segs.forEach(s => {
+    if (cur === null) codes.push(s[2] ? 105 : 104); else if (s[2] !== cur) codes.push(s[2] ? 99 : 100);
+    cur = s[2];
+    if (s[2]) for (let k = s[0]; k < s[1]; k += 2) codes.push(parseInt(v.substr(k, 2), 10));
+    else for (let k = s[0]; k < s[1]; k++) { const x = v.charCodeAt(k) - 32; if (x < 0 || x > 95) throw new Error('Barcode text has unsupported character'); codes.push(x); }
+  });
+  if (!codes.length) codes.push(104);
+  let sum = codes[0]; for (let k = 1; k < codes.length; k++) sum += codes[k] * k;
   codes.push(sum % 103); codes.push(106); return codes;
 }
 export function barcodeSvg(value, o) {
