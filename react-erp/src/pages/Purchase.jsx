@@ -92,11 +92,11 @@ function PurchaseForm({ params }) {
   const [dup, setDup] = useState(null);
   useEffect(() => { let on = true; const t = setTimeout(async () => { const d = await findDupBill(head.vendor, head.billNo); if (on) setDup(d); }, 500); return () => { on = false; clearTimeout(t); }; }, [head.billNo, head.vendor]);
   const linesRef = useRef(lines); linesRef.current = lines;
-  const addLine = (p, item) => {
+  const addLine = (p, item, ex0) => {
     const ex = linesRef.current.find(l => l.productId === p.ProductID);
     if (ex && p.TrackingType === 'SERIAL' && item) return toast('Scan the NEW serial number, not an item already in stock', 'bad');
     if (ex) return toast('Product already in list', '');
-    const l = { productId: p.ProductID, name: p.Name, tr: p.TrackingType, qo: 1, qr: 1, price: '', ser: PF.current.preSerial && p.TrackingType === 'SERIAL' ? PF.current.preSerial : '' }; PF.current.preSerial = '';
+    const l = { productId: p.ProductID, name: p.Name, tr: p.TrackingType, qo: (ex0 && ex0.qty) || 1, qr: (ex0 && ex0.qty) || 1, price: (ex0 && ex0.price) || '', ser: PF.current.preSerial && p.TrackingType === 'SERIAL' ? PF.current.preSerial : '' }; PF.current.preSerial = '';
     setLines(x => x.concat([l]));
   };
   useEffect(() => { if (params.productId) { const id = params.productId; params.productId = ''; api('prod.get', { id }).then(p => addLine({ ProductID: p.ProductID, Name: p.Name, TrackingType: p.TrackingType, Category: p.Category })).catch(() => { }); } }, []);
@@ -132,12 +132,12 @@ function PurchaseForm({ params }) {
   };
   const newManual = () => {
     const cats = S.boot.categories, v = { n: '', c: cats.includes('Other') ? 'Other' : cats[0], t: 'QTY' };
-    openDialog('Navu product', () => <NewFromBill v={v} />, {
+    openDialog('Navu product', () => <NewManualBody v={v} />, {
       maxWidth: 'sm', actions: close => <><Button color="inherit" onClick={close}>Cancel</Button><Button variant="contained" onClick={() => work(async () => {
         if (!String(v.n || '').trim()) return toast('Product nu naam lakho', 'bad');
         const r = await api('prod.quickadd', { name: v.n.trim(), category: v.c, trackingType: v.t }, { rid: rid() });
         if (v.file) { try { await uploadPhoto(r.id, v.file); } catch (e) { toast('Product banyu, photo save na thayo: ' + e.message, 'bad'); } }
-        close(); const pr = await api('prod.get', { id: r.id }); addLine(pr); toast('Product banyu ane list ma umeryu', 'ok');
+        close(); const pr = await api('prod.get', { id: r.id }); addLine(pr, null, { price: v.price, qty: v.qty }); toast('Product banyu ane list ma umeryu', 'ok');
       })}>Banavo & add karo</Button></>
     });
   };
@@ -216,6 +216,12 @@ function PendingCard({ p, onUse, onNew, onSkip }) {
     </Stack>
     <Typography variant="caption" color="text.secondary">Not in the list? Search the product in the search box below, or press Create new product.</Typography>
   </Paper>;
+}
+function NewManualBody({ v }) {
+  const [, setN] = useState(0);
+  return <><NewFromBill v={v} /><Stack direction="row" gap={2} sx={{ mt: 2 }}>
+    <TextField fullWidth type="number" label="Purchase price (kharid bhav)" value={v.price} onChange={e => { v.price = e.target.value; setN(n => n + 1); }} />
+    <TextField fullWidth type="number" label="Qty" inputProps={{ min: 1 }} value={v.qty} onChange={e => { v.qty = e.target.value; setN(n => n + 1); }} /></Stack></>;
 }
 function NewFromBill({ v }) {
   const [, setN] = useState(0); const set = (k, x) => { v[k] = x; setN(n => n + 1); };
