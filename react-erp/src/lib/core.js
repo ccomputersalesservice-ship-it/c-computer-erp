@@ -120,10 +120,12 @@ function api_sheets(action, payload, opt) {
   } else pr.then(() => APIC.clear(), () => APIC.clear());
   return pr;
 }
-function api_(action, payload, opt) {
+function api_(action, payload, opt, tries) {
   if (opt.rid) payload._rid = opt.rid;
-  if (opt.loader) busy(true);
+  if (opt.loader && !tries) busy(true);
   return remote.run(S.token, action, payload).then(r => {
+    /* server lock busy = nothing was executed -> safe to retry by itself (up to 3 times) */
+    if (r && !r.ok && /Server is busy/i.test(r.error || '') && (tries || 0) < 3) return new Promise(res => setTimeout(res, 3000)).then(() => api_(action, payload, opt, (tries || 0) + 1));
     if (opt.loader) busy(false);
     if (r && r.ok) return r.data;
     if (r && r.code === 'AUTH') { ui.onLogout(true); throw new Error(r.error); }
