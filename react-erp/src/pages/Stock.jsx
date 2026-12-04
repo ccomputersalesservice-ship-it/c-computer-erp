@@ -5,7 +5,7 @@ import { api, S, nf, isAdmin, LI, LT, rid, toast, work, TRK } from '../lib/core.
 import { PageHead, Skel, Pager, Thumb, DataTable, Stat, Grid, openDialog, Loading, promptBox } from '../lib/ui.jsx';
 import { useList, useFilter, useDebounced } from '../lib/hooks.js';
 import { go, refresh } from '../lib/nav.js';
-import { catItems } from './Products.jsx';
+import { catItems, PhotoWidget } from './Products.jsx';
 import { printItemsNow } from './Print.jsx';
 import { printOwnStickers, OWN_DESIGNS, ownDesign, ownLabelHtml } from './BrecOld.jsx';
 
@@ -62,6 +62,8 @@ export async function stockDetail(id) {
   const dl = openDialog(p.Name, () => <>
     <Grid cols={3} sx={{ mb: 2 }}>{[['physical', s.physical], ['available', s.available], ['reserved', s.reserved], ['sold', s.sold], ['returned', s.returned], ['damaged', s.damaged]].map(x => <Stat key={x[0]} label={LI(x[0])} value={nf(x[1])} />)}</Grid>
     <Alert severity="info">{TRK[p.TrackingType]} · {LT('reorder')}: {p.ReorderLevel}{s.returned ? <> · <b>{s.returned} returned item(s) waiting for inspection</b></> : null}</Alert>
+    <Typography variant="h6" fontWeight={800} sx={{ my: 1.5 }}>📷 Photo</Typography>
+    <PhotoWidget pid={id} photos={p.photos || []} name={[p.Brand, p.Name].filter(Boolean).join(' ')} />
     <Typography variant="h6" fontWeight={800} sx={{ my: 1.5 }}>{LI('moves')}</Typography>
     <DataTable rows={mv.rows} cols={movesCols} empty="No movements yet" />
   </>, {
