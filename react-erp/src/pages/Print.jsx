@@ -12,17 +12,17 @@ import { useList } from '../lib/hooks.js';
 export const PQ = { items: [], tpl: 'PRODUCT', size: (() => { try { const v = localStorage.getItem('ccStickerSize'); return v && /^\d+x\d+$/.test(v) ? v : '50x25'; } catch (e) { return '50x25'; } })(), tab: 'make' };
 export const SIZES = { '50x25': [50, 25], '50x30': [50, 30], '50x38': [50, 38], '50x40': [50, 40], '20x10': [20, 10] };
 function fitBarcode(value, availMm) {
-  const bc = barcodeSvg(value); let k = Math.floor(availMm * 8 / bc.modules); const small = k < 1; if (k < 1) k = 1;
+  const bc = barcodeSvg(value, { q: 3 }); let k = Math.floor(availMm * 8 / bc.modules); const small = k < 1; if (k < 1) k = 1;
   return { svg: bc.svg, w: bc.modules * k / 8, k, small };
 }
 function labelHtml(l, tpl, size) {
   if (tpl === 'PRODUCT' || tpl === 'OLD') tpl = tpl === 'OLD' ? 'PRODUCT_OLD' : 'CLEAN'; /* standard sticker = clean design everywhere */
   const [W, H] = SIZES[size], big = W >= 40, f = H >= 35 ? 1.3 : 1, bh = Math.min(17, H - 19.5), pad = big ? 1.3 : 0.6, avail = W - pad * 2;
-  const bc = fitBarcode(String(l.serial || l.barcode), avail) /* barcode = the printed serial, so the scanner types exactly what is on the sticker */, name = esc(((l.name || '') + ' ' + (l.model || '')).trim());
+  const bc = fitBarcode(String(l.serial || l.barcode), tpl === 'CLEAN' ? W - 1 : avail) /* barcode = the printed serial, so the scanner types exactly what is on the sticker */, name = esc(((l.name || '') + ' ' + (l.model || '')).trim());
   const svg = h => bc.svg.replace('<svg ', `<svg width="${bc.w}mm" height="${h}mm" `);
   let inner;
   if (tpl === 'BARCODE') inner = `<div style="margin:auto">${svg(big ? Math.min(25, H - 8) : 7)}</div>`;
-  else if (tpl === 'CLEAN' && big) inner = `<div style="font:800 ${9 * f}pt Arial;line-height:1.1;height:2.2em;overflow:hidden;text-align:center;display:flex;align-items:center;justify-content:center"><span>${name}</span></div><div style="font:800 ${9 * f}pt Arial;text-align:center;line-height:1.15;white-space:nowrap;margin-top:.3mm">${esc(l.serial || l.itemId)}</div><div style="margin:.5mm auto 0">${svg(Math.min(8, H - 17))}</div>`;
+  else if (tpl === 'CLEAN' && big) inner = `<div style="font:800 ${9 * f}pt Arial;line-height:1.1;height:2.2em;overflow:hidden;text-align:center;display:flex;align-items:center;justify-content:center"><span>${name}</span></div><div style="font:800 ${9 * f}pt Arial;text-align:center;line-height:1.15;white-space:nowrap;margin-top:.3mm">${esc(l.serial || l.itemId)}</div><div style="margin:.5mm -${pad}mm 0;display:flex;justify-content:center">${svg(Math.min(8, H - 17))}</div>`;
   else if (tpl === 'NAMEBIG' && big) inner = `<div style="font:700 ${8.5 * f}pt Arial;line-height:1.1;height:2.2em;overflow:hidden;text-align:center">${name}</div>${l.serial ? `<div style="font:${6 * f}pt Arial;line-height:1.1;text-align:center">S/N: ${esc(l.serial)}</div>` : ''}<div style="margin:.6mm auto 0">${svg(bh)}</div><div style="font:700 ${6.8 * f}pt Arial;text-align:center;line-height:1.1;white-space:nowrap">${esc(l.itemId)}</div>`;
   else if (big) inner = `<div style="font:700 ${7.5 * f}pt Arial;line-height:1">C COMPUTER</div><div style="font:${6.3 * f}pt Arial;line-height:1.1;height:2.3em;overflow:hidden;margin-top:.4mm">${name}</div>${l.serial ? `<div style="font:${5.8 * f}pt Arial;line-height:1.1">S/N: ${esc(l.serial)}</div>` : ''}<div style="margin:.6mm auto 0">${svg(bh)}</div><div style="font:700 ${6.8 * f}pt Arial;text-align:center;line-height:1.1;white-space:nowrap">${esc(l.itemId)}</div>`;
   else inner = `<div style="margin:auto">${svg(5.5)}</div><div style="font:4pt Arial;text-align:center;line-height:1.1">${esc(l.itemId)}</div>`;

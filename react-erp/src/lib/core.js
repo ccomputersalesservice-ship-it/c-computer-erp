@@ -146,7 +146,7 @@ function c128codes(v) {
   codes.push(sum % 103); codes.push(106); return codes;
 }
 export function barcodeSvg(value, o) {
-  o = o || {}; const q = 10; let x = q, rects = '';
+  o = o || {}; const q = o.q == null ? 10 : o.q; let x = q, rects = '';
   c128codes(value).forEach(c => { const p = C128[c]; for (let i = 0; i < p.length; i++) { const w = +p[i]; if (i % 2 === 0) rects += `<rect x="${x}" y="0" width="${w}" height="100"/>`; x += w; } });
   const tot = x + q;
   return { modules: tot, svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${tot} 100" preserveAspectRatio="none" shape-rendering="crispEdges" style="${o.style || ''}" fill="#000">${rects}</svg>` };
