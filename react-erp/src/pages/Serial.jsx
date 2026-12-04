@@ -21,8 +21,7 @@ function reprintOwn(rows) {
   if (!items.length) return toast('Aa list ma serial vala piece nathi.', 'bad');
   openDialog('Sticker pachha print: ' + items.length + ' piece', () => <Stack gap={1.5}>
     <Alert severity="info">Aa page par je serial dekhay chhe (tena sticker pachha nikdase). Pehla upar product / serial search karo ke fakt jaruri piece j rahe.</Alert>
-    <Stack direction="row" gap={1} sx={{ flexWrap: 'wrap' }}>{Object.keys(OWN_DESIGNS).map(k => <Box key={k} sx={{ textAlign: 'center' }}><Box sx={{ border: '1px solid #999', display: 'inline-block', bgcolor: '#fff', color: '#000', zoom: 1.6 }} dangerouslySetInnerHTML={{ __html: ownLabelHtml(items[0], k) }} /><Typography variant="caption" display="block">Design {k}</Typography></Box>)}</Stack>
-    <TextField select size="small" label="Sticker design" defaultValue={ownDesign()} onChange={e => { try { localStorage.setItem('ccOwnDesignC', e.target.value); } catch (er) { } }}>{Object.keys(OWN_DESIGNS).map(k => <MenuItem key={k} value={k}>{OWN_DESIGNS[k]}</MenuItem>)}</TextField>
+    <Stack direction="row" gap={1} sx={{ flexWrap: 'wrap' }}>{['C'].map(k => <Box key={k} sx={{ textAlign: 'center' }}><Box sx={{ border: '1px solid #999', display: 'inline-block', bgcolor: '#fff', color: '#000', zoom: 1.6 }} dangerouslySetInnerHTML={{ __html: ownLabelHtml(items[0], k) }} /></Box>)}</Stack>
     <Typography variant="body2">Sticker 4-4 ni batch ma print thase.</Typography>
   </Stack>, { maxWidth: 'sm', actions: close => <><Button color="inherit" onClick={close}>Close</Button><Button variant="contained" startIcon={<PrintIcon />} onClick={() => printOwnStickers(items)}>Sticker print ({items.length})</Button></> });
 }

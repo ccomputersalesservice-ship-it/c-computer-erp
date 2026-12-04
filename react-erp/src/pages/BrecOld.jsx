@@ -14,7 +14,7 @@ const dmy = s => { const m = String(s || '').match(/^(\d{4})-(\d{2})-(\d{2})/); 
 const addMonths = (s, n) => { const d = new Date(s + 'T00:00:00'); d.setMonth(d.getMonth() + n); return d.toISOString().slice(0, 10); };
 
 export const OWN_DESIGNS = { C: 'Design 1: motu naam + serial + lamba barcode (saaf)', 1: 'Design 2: Shop + naam + barcode + serial', 2: 'Design 3: Product naam moto + serial moto (barcode nano)', 3: 'Design 4: Serial bahu moto + barcode' };
-export const ownDesign = () => { try { const v = localStorage.getItem('ccOwnDesignC'); return OWN_DESIGNS[v] ? v : 'C'; } catch (e) { return 'C'; } };
+export const ownDesign = () => 'C'; /* always clean Design 1 - no choosing */
 export function ownLabelHtml(r, design) {
   design = String(design || ownDesign());
   const size = SIZES[PQ.size] ? PQ.size : '50x25', [W, H] = SIZES[size], big = W >= 40, f = H >= 35 ? 1.3 : 1, pad = big ? 1 : 0.6;

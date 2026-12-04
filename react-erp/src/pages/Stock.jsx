@@ -137,7 +137,6 @@ function serialAll() {
       const items = done.reduce((a, d) => a.concat(d.items.map(x => ({ name: d.name, serial: x.serial }))), []);
       openDialog('✓ ' + done.length + ' product na ' + items.length + ' serial bani gaya', () => <Stack gap={1}>
         {fail.length > 0 && <Alert severity="warning">{fail.length} product chhodi didha (pending order/return/damaged): {fail.slice(0, 8).map(f => f.name).join(', ')}{fail.length > 8 ? '...' : ''}</Alert>}
-        <TextField select size="small" label="Sticker design" defaultValue={ownDesign()} onChange={e => { try { localStorage.setItem('ccOwnDesignC', e.target.value); } catch (er) { } }}>{Object.keys(OWN_DESIGNS).map(k => <MenuItem key={k} value={k}>{OWN_DESIGNS[k]}</MenuItem>)}</TextField>
         <Typography variant="body2">Sticker 4-4 ni batch ma print thase (printer atke nahi).</Typography>
       </Stack>, { maxWidth: 'xs', actions: c2 => <><Button color="inherit" onClick={c2}>Close</Button><Button variant="contained" startIcon={<PrintIcon />} onClick={() => printOwnStickers(items)}>Sticker print ({items.length})</Button></> });
     })}>Haa, badha na serial banavo</Button>
@@ -148,9 +147,8 @@ export function stockSerialize(p, closeParent) {
   openDialog('Serial banavo: ' + p.Name, () => <Stack gap={1.5}>
     <Alert severity="info">{qty ? <>Aa product ma serial nathi. <b>{p.stock.available} piece</b> ne darek ne potano serial (vastu no prakar + tarikh + 5 akshar) male chhe ane product "Item ID" type thai jay chhe. Stock ni sankhya badlati nathi.</> : <>Jena piece ma serial nathi tene potano serial male chhe. Stock ni sankhya badlati nathi.</>}</Alert>
     <Alert severity="warning">Ek var thai gaya pachhi pachhu na thay. Pehla check karo ke stock barabar chhe.</Alert>
-    <Typography variant="body2"><b>Sticker aavu dekhase</b> (example serial). Pasand na aave to nicha thi design chuno:</Typography>
-    <Stack direction="row" gap={1} sx={{ flexWrap: 'wrap' }}>{Object.keys(OWN_DESIGNS).map(k => <Box key={k} sx={{ textAlign: 'center' }}><Box sx={{ border: '1px solid #999', display: 'inline-block', bgcolor: '#fff', color: '#000', zoom: 1.6 }} dangerouslySetInnerHTML={{ __html: ownLabelHtml({ name: p.Name, serial: 'ABC261202-AB3KD' }, k) }} /><Typography variant="caption" display="block">Design {k}</Typography></Box>)}</Stack>
-    <TextField select size="small" label="Sticker design" defaultValue={ownDesign()} onChange={e => { try { localStorage.setItem('ccOwnDesignC', e.target.value); } catch (er) { } }}>{Object.keys(OWN_DESIGNS).map(k => <MenuItem key={k} value={k}>{OWN_DESIGNS[k]}</MenuItem>)}</TextField>
+    <Typography variant="body2"><b>Sticker aavu dekhase</b> (example serial). </Typography>
+    <Stack direction="row" gap={1} sx={{ flexWrap: 'wrap' }}>{['C'].map(k => <Box key={k} sx={{ textAlign: 'center' }}><Box sx={{ border: '1px solid #999', display: 'inline-block', bgcolor: '#fff', color: '#000', zoom: 1.6 }} dangerouslySetInnerHTML={{ __html: ownLabelHtml({ name: p.Name, serial: 'ABC261202-AB3KD' }, k) }} /></Box>)}</Stack>
   </Stack>, { maxWidth: 'xs', actions: close => <>
     <Button color="inherit" onClick={close}>Cancel</Button>
     <Button variant="contained" color="warning" onClick={() => work(async () => {
@@ -169,8 +167,7 @@ export function stockSerialize(p, closeParent) {
       openDialog('✓ ' + r.items.length + ' serial bani gaya: ' + r.name, () => <Stack gap={1}>
         <Alert severity="success">Have darek piece ne potano serial chhe. Sticker print karo ane piece par chipkavo.</Alert>
         <Box sx={{ maxHeight: 260, overflow: 'auto', fontFamily: 'monospace', fontSize: 13 }}>{r.items.map(x => <div key={x.itemId}>{x.serial}</div>)}</Box>
-        <Stack direction="row" gap={1} sx={{ flexWrap: 'wrap' }}>{Object.keys(OWN_DESIGNS).map(k => <Box key={k} sx={{ textAlign: 'center' }}><Box sx={{ border: '1px solid #999', display: 'inline-block', bgcolor: '#fff', color: '#000', zoom: 1.6 }} dangerouslySetInnerHTML={{ __html: ownLabelHtml({ name: r.name, serial: r.items[0].serial }, k) }} /><Typography variant="caption" display="block">Design {k}</Typography></Box>)}</Stack>
-        <TextField select size="small" label="Sticker design" defaultValue={ownDesign()} onChange={e => { try { localStorage.setItem('ccOwnDesignC', e.target.value); } catch (er) { } }}>{Object.keys(OWN_DESIGNS).map(k => <MenuItem key={k} value={k}>{OWN_DESIGNS[k]}</MenuItem>)}</TextField>
+        <Stack direction="row" gap={1} sx={{ flexWrap: 'wrap' }}>{['C'].map(k => <Box key={k} sx={{ textAlign: 'center' }}><Box sx={{ border: '1px solid #999', display: 'inline-block', bgcolor: '#fff', color: '#000', zoom: 1.6 }} dangerouslySetInnerHTML={{ __html: ownLabelHtml({ name: r.name, serial: r.items[0].serial }, k) }} /></Box>)}</Stack>
       </Stack>, { maxWidth: 'xs', actions: c2 => <><Button color="inherit" onClick={c2}>Close</Button><Button variant="contained" startIcon={<PrintIcon />} onClick={() => printOwnStickers(r.items.map(x => ({ name: r.name, serial: x.serial })))}>Sticker print ({r.items.length})</Button></> });
     })}>Haa, serial banavo</Button>
   </> });
