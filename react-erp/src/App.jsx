@@ -141,17 +141,17 @@ function Shell({ logout, rerender }) {
   const items = navItems(), a = isAdmin(), nm = S.user.name || S.user.loginId;
   const Page = PAGES[nav.route] || PAGES.dash;
   const W = 240;
-  const side = <Box sx={{ width: W, height: '100%', display: 'flex', flexDirection: 'column', bgcolor: '#fff' }}>
-    <Box sx={{ p: 2, textAlign: 'center' }}><img src={LOGO} alt="C COMPUTER" style={{ height: 52, maxWidth: '100%' }} /></Box>
-    <List dense sx={{ flex: 1, overflow: 'auto', px: 1 }}>{items.map(k => { const I = NAV_ICON[k]; const on = nav.route === k || (k === 'quotes' && nav.route === 'quote'); return <ListItemButton key={k} selected={on} onClick={() => { setOpen(false); go(k); }} sx={{ borderRadius: 2, mb: .3, '&.Mui-selected': { bgcolor: 'primary.50', color: 'primary.main', fontWeight: 800 } }}>
-      <ListItemIcon sx={{ minWidth: 36, color: on ? 'primary.main' : 'inherit' }}>{I && <I fontSize="small" />}</ListItemIcon><ListItemText primary={<>{LI(k)}{(k === 'aisales' || k === 'aipur') && <Box component="span" sx={{ ml: 1, px: .8, py: .1, borderRadius: 99, bgcolor: '#ef4444', color: '#fff', fontSize: 11, fontWeight: 700 }}>New</Box>}</>} primaryTypographyProps={{ fontWeight: on ? 800 : 500, fontSize: 14 }} /></ListItemButton>; })}</List>
-    <Typography variant="caption" color="text.secondary" sx={{ p: 1.5 }}>C COMPUTER ERP · {a ? 'Admin' : 'Staff'} · React</Typography>
+  const side = <Box sx={{ width: W, height: '100%', display: 'flex', flexDirection: 'column', bgcolor: '#0B1F4B', color: '#C9D6F2' }}>
+    <Box sx={{ p: 2 }}><Box sx={{ bgcolor: '#fff', borderRadius: 9, py: .6, px: 1.5, textAlign: 'center' }}><img src={LOGO} alt="C COMPUTER" style={{ height: 46, maxWidth: '100%' }} /></Box></Box>
+    <List dense sx={{ flex: 1, overflow: 'auto', px: 1 }}>{items.map(k => { const I = NAV_ICON[k]; const on = nav.route === k || (k === 'quotes' && nav.route === 'quote'); return <ListItemButton key={k} selected={on} onClick={() => { setOpen(false); go(k); }} sx={{ borderRadius: 2.5, mb: .5, py: 1, color: '#C9D6F2', '&:hover': { bgcolor: 'rgba(255,255,255,.08)' }, '&.Mui-selected': { bgcolor: '#1F6FEB', color: '#fff', fontWeight: 800 }, '&.Mui-selected:hover': { bgcolor: '#1F6FEB' } }}>
+      <ListItemIcon sx={{ minWidth: 38, color: 'inherit' }}>{I && <I fontSize="small" />}</ListItemIcon><ListItemText primary={<>{LI(k)}{(k === 'aisales' || k === 'aipur') && <Box component="span" sx={{ ml: 1, px: .8, py: .1, borderRadius: 99, bgcolor: '#ef4444', color: '#fff', fontSize: 11, fontWeight: 700 }}>New</Box>}</>} primaryTypographyProps={{ fontWeight: on ? 800 : 500, fontSize: 14 }} /></ListItemButton>; })}</List>
+    <Typography variant="caption" sx={{ p: 1.5, color: '#9DB3E0', borderTop: '1px solid #243C75' }}>C COMPUTER ERP · {a ? 'Admin' : 'Staff'} · React</Typography>
   </Box>;
-  return <Box sx={{ display: 'flex', minHeight: '100vh', bgcolor: '#f6f7fb' }}>
-    {wide ? <Drawer variant="permanent" sx={{ width: W, flexShrink: 0, '& .MuiDrawer-paper': { width: W, borderRight: '1px solid #eceef3' } }}>{side}</Drawer>
+  return <Box sx={{ display: 'flex', minHeight: '100vh', bgcolor: '#EEF3FB' }}>
+    {wide ? <Drawer variant="permanent" sx={{ width: W, flexShrink: 0, '& .MuiDrawer-paper': { width: W, borderRight: 0 } }}>{side}</Drawer>
       : <Drawer open={open} onClose={() => setOpen(false)}>{side}</Drawer>}
     <Box sx={{ flex: 1, minWidth: 0, pb: wide ? 2 : 9 }}>
-      <AppBar position="sticky" color="inherit" elevation={0} sx={{ borderBottom: '1px solid #eceef3', bgcolor: '#fff' }}>
+      <AppBar position="sticky" color="inherit" elevation={0} sx={{ borderBottom: '1px solid #D9E2F1', bgcolor: '#fff' }}>
         <Toolbar sx={{ gap: 1 }}>
           {!wide && <IconButton onClick={() => setOpen(true)}><MenuIcon /></IconButton>}
           <GlobalSearch />
