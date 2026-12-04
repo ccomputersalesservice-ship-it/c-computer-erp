@@ -15,7 +15,7 @@ function fitBarcode(value, availMm) {
   const bc = barcodeSvg(value, { q: 3 }); let k = Math.floor(availMm * 8 / bc.modules); const small = k < 1; if (k < 1) k = 1;
   return { svg: bc.svg, w: bc.modules * k / 8, k, small };
 }
-function labelHtml(l, tpl, size) {
+export function labelHtml(l, tpl, size) {
   if (tpl === 'PRODUCT' || tpl === 'OLD') tpl = tpl === 'OLD' ? 'PRODUCT_OLD' : 'CLEAN'; /* standard sticker = clean design everywhere */
   const [W, H] = SIZES[size], big = W >= 40, f = H >= 35 ? 1.3 : 1, bh = Math.min(17, H - 19.5), pad = big ? 1.3 : 0.6, avail = W - pad * 2;
   const bc = fitBarcode(String(l.serial || l.barcode), tpl === 'CLEAN' ? W - 1 : avail) /* barcode = the printed serial, so the scanner types exactly what is on the sticker */, name = esc(((l.name || '') + ' ' + (l.model || '')).trim());

@@ -8,18 +8,19 @@ import { api, esc, rid, toast, work, barcodeSvg, todayStr, shrinkImage, pickFile
 import { openDialog, openScanner } from '../lib/ui.jsx';
 import { refresh } from '../lib/nav.js';
 import { makeOwnSerials } from './Purchase.jsx';
-import { doPrint, PQ, SIZES } from './Print.jsx';
+import { doPrint, PQ, SIZES, labelHtml } from './Print.jsx';
 
 const dmy = s => { const m = String(s || '').match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? m[3] + '-' + m[2] + '-' + m[1].slice(2) : String(s || ''); };
 const addMonths = (s, n) => { const d = new Date(s + 'T00:00:00'); d.setMonth(d.getMonth() + n); return d.toISOString().slice(0, 10); };
 
-export const OWN_DESIGNS = { 1: 'Design 1: Shop + naam + barcode + serial', 2: 'Design 2: Product naam moto + serial moto (barcode nano)', 3: 'Design 3: Serial bahu moto + barcode' };
-export const ownDesign = () => { try { const v = localStorage.getItem('ccOwnDesign'); return OWN_DESIGNS[v] ? v : '2'; } catch (e) { return '2'; } };
+export const OWN_DESIGNS = { C: 'Design 1: motu naam + serial + lamba barcode (saaf)', 1: 'Design 2: Shop + naam + barcode + serial', 2: 'Design 3: Product naam moto + serial moto (barcode nano)', 3: 'Design 4: Serial bahu moto + barcode' };
+export const ownDesign = () => { try { const v = localStorage.getItem('ccOwnDesignC'); return OWN_DESIGNS[v] ? v : 'C'; } catch (e) { return 'C'; } };
 export function ownLabelHtml(r, design) {
   design = String(design || ownDesign());
   const size = SIZES[PQ.size] ? PQ.size : '50x25', [W, H] = SIZES[size], big = W >= 40, f = H >= 35 ? 1.3 : 1, pad = big ? 1 : 0.6;
   {
-    const bc = barcodeSvg(r.serial), k = Math.max(1, Math.floor((W - pad * 2) * 8 / bc.modules)), w = bc.modules * k / 8;
+    if (design === 'C') return labelHtml({ name: r.name, serial: r.serial, barcode: r.serial, itemId: r.serial }, 'CLEAN', size);
+    const bc = barcodeSvg(r.serial, { q: 3 }), k = Math.max(1, Math.floor((W - 1) * 8 / bc.modules)), w = bc.modules * k / 8;
     const wrap = inner => `<div class="lbl" style="width:${W}mm;height:${H}mm;padding:${pad}mm;box-sizing:border-box;display:flex;flex-direction:column;align-items:center;justify-content:center">${inner}</div>`;
     const svg = h => bc.svg.replace('<svg ', `<svg width="${w}mm" height="${h}mm" `);
     if (design === '2') return wrap(`<div style="font:700 ${(big ? 8.5 : 5) * f}pt Arial;line-height:1.1;max-height:2.3em;overflow:hidden;text-align:center;width:100%">${esc(r.name)}</div><div style="font:700 ${(big ? 9.5 : 5.5) * f}pt Arial;line-height:1.1;margin:.8mm 0;letter-spacing:.3pt;white-space:nowrap">${esc(r.serial)}</div>${svg(big ? Math.min(6, H - 18) : 4)}`);
