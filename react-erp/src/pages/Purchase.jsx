@@ -243,6 +243,15 @@ async function delPurchase(p, after) {
   if (!(await confirmBox(p.purchaseId + ' (' + p.vendor + ' / ' + p.billNo + ') DELETE karvu? Aa bill no stock pachho ghatshe. Jo maal vechai gayo hase to delete nahi thay.'))) return;
   work(async () => { await api('pur.delete', { id: p.purchaseId }, { rid: rid() }); toast('Purchase delete thayu', 'ok'); purGone.add(p.purchaseId); if (after) after(); if (S.route === 'purchase') refresh(); });
 }
+function editPurchase(p, closeParent) {
+  const v = { vendor: p.vendor, billNo: p.billNo, date: String(p.date || '').slice(0, 10), note: p.note || '' };
+  const Body = () => { const [, setN] = useState(0); const set = (k, x) => { v[k] = x; setN(n => n + 1); };
+    return <Stack gap={2} sx={{ pt: 1 }}><TextField label="Vendor *" value={v.vendor} onChange={e => set('vendor', e.target.value)} /><TextField label="Bill No. *" value={v.billNo} onChange={e => set('billNo', e.target.value)} /><TextField type="date" label="Date" InputLabelProps={{ shrink: true }} value={v.date} onChange={e => set('date', e.target.value)} /><TextField label="Note" value={v.note} onChange={e => set('note', e.target.value)} />
+      <Typography variant="caption" color="text.secondary">Fakt Vendor, Bill No., Date ane Note badlay. Stock ane price badlata nathi.</Typography></Stack>; };
+  openDialog('Bill edit: ' + p.purchaseId, () => <Body />, { maxWidth: 'sm', actions: close => <><Button color="inherit" onClick={close}>Cancel</Button><Button variant="contained" onClick={() => work(async () => {
+    await api('pur.edit', { id: p.purchaseId, vendor: v.vendor, billNo: v.billNo, date: v.date, note: v.note }, { rid: rid() }); toast('Bill badlayu', 'ok'); close(); closeParent(); if (S.route === 'purchase') refresh(); setTimeout(() => openPurchase(p.purchaseId), 300);
+  })}>Save</Button></> });
+}
 export async function openPurchase(id) {
   let p; try { p = await api('pur.get', { id }, { loader: true }); } catch (e) { return toast(e.message, 'bad'); }
   const a = isAdmin(), pend = p.lines.filter(l => l.qtyReceived < l.qtyOrdered);
@@ -250,6 +259,7 @@ export async function openPurchase(id) {
   const _rid = rid();
   openDialog(p.purchaseId + ' · ' + p.vendor, () => <PurView p={p} a={a} pend={pend} rec={rec} />, {
     maxWidth: 'lg', actions: close => <>
+      {(a || /nakul/i.test((S.user && S.user.name) || '')) && <Button onClick={() => editPurchase(p, close)}>✏️ Edit</Button>}
       {a && <Button color="error" onClick={() => delPurchase(p, close)}>🗑 Delete</Button>}
       {a && p.hasBill && <Button onClick={() => viewBill(p.purchaseId)}>View bill</Button>}
       {p.items.length > 0 && <Button startIcon={<PrintIcon />} onClick={() => { close(); work(() => printItemsNow(p.items.map(i => i.itemId))); }}>{LT('printsticker')}</Button>}

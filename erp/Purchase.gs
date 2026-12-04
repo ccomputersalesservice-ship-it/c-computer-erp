@@ -148,3 +148,22 @@ function Pur_delete_(ctx, p) {
   audit_(ctx, 'PURCHASE_DELETED', 'PURCHASE', h.PurchaseID, h.Vendor + ' / ' + h.BillNo);
   return { purchaseId: h.PurchaseID, deleted: true };
 }
+
+/* Edit bill header (vendor / bill no / date / note). Stock and prices are NOT touched. Admin or Nakul. */
+function Pur_edit_(ctx, p) {
+  must_(ctx.role === 'ADMIN' || /nakul/i.test(ctx.name || ''), 'Only Admin or Nakul can edit a purchase.');
+  var h = idx_('PURCHASES', 'PurchaseID')[str_(p.id)];
+  must_(h && h.Status !== 'Deleted', 'Purchase not found.');
+  var vendor = str_(p.vendor), bill = str_(p.billNo), date = str_(p.date) || h.PurchaseDate;
+  must_(vendor && vendor.length <= 80, 'Enter vendor name.');
+  must_(bill && bill.length <= 40, 'Enter bill number.');
+  must_(validDate_(date), 'Purchase date is not valid.');
+  all_('PURCHASES').forEach(function (x) {
+    if (x.Status === 'Deleted' || x.PurchaseID === h.PurchaseID) return;
+    must_(!(x.Vendor.toLowerCase() === vendor.toLowerCase() && x.BillNo.toLowerCase() === bill.toLowerCase()), 'This vendor + bill number already exists (' + x.PurchaseID + ').');
+  });
+  h.Vendor = vendor; h.BillNo = bill; h.PurchaseDate = date; h.Note = str_(p.note).slice(0, 200);
+  save_('PURCHASES', h);
+  audit_(ctx, 'PURCHASE_EDITED', 'PURCHASE', h.PurchaseID, vendor + ' / ' + bill);
+  return { purchaseId: h.PurchaseID };
+}
