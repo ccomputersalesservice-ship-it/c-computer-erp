@@ -40,6 +40,7 @@ export function doPrint(html, size) {
 }
 function doPrint1(html, size) {
   let [W, H, rot] = Array.isArray(size) ? size : SIZES[size];
+  if (rot === undefined) { /* product stickers use the same paper orientation as the (working) Service sticker setting */ try { const r = JSON.parse(localStorage.getItem('ccJobStk6') || '{}').rot; rot = r === 'tall' || r === 'auto' ? r : [90, 270].indexOf(+r) >= 0 ? +r : 0; } catch (e) { rot = 0; } }
   if (rot === 90 || rot === 270) {
     /* printer driver feeds the label sideways: send a tall page and turn every label inside it */
     const w0 = W, h0 = H;
