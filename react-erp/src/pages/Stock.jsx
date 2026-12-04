@@ -120,7 +120,17 @@ export function stockSerialize(p, closeParent) {
   </Stack>, { maxWidth: 'xs', actions: close => <>
     <Button color="inherit" onClick={close}>Cancel</Button>
     <Button variant="contained" color="warning" onClick={() => work(async () => {
-      const r = await api('stock.serialize', { productId: p.ProductID }, { rid: rid(), loader: true });
+      let r;
+      try { r = await api('stock.serialize', { productId: p.ProductID }, { rid: rid(), loader: true }); }
+      catch (e) {
+        if (!/pehla thi/i.test(e.message || '')) throw e;
+        /* serials already exist for this product -> just print them, do not show an error */
+        const L = await api('serial.list', { productId: p.ProductID, status: 'Available', size: 100 }, { loader: true });
+        const ids = (L.rows || []).map(i => i.itemId);
+        if (!ids.length) throw new Error('Aa product na serial pehla thi bani gaya che, pan Available piece nathi.');
+        close(); closeParent(); toast('Serial pehla thi bani gaya che. Sticker print kari rahyo chu.', 'ok');
+        return printItemsNow(ids);
+      }
       close(); closeParent(); S.thumbs = {}; refresh();
       openDialog('✓ ' + r.items.length + ' serial bani gaya: ' + r.name, () => <Stack gap={1}>
         <Alert severity="success">Have darek piece ne potano serial chhe. Sticker print karo ane piece par chipkavo.</Alert>
