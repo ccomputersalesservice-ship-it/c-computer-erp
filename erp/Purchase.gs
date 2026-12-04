@@ -164,6 +164,16 @@ function Pur_edit_(ctx, p) {
   });
   h.Vendor = vendor; h.BillNo = bill; h.PurchaseDate = date; h.Note = str_(p.note).slice(0, 200);
   save_('PURCHASES', h);
+  /* optional new price per line (stock is never touched). Blank / 0 = leave as is. */
+  var lmap = idx_('PURCHASE_ITEMS', 'LineID'), pmap2 = idx_('PRODUCT_MASTER', 'ProductID'), allL = all_('PURCHASE_ITEMS');
+  (p.lines || []).forEach(function (l) {
+    var pr = num_(l.price); if (!(pr > 0)) return;
+    must_(pr <= 10000000, 'Price is too large.');
+    var ln = lmap[str_(l.lineId)]; must_(ln && ln.PurchaseID === h.PurchaseID, 'Line not found.');
+    ln.PurchasePrice = pr; save_('PURCHASE_ITEMS', ln);
+    var later = allL.some(function (x) { return x.ProductID === ln.ProductID && x.PurchaseID > h.PurchaseID && x.QtyReceived > 0; });
+    var prod = pmap2[ln.ProductID]; if (prod && !later && ln.QtyReceived > 0) { prod.CostPrice = pr; save_('PRODUCT_MASTER', prod); }
+  });
   audit_(ctx, 'PURCHASE_EDITED', 'PURCHASE', h.PurchaseID, vendor + ' / ' + bill);
   return { purchaseId: h.PurchaseID };
 }

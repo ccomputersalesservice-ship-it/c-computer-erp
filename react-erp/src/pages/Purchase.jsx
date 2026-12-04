@@ -244,12 +244,20 @@ async function delPurchase(p, after) {
   work(async () => { await api('pur.delete', { id: p.purchaseId }, { rid: rid() }); toast('Purchase delete thayu', 'ok'); purGone.add(p.purchaseId); if (after) after(); if (S.route === 'purchase') refresh(); });
 }
 function editPurchase(p, closeParent) {
-  const v = { vendor: p.vendor, billNo: p.billNo, date: String(p.date || '').slice(0, 10), note: p.note || '' };
-  const Body = () => { const [, setN] = useState(0); const set = (k, x) => { v[k] = x; setN(n => n + 1); };
+  const v = { vendor: p.vendor, billNo: p.billNo, date: String(p.date || '').slice(0, 10), note: p.note || '', ln: p.lines.map(l => ({ lineId: l.lineId, pid: l.productId, name: l.name, name0: l.name, price: '', p0: l.price })) };
+  const adm = isAdmin();
+  const Body = () => { const [, setN] = useState(0); const set = (k, x) => { v[k] = x; setN(n => n + 1); }; const setL = (i, k, x) => { v.ln[i][k] = x; setN(n => n + 1); };
     return <Stack gap={2} sx={{ pt: 1 }}><TextField label="Vendor *" value={v.vendor} onChange={e => set('vendor', e.target.value)} /><TextField label="Bill No. *" value={v.billNo} onChange={e => set('billNo', e.target.value)} /><TextField type="date" label="Date" InputLabelProps={{ shrink: true }} value={v.date} onChange={e => set('date', e.target.value)} /><TextField label="Note" value={v.note} onChange={e => set('note', e.target.value)} />
-      <Typography variant="caption" color="text.secondary">Fakt Vendor, Bill No., Date ane Note badlay. Stock ane price badlata nathi.</Typography></Stack>; };
+      <Typography fontWeight={800}>Products</Typography>
+      {v.ln.map((l, i) => <Paper key={l.lineId} variant="outlined" sx={{ p: 1.5 }}><Stack gap={1.5}>
+        <TextField label="Product nu naam" value={l.name} onChange={e => setL(i, 'name', e.target.value)} />
+        <TextField type="number" label={adm ? 'Purchase price (hal: ' + l.p0 + ')' : 'Navo purchase price (khali = badlavu nahi)'} value={l.price} onChange={e => setL(i, 'price', e.target.value)} />
+      </Stack></Paper>)}
+      <Typography variant="caption" color="text.secondary">Naam ane price badlay. Stock / Qty badlata nathi. Price khali rakho to junu j rahese.</Typography></Stack>; };
   openDialog('Bill edit: ' + p.purchaseId, () => <Body />, { maxWidth: 'sm', actions: close => <><Button color="inherit" onClick={close}>Cancel</Button><Button variant="contained" onClick={() => work(async () => {
-    await api('pur.edit', { id: p.purchaseId, vendor: v.vendor, billNo: v.billNo, date: v.date, note: v.note }, { rid: rid() }); toast('Bill badlayu', 'ok'); close(); closeParent(); if (S.route === 'purchase') refresh(); setTimeout(() => openPurchase(p.purchaseId), 300);
+    await api('pur.edit', { id: p.purchaseId, vendor: v.vendor, billNo: v.billNo, date: v.date, note: v.note, lines: v.ln.filter(l => +l.price > 0).map(l => ({ lineId: l.lineId, price: +l.price })) }, { rid: rid() });
+    for (const l of v.ln) if (l.name.trim() && l.name.trim() !== l.name0) { await api('prod.rename', { productId: l.pid, name: l.name.trim() }, { rid: rid() }); S.thumbs = {}; }
+    toast('Bill badlayu', 'ok'); close(); closeParent(); if (S.route === 'purchase') refresh(); setTimeout(() => openPurchase(p.purchaseId), 300);
   })}>Save</Button></> });
 }
 export async function openPurchase(id) {
