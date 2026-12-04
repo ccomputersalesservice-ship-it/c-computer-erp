@@ -16,6 +16,7 @@ function fitBarcode(value, availMm) {
   return { svg: bc.svg, w: bc.modules * k / 8, k, small };
 }
 function labelHtml(l, tpl, size) {
+  if (tpl === 'PRODUCT' || tpl === 'OLD') tpl = tpl === 'OLD' ? 'PRODUCT_OLD' : 'CLEAN'; /* standard sticker = clean design everywhere */
   const [W, H] = SIZES[size], big = W >= 40, f = H >= 35 ? 1.3 : 1, bh = Math.min(17, H - 19.5), pad = big ? 1.3 : 0.6, avail = W - pad * 2;
   const bc = fitBarcode(l.barcode, avail), name = esc(((l.name || '') + ' ' + (l.model || '')).trim());
   const svg = h => bc.svg.replace('<svg ', `<svg width="${bc.w}mm" height="${h}mm" `);
@@ -70,7 +71,7 @@ export async function printItemsNow(itemIds) {
     doPrint(rows.map(i => labelHtml(i, tpl, PQ.size)).join(''), PQ.size);
   };
   let last = 'CLEAN'; try { last = localStorage.getItem('ccStickerTpl') || 'CLEAN'; } catch (e) { }
-  const DES = [['CLEAN', 'Design 1: motu naam + ID + lamba barcode (saaf)'], ['PRODUCT', 'Design 2: C COMPUTER + naam + S/N + barcode'], ['NAMEBIG', 'Design 3: motu naam + S/N + barcode'], ['BARCODE', 'Design 4: matra motu barcode']];
+  const DES = [['CLEAN', 'Design 1: motu naam + ID + lamba barcode (saaf)'], ['OLD', 'Design 2: C COMPUTER + naam + S/N + barcode'], ['NAMEBIG', 'Design 3: motu naam + S/N + barcode'], ['BARCODE', 'Design 4: matra motu barcode']];
   openDialog('Sticker design pasand karo (' + rows.length + ' sticker)', close => <Box sx={{ display: 'grid', gap: 1.5 }}>{DES.map(([t, lb]) => <Box key={t} onClick={() => { close(); setTimeout(() => go1(t), 100); }} sx={{ cursor: 'pointer', border: '2px solid', borderColor: t === last ? 'primary.main' : 'divider', borderRadius: 2, p: 1, display: 'flex', alignItems: 'center', gap: 1.5 }}><span className="prevlbl" style={{ zoom: 2, border: '1px solid #ccc', flex: '0 0 auto' }} dangerouslySetInnerHTML={{ __html: labelHtml(rows[0], t, PQ.size) }} /><b>{lb}{t === last ? ' (chhello vapryo)' : ''}</b></Box>)}</Box>, { maxWidth: 'sm', actions: close => <Button onClick={close}>Cancel</Button> });
 }
 export default function Print({ params }) {
