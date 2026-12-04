@@ -26,7 +26,7 @@ function labelHtml(l, tpl, size) {
   return `<div class="lbl" style="width:${W}mm;height:${H}mm;padding:${pad}mm;box-sizing:border-box;${tpl === 'BARCODE' ? 'justify-content:center' : ''}">${inner}</div>`;
 }
 export function addPrintRow(r) { const ex = PQ.items.find(x => x.ref === r.ref); if (ex) ex.qty++; else PQ.items.push(Object.assign({ qty: 1 }, r)); }
-const PRINT_BATCH = 4;
+const PRINT_BATCH = 100;
 /* label printer stops after ~5 pages in one job -> print in small batches; user presses "Biju batch" for the next */
 export function doPrint(html, size) {
   const parts = html.split(/(?=<div class="lbl")/).filter(x => x.trim());
