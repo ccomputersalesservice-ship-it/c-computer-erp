@@ -130,7 +130,7 @@ function LineCard({ l, red, re }) {
   const noPh = l.productId && !l._ph;
   const onPaste = ev => { const it = [...((ev.clipboardData || {}).items || [])].find(x => /^image\//.test(x.type)); if (it) { ev.preventDefault(); phSave(it.getAsFile()); } else if (ev.target && ev.target.dataset && ev.target.dataset.pz) toast('Clipboard ma photo nathi. Google ma photo par right-click → Copy image karo.', 'bad'); };
   return <Paper variant="outlined" onPaste={onPaste} sx={{ p: 1.5, border: red ? '2px solid #dc2626' : (noPh ? '2px solid #f59e0b' : undefined) }}>
-    <b>{l.productId ? String(l.pname || l.desc).replace(/ \(suggested - confirm\)$/, '') : l.desc}</b>{l.productId && <small style={{ color: '#6b7280' }}> &nbsp;(bill ma: {l.desc})</small>}<br /><Chip size="small" label={`HSN ${l.hsn || '-'} · GST ${l.gst ? l.gst + '%' : '-'}`} />
+    <b>{l.productId ? String(l.pname || l.desc).replace(/ \(suggested - confirm\)$/, '') : l.desc}</b>{l.productId && l.pcat && <Chip size="small" color="primary" variant="outlined" label={l.pcat} sx={{ ml: 1 }} />}{l.productId && <small style={{ color: '#6b7280' }}> &nbsp;(bill ma: {l.desc})</small>}<br /><Chip size="small" label={`HSN ${l.hsn || '-'} · GST ${l.gst ? l.gst + '%' : '-'}`} />
     <Stack direction={{ xs: 'column', sm: 'row' }} gap={1.5} sx={{ mt: 1 }}><TextField type="number" label="Qty" value={l.qty} onChange={e => set('qty', +e.target.value || 0)} /><TextField type="number" label="Price each (without GST)" inputProps={{ step: 0.01 }} value={l.rate} onChange={e => set('rate', +e.target.value || 0)} /></Stack>
     <Stack direction="row" alignItems="center" gap={1} sx={{ mt: 1 }}><Typography sx={{ flex: 1 }}>Product in my stock *: {l.productId ? <>✓ <b>{l.pname || l.productId}</b></> : <i>not chosen</i>}</Typography>
       {l.productId && (isAdmin() || /nakul/i.test((S.user && S.user.name) || '')) && <Button size="small" variant="outlined" onClick={() => work(async () => { const cur = String(l.pname || '').replace(/ \(suggested - confirm\)$/, ''); const nm = await promptBox('Product nu navu naam', 'Name', cur); if (!nm || nm.trim() === cur) return; const r = await api('prod.rename', { productId: l.productId, name: nm }, { rid: rid() }); l.pname = r.name; toast('Naam badlayu', 'ok'); re(); })}>✏️ Name</Button>}
@@ -147,7 +147,7 @@ function LineCard({ l, red, re }) {
 async function piSuggest(d, i, re) {   // suggestion only - owner must confirm
   const l = d.lines[i], tok = l.desc.replace(/[^A-Za-z0-9 ]/g, ' ').split(/\s+/).filter(t => t.length > 1 && !/^(nos|pcs|ssd|hdd)$/i.test(t));
   for (const q of [tok.slice(0, 4).join(' '), tok.slice(1, 4).join(' '), tok.slice(0, 2).join(' ')]) {
-    if (!q) continue; try { const r = await api('prod.quick', { q }, { loader: false }); if (r.length === 1) { l.productId = r[0].ProductID; l.pname = r[0].Name + ' (suggested - confirm)'; re(); return; } } catch (e) { }
+    if (!q) continue; try { const r = await api('prod.quick', { q }, { loader: false }); if (r.length === 1) { l.productId = r[0].ProductID; l.pname = r[0].Name + ' (suggested - confirm)'; l.pcat = r[0].Category || ''; re(); return; } } catch (e) { }
   }
 }
 function PickBody({ l, onPick }) {
@@ -165,7 +165,7 @@ function PickBody({ l, onPick }) {
     {r === null ? <Skel /> : r.length ? r.map(p => <Paper key={p.ProductID} variant="outlined" sx={{ p: 1.2, cursor: 'pointer' }} onClick={() => onPick(p)}><b>{p.Name}</b>{p.Model && <b style={{ color: '#4b5563' }}> · {p.Model}</b>}<br /><Chip size="small" label={`${p.Brand || ''} ${p.Category} · ${p.TrackingType}`} /></Paper>) : <i>Product nathi malyu. Search ma ek j shabd lakho (jem ke Speaker) athva "+ New" vapro.</i>}</Stack>;
 }
 function piPick(l, re) {
-  const dl = openDialog('Choose product', () => <PickBody l={l} onPick={p => { l.productId = p.ProductID; l.pname = p.Name + (p.Model ? ' · ' + p.Model : ''); dl.close(); re(); }} />, { maxWidth: 'sm' });
+  const dl = openDialog('Choose product', () => <PickBody l={l} onPick={p => { l.productId = p.ProductID; l.pname = p.Name; l.pcat = p.Category || ''; dl.close(); re(); }} />, { maxWidth: 'sm' });
 }
 const BR = ['HP', 'Dell', 'Lenovo', 'Acer', 'ASUS', 'Apple', 'MSI', 'LG', 'Samsung', 'Zebronics', 'Logitech', 'Intel', 'AMD', 'Gigabyte', 'Crucial', 'Kingston', 'WD', 'Seagate', 'Consistent', 'EVM', 'TP-Link', 'D-Link', 'Epson', 'Canon', 'Brother', 'Frontech', 'Ant Esports', 'Cosmic Byte', 'iBall', 'Portronics', 'Lapcare', 'Hikvision', 'CP Plus', 'Quantum'];
 function NewBody({ v }) {
@@ -190,7 +190,7 @@ function piNew(l, re) {
     maxWidth: 'sm', actions: close => <><Button color="inherit" onClick={close}>Cancel</Button><Button variant="contained" onClick={() => work(async () => {
       const r = await api('prod.save', { name: v.n, brand: v.b, model: v.m, category: v.c, trackingType: v.t, reorderLevel: 0, sellPrice: 0, costPrice: l.rate });
       if (v.phf === l._pend) { l._pend = null; l._pendU = ''; }
-      l.productId = r.id; l.pname = v.n + (v.m ? ' · ' + v.m : '');
+      l.productId = r.id; l.pname = v.n; l.pcat = v.c || '';
       if (v.phf) { try { await uploadPhoto(r.id, v.phf); l._ph = 1; } catch (er) { toast('Product banyo, pan photo na chadyo: ' + er.message, 'bad'); } }
       close(); re();
     })}>Create</Button></>
