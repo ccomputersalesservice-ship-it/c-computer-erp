@@ -51,13 +51,14 @@ export function promptBox(title, label, initial) {
 
 function BigBusy({ on }) {
   const [show, setShow] = React.useState(false);
-  React.useEffect(() => { if (!on) { setShow(false); return; } const t = setTimeout(() => setShow(true), 400); return () => clearTimeout(t); }, [on]);
+  React.useEffect(() => { if (!on) { setShow(false); return; } const t = setTimeout(() => setShow(true), 300); return () => clearTimeout(t); }, [on]);
   if (!on || !show) return null;
-  return <Box sx={{ position: 'fixed', inset: 0, zIndex: 3500, bgcolor: 'rgba(15,23,42,.35)', display: 'grid', placeItems: 'center' }}>
-    <Box sx={{ bgcolor: '#fff', borderRadius: 4, px: 5, py: 4, textAlign: 'center', boxShadow: 12, minWidth: 220 }}>
-      <CircularProgress size={84} thickness={4.5} />
-      <Typography variant="h5" fontWeight={800} sx={{ mt: 2 }}>Loading...</Typography>
-      <Typography variant="body1" color="text.secondary">Thodu rah juo</Typography>
+  const nm = String((S.user && S.user.name) || '').trim().split(/\s+/)[0];
+  return <Box sx={{ position: 'fixed', inset: 0, zIndex: 3500, bgcolor: 'rgba(15,23,42,.45)', display: 'grid', placeItems: 'center' }}>
+    <Box sx={{ bgcolor: '#fff', borderRadius: 5, px: { xs: 4, sm: 9 }, py: { xs: 5, sm: 7 }, textAlign: 'center', boxShadow: 16, width: { xs: '86vw', sm: 520 }, maxWidth: '92vw' }}>
+      <CircularProgress size={150} thickness={4} />
+      <Typography sx={{ mt: 3, fontWeight: 900, fontSize: { xs: 34, sm: 46 }, lineHeight: 1.15 }}>{nm ? nm.toUpperCase() + ',' : ''}</Typography>
+      <Typography sx={{ fontWeight: 900, fontSize: { xs: 30, sm: 40 }, lineHeight: 1.2, color: 'primary.main' }}>Please wait...</Typography>
     </Box></Box>;
 }
 export function UiHost() {
@@ -66,7 +67,6 @@ export function UiHost() {
   const dl = useSyncExternalStore(dlgStore.sub, dlgStore.get);
   const small = useMediaQuery('(max-width:700px)');
   return <>
-    {b > 0 && <LinearProgress sx={{ position: 'fixed', top: 0, left: 0, right: 0, height: 8, zIndex: 3600 }} />}
     <BigBusy on={b > 0} />
     {dl.map(d => <Dialog key={d.id} open fullWidth fullScreen={small && d.o.full !== false && d.o.maxWidth !== 'xs'} maxWidth={d.o.maxWidth || 'md'} onClose={(e, why) => { if (d.o.sticky && why === 'backdropClick') return; d.close(); }} scroll="paper">
       <DialogTitle sx={{ pr: 6, fontWeight: 800 }}>{d.title}<IconButton onClick={d.close} sx={{ position: 'absolute', right: 8, top: 8 }}><CloseIcon /></IconButton></DialogTitle>
