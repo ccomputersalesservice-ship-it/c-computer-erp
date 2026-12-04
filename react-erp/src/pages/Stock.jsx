@@ -91,7 +91,7 @@ function MovesTab() {
 }
 export async function stockDetail(id) {
   let p, mv;
-  try { p = await api('prod.get', { id }, { loader: true }); mv = await api('stock.moves', { productId: id, size: 15 }); } catch (e) { return toast(e.message, 'bad'); }
+  try { [p, mv] = await Promise.all([api('prod.get', { id }, { loader: true }), api('stock.moves', { productId: id, size: 15 }, { loader: false })]); } catch (e) { return toast(e.message, 'bad'); }
   const s = p.stock;
   const dl = openDialog(p.Name, () => <>
     <Grid cols={3} sx={{ mb: 2 }}>{[['physical', s.physical], ['available', s.available], ['reserved', s.reserved], ['sold', s.sold], ['returned', s.returned], ['damaged', s.damaged]].map(x => <Stat key={x[0]} label={LI(x[0])} value={nf(x[1])} />)}</Grid>
