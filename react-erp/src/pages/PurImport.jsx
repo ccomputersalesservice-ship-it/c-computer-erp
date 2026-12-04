@@ -2,7 +2,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Badge, LinearProgress, Box, Button, Checkbox, FormControlLabel, MenuItem, Paper, Stack, TextField, Typography, Alert, Chip, Autocomplete } from '@mui/material';
 import { api, S, inr, isAdmin, LT, rid, toast, work, pickFile, debounce, loadThumbs, shrinkImage } from '../lib/core.js';
-import { openDialog, promptBox, Skel, Note, openScanner } from '../lib/ui.jsx';
+import { openDialog, promptBox, confirmBox, Skel, Note, openScanner } from '../lib/ui.jsx';
 import { refresh, go } from '../lib/nav.js';
 import { findDupBill, dupText } from '../lib/dupbill.js';
 import { uploadPhoto } from './Products.jsx';
@@ -11,14 +11,14 @@ import { makeOwnSerials, splitSerials as piSplit } from './Purchase.jsx';
 import { pdfToImageBlob, piParsePages, piParseLines, piOcrLines, piPdfPages, piSha, piDataUrl, piVendorSave, setPiHint } from '../docs/pdfparse.js';
 
 const badge = { n: 0, subs: new Set() };
-export async function piBadge() { try { const r = await api('purimp.inbox', {}, { loader: false }); badge.n = r.mail.length + r.pending.length; badge.subs.forEach(f => f(badge.n)); } catch (e) { } }
+export async function piBadge() { try { const r = await api('purimp.inbox', {}, { loader: false }); badge.n = r.pending.length; badge.subs.forEach(f => f(badge.n)); } catch (e) { } }
 
 export function PurImportButtons() {
   const [n, setN] = useState(badge.n);
   useEffect(() => { try { const v = (localStorage.getItem('ccPiOpen') || '').split('|'); localStorage.removeItem('ccPiOpen'); if (v[0] && Date.now() - +v[1] < 15000) piOpenPending(v[0]).catch(() => { }); } catch (e) { } }, []);
   useEffect(() => { badge.subs.add(setN); piBadge(); return () => badge.subs.delete(setN); }, []);
   return <>
-    <Badge badgeContent={n} color="error"><Button variant="outlined" onClick={mailBills}>📧 Mail bills</Button></Badge>
+    <Badge badgeContent={n} color="error"><Button variant="outlined" onClick={pendingBills}>📋 Pending bills</Button></Badge>
     <Button variant="contained" color="success" onClick={openImport}>📄 Import bill (PDF / photo)</Button>
   </>;
 }
@@ -214,6 +214,22 @@ function MailBody({ close }) {
         <Button size="small" variant="contained" color="success" onClick={() => work(async () => { setPiHint({ from: x.from }); try { await piFromServer({ mailId: x.id }); } finally { setPiHint({}); } close(); })}>Open bill</Button></Stack></Paper>) : <i>No new bill in mail.</i>}
   </Stack>;
 }
+
+/* ---------- saved-for-later bills (mail bills are switched off for now) ---------- */
+function PendBody({ close }) {
+  const [r, setR] = useState(null), [err, setErr] = useState('');
+  const draw = () => api('purimp.inbox', {}, { loader: false }).then(x => { setR(x); piBadge(); }, e => setErr(e.message));
+  useEffect(() => { draw(); }, []);
+  if (err) return <Alert severity="error">{err}</Alert>;
+  if (!r) return <Skel />;
+  if (!r.pending.length) return <i>Koi pending bill nathi.</i>;
+  return <Stack gap={1}>{r.pending.map(x => <Paper key={x.id} variant="outlined" sx={{ p: 1.5 }}>
+    <b>{x.vendor}</b> · {x.invoiceNo}<br /><Chip size="small" label={`${x.date || '-'} · ${x.total ? inr(x.total) : ''}`} />
+    <Stack direction="row" justifyContent="flex-end" gap={1} sx={{ mt: 1 }}>
+      <Button size="small" color="error" onClick={() => work(async () => { if (!(await confirmBox('Aa bill delete karvu? (' + x.vendor + ' ' + x.invoiceNo + ')'))) return; await api('purimp.reject', { id: x.id, reason: 'Pending list mathi delete karyu' }); toast('Delete thayu', 'ok'); await draw(); })}>🗑 Delete</Button>
+      <Button size="small" variant="contained" onClick={() => work(async () => { close(); await piOpenPending(x.id); })}>Open</Button></Stack></Paper>)}</Stack>;
+}
+export function pendingBills() { openDialog('Pending bills (Save for later)', close => <PendBody close={close} />, { maxWidth: 'sm', actions: close => <Button onClick={close}>Close</Button> }); }
 export function mailBills() {
   openDialog('Bills from mail', close => <MailBody close={close} />, {
     maxWidth: 'md', actions: close => <><Button onClick={close}>Close</Button><Button variant="contained" onClick={() => work(async () => { const r = await api('purimp.mailcheck', {}); toast(r.added ? r.added + ' new bill(s) found' : 'No new bill', 'ok'); if (MailBody.reload) await MailBody.reload(); piBadge(); })}>🔄 Check mail now</Button></>
