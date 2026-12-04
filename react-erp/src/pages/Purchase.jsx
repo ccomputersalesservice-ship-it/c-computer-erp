@@ -203,7 +203,10 @@ function PurchaseForm({ params }) {
       <TextField select label="Price ma GST included che?" value={head.gst} onChange={e => H('gst', e.target.value)}><MenuItem value="">- pasand karo -</MenuItem><MenuItem value="included">Yes - GST included</MenuItem><MenuItem value="extra">No - GST alag (extra)</MenuItem></TextField>
       <TextField label="Note" value={head.note} onChange={e => H('note', e.target.value)} />
       {!a && <Alert severity="info">🔒 You type the purchase price once. After saving, only Admin can see it.</Alert>}
-      <Stack direction="row" alignItems="center" justifyContent="space-between" flexWrap="wrap" gap={1}><b>{tot}</b><Button variant="contained" color="success" size="large" startIcon={<SaveIcon />} onClick={save}>{LT('save')}</Button></Stack>
+      <Box sx={{ position: 'sticky', bottom: 0, zIndex: 20, bgcolor: lines.length ? '#fff7ed' : 'transparent', border: lines.length ? '2px solid #f97316' : 'none', borderRadius: 2, p: lines.length ? 1.5 : 0, boxShadow: lines.length ? 6 : 0 }}>
+        {lines.length > 0 && <Typography sx={{ fontWeight: 800, color: '#c2410c', mb: .5 }}>⚠ Haju SAVE nathi thayu! Niche green Save dabavo, to j purchase list ma aavse.</Typography>}
+        <Stack direction="row" alignItems="center" justifyContent="space-between" flexWrap="wrap" gap={1}><b>{tot}</b><Button variant="contained" color="success" size="large" sx={{ fontSize: 18, px: 5, py: 1.3, fontWeight: 800 }} startIcon={<SaveIcon />} onClick={save}>{LT('save')}</Button></Stack>
+      </Box>
     </Stack></CardContent></Card>
   </Box>;
 }
