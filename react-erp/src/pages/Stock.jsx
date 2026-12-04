@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Box, Button, Checkbox, FormControlLabel, MenuItem, Select, Stack, Tab, Tabs, TextField, Typography, Chip, Alert } from '@mui/material';
 import PrintIcon from '@mui/icons-material/PrintOutlined';
 import { api, S, nf, isAdmin, LI, LT, rid, toast, work, TRK } from '../lib/core.js';
-import { PageHead, Skel, Pager, Thumb, DataTable, Stat, Grid, openDialog, Loading } from '../lib/ui.jsx';
+import { PageHead, Skel, Pager, Thumb, DataTable, Stat, Grid, openDialog, Loading, promptBox } from '../lib/ui.jsx';
 import { useList, useFilter, useDebounced } from '../lib/hooks.js';
 import { go, refresh } from '../lib/nav.js';
 import { catItems } from './Products.jsx';
@@ -68,6 +68,7 @@ export async function stockDetail(id) {
       <Button onClick={() => stockAdjust(p, 'stock.damage', 'Mark damaged', close)}>{LT('damaged')} −</Button>
       {isAdmin() && s.returned > 0 && <Button onClick={() => stockAdjust(p, 'stock.inspect', 'Inspect returned', close)}>Inspect returned</Button>}
       {isAdmin() && s.damaged > 0 && <Button onClick={() => stockAdjust(p, 'stock.writeoff', 'Write off damaged', close)}>Write off damaged</Button>}
+      {(isAdmin() || /nakul/i.test((S.user && S.user.name) || '')) && <Button onClick={() => work(async () => { const nm = await promptBox('Product nu navu naam', 'Name', p.Name); if (!nm || nm.trim() === p.Name) return; await api('prod.rename', { productId: id, name: nm }, { rid: rid() }); toast('Naam badlayu', 'ok'); close(); refresh(); setTimeout(() => stockDetail(id), 300); })}>✏️ Name</Button>}
       {(isAdmin() || /nakul/i.test((S.user && S.user.name) || '')) && <Button color="warning" onClick={() => stockSerialize(p, close)}>🔢 Serial banavo</Button>}
       <Button onClick={() => { close(); S.sq = { productId: id }; go('serial'); }}>{LI('serial')}</Button>
       <Button startIcon={<PrintIcon />} onClick={() => { close(); go('print', { productIds: [id] }); }}>Print</Button>
