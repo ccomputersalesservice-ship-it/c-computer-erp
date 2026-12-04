@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Box, Button, Checkbox, FormControlLabel, MenuItem, Select, Stack, Tab, Tabs, TextField, Typography, Chip, Alert } from '@mui/material';
 import PrintIcon from '@mui/icons-material/PrintOutlined';
-import { api, S, nf, isAdmin, LI, LT, rid, toast, work, TRK } from '../lib/core.js';
+import { api, S, nf, isAdmin, LI, LT, rid, toast, work, TRK, lastWriteAt } from '../lib/core.js';
 import { PageHead, Skel, Pager, Thumb, DataTable, Stat, Grid, openDialog, Loading, promptBox } from '../lib/ui.jsx';
 import { useList, useFilter, useDebounced } from '../lib/hooks.js';
 import { go, refresh } from '../lib/nav.js';
@@ -20,9 +20,43 @@ export default function Stock() {
     {tab === 'stock' ? <StockTab /> : <MovesTab />}
   </Box>;
 }
+/* Whole stock list is loaded ONCE (kept ~60 s, refreshed in background), then search / category / low-stock filter instantly in the browser. */
+const STK = { at: 0, w: -1, rows: null, p: null };
+function stkLoad(force) {
+  const fresh = STK.rows && STK.w === lastWriteAt() && Date.now() - STK.at < 60000;
+  if (fresh && !force) return Promise.resolve(STK.rows);
+  if (STK.p) return STK.p;
+  const f = pg => api('stock.list', { q: '', category: '', low: false, page: pg, size: 100 }, { loader: false });
+  STK.p = (async () => { const w = lastWriteAt(); const r1 = await f(1); const n = Math.min(8, Math.ceil(r1.total / 100)); const rest = await Promise.all(Array.from({ length: Math.max(0, n - 1) }, (_, i) => f(i + 2))); let rows = r1.rows; rest.forEach(x => { rows = rows.concat(x.rows); }); STK.rows = rows; STK.at = Date.now(); STK.w = w; return rows; })().finally(() => { STK.p = null; });
+  return STK.p;
+}
+function stkFilter(rows, f) {
+  const toks = String(f.q || '').toLowerCase().split(/\s+/).filter(Boolean), size = 30, page = Math.max(+f.page || 1, 1);
+  const out = rows.filter(x => {
+    if (f.category && x.Category !== f.category) return false;
+    if (f.low && !(x.ReorderLevel > 0 && x.stock.available <= x.ReorderLevel)) return false;
+    if (toks.length) { const h = (x.Name + ' ' + x.Category + ' ' + (x.Brand || '') + ' ' + (x.Model || '') + ' ' + x.ProductID).toLowerCase(); if (!toks.every(t => h.includes(t))) return false; }
+    return true;
+  });
+  const tot = { physical: 0, available: 0, reserved: 0, sold: 0, returned: 0, damaged: 0 };
+  out.forEach(x => Object.keys(tot).forEach(k => { tot[k] += +x.stock[k] || 0; }));
+  return { total: out.length, page, size, totals: tot, rows: out.slice((page - 1) * size, page * size) };
+}
+function useStockLocal(f) {
+  const [, setN] = useState(0);
+  const key = JSON.stringify(f);
+  useEffect(() => {
+    let on = true;
+    const stale = !STK.rows || STK.w !== lastWriteAt() || Date.now() - STK.at >= 60000;
+    if (stale) stkLoad().then(() => { if (on) setN(x => x + 1); }).catch(e => { if (on) toast(e.message, 'bad'); });
+    return () => { on = false; };
+  }, [key]);
+  useEffect(() => { const t = setInterval(() => { if (STK.rows && Date.now() - STK.at >= 60000) stkLoad().then(() => setN(x => x + 1)).catch(() => { }); }, 30000); return () => clearInterval(t); }, []);
+  return [STK.rows && STK.w === lastWriteAt() ? stkFilter(STK.rows, f) : null];
+}
 function StockTab() {
   const [f, set] = useFilter(sf);
-  const [r] = useList('stock.list', f);
+  const [r] = useStockLocal(f);
   if (r && !r.totals) r.totals = { physical: 0, available: 0, reserved: 0, damaged: 0 };
   const q = useDebounced(v => set('q', v));
   return <>
