@@ -70,9 +70,7 @@ export async function printItemsNow(itemIds) {
     await api('print.log', { refs: rows.map(i => i.ref), size: PQ.size, template: tpl, qty: 1 }, { rid: rid() });
     doPrint(rows.map(i => labelHtml(i, tpl, PQ.size)).join(''), PQ.size);
   };
-  let last = 'CLEAN'; try { last = localStorage.getItem('ccStickerTpl') || 'CLEAN'; } catch (e) { }
-  const DES = [['CLEAN', 'Design 1: motu naam + ID + lamba barcode (saaf)'], ['OLD', 'Design 2: C COMPUTER + naam + S/N + barcode'], ['NAMEBIG', 'Design 3: motu naam + S/N + barcode'], ['BARCODE', 'Design 4: matra motu barcode']];
-  openDialog('Sticker design pasand karo (' + rows.length + ' sticker)', close => <Box sx={{ display: 'grid', gap: 1.5 }}>{DES.map(([t, lb]) => <Box key={t} onClick={() => { close(); setTimeout(() => go1(t), 100); }} sx={{ cursor: 'pointer', border: '2px solid', borderColor: t === last ? 'primary.main' : 'divider', borderRadius: 2, p: 1, display: 'flex', alignItems: 'center', gap: 1.5 }}><span className="prevlbl" style={{ zoom: 2, border: '1px solid #ccc', flex: '0 0 auto' }} dangerouslySetInnerHTML={{ __html: labelHtml(rows[0], t, PQ.size) }} /><b>{lb}{t === last ? ' (chhello vapryo)' : ''}</b></Box>)}</Box>, { maxWidth: 'sm', actions: close => <Button onClick={close}>Cancel</Button> });
+  await go1('CLEAN');  /* Design 1 always - no question each time */
 }
 export default function Print({ params }) {
   const [tab, setTab] = useState(PQ.tab), [, setN] = useState(0); const re = () => setN(n => n + 1);
