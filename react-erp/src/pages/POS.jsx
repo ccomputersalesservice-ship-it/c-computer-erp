@@ -5,7 +5,7 @@ import { ThemeProvider, createTheme } from '@mui/material';
 import { Box, Button, Checkbox, FormControlLabel, IconButton, MenuItem, Paper, Select, Stack, TextField, Typography, Chip, Tabs, Tab, useMediaQuery, Divider, Alert } from '@mui/material';
 import CloseIcon from '@mui/icons-material/Close';
 import QrCodeScannerIcon from '@mui/icons-material/QrCodeScanner';
-import { api, S, inr, nf, isAdmin, rid, toast, work, store, debounce, sleep, loadThumbs } from '../lib/core.js';
+import { LOGO, api, S, inr, nf, isAdmin, rid, toast, work, store, debounce, sleep, loadThumbs } from '../lib/core.js';
 import { Skel, Thumb, openDialog, openScanner, Empty } from '../lib/ui.jsx';
 import { go } from '../lib/nav.js';
 import { openOrder } from './Sales.jsx';
@@ -66,8 +66,8 @@ function posDescSerials(pid) {
   return [...new Set(m[1].split(/[\s,;\/]+/).map(x => x.trim().toUpperCase()).filter(x => x.length >= 5 && /\d/.test(x) && /^[A-Z0-9\-]+$/.test(x)))];
 }
 
-const OR = '#14532d';
-const POS_THEME = createTheme({ palette: { primary: { main: '#14532d', contrastText: '#fff' }, success: { main: '#15803d' } }, shape: { borderRadius: 12 }, typography: { fontFamily: '"Segoe UI", Roboto, Arial, sans-serif', button: { textTransform: 'none', fontWeight: 700 } }, components: { MuiTextField: { defaultProps: { size: 'small' } }, MuiSelect: { defaultProps: { size: 'small' } }, MuiButton: { styleOverrides: { root: { borderRadius: 10 } } } } });
+const OR = '#15803d';
+const POS_THEME = createTheme({ palette: { primary: { main: '#15803d', contrastText: '#fff' }, success: { main: '#15803d' } }, shape: { borderRadius: 12 }, typography: { fontFamily: '"Segoe UI", Roboto, Arial, sans-serif', button: { textTransform: 'none', fontWeight: 700 } }, components: { MuiTextField: { defaultProps: { size: 'small' } }, MuiSelect: { defaultProps: { size: 'small' } }, MuiButton: { styleOverrides: { root: { borderRadius: 10 } } } } });
 export default function POSPage() { return <ThemeProvider theme={POS_THEME}><POSInner /></ThemeProvider>; }
 function POSInner() {
   const [, setN] = useState(0), [err, setErr] = useState(''), [ready, setReady] = useState(!!POS.prods);
@@ -94,18 +94,23 @@ function POSInner() {
       <span>🛒 {t.count} item{t.count === 1 ? '' : 's'}</span><b>{inr(t.total)}</b><span>Checkout ›</span></Paper>}
   </Box>;
 }
-const CR = '#f3f1e6', LN = '#ead9cc', DK = '#0f3d26';
-const pill = on => ({ borderRadius: 99, textTransform: 'none', fontWeight: 700, px: 2, bgcolor: on ? OR : '#fff', color: on ? '#fff' : DK, border: '1px solid ' + (on ? OR : LN), boxShadow: 'none', '&:hover': { bgcolor: on ? OR : '#f9fafb', boxShadow: 'none' } });
+const CR = '#e9eef7', LN = '#d3dcee', DK = '#0b1b3f';
+const GRN = 'linear-gradient(135deg,#15803d,#16a34a)', NAVY = 'linear-gradient(100deg,#050f2a 0%,#0a2a6b 65%,#0b57d0 100%)';
+const pill = on => ({ borderRadius: 99, textTransform: 'none', fontWeight: 700, px: 2, background: on ? GRN : '#fff', color: on ? '#fff' : DK, border: '1px solid ' + (on ? OR : LN), boxShadow: 'none', '&:hover': { bgcolor: on ? OR : '#f9fafb', boxShadow: 'none' } });
 function TopBar({ A }) {
   const h = posHeld(), today = new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' });
   const openHeld = i => { const hh = posHeld(), x = hh[i]; if (!x) return; if (POS.cart.length) hh.push({ at: Date.now(), cart: POS.cart, cust: POS.cust, disc: POS.disc, gst: POS.gst, mode: POS.mode, pay: POS.pay }); Object.assign(POS, { cart: x.cart, cust: x.cust, disc: x.disc, gst: x.gst, mode: x.mode, pay: x.pay }); hh.splice(i, 1); store.lset('pos_hold', JSON.stringify(hh.slice(0, 10))); A.re(); };
   const delHeld = i => { const hh = posHeld(); hh.splice(i, 1); store.lset('pos_hold', JSON.stringify(hh)); A.re(); };
-  return <Stack direction="row" gap={1.5} flexWrap="wrap" alignItems="center" justifyContent="space-between" sx={{ mb: 'clamp(6px,1.6vh,20px)', flex: 'none' }}>
-    <Box><Typography fontWeight={900} sx={{ color: DK, lineHeight: 1.1, fontSize: 'clamp(19px,1.7vw,26px)' }}>Quick Order</Typography><Typography sx={{ color: OR, fontWeight: 700, fontSize: 'clamp(12px,1vw,16px)' }}>{today}</Typography></Box>
+  return <Stack direction="row" gap={1.5} flexWrap="wrap" alignItems="center" justifyContent="space-between" sx={{ mb: 'clamp(8px,1.6vh,18px)', flex: 'none', background: NAVY, borderRadius: '18px', px: 2, py: 1.2, boxShadow: '0 6px 20px rgba(5,15,42,.25)' }}>
+    <Stack direction="row" alignItems="center" gap={2}>
+      <Box sx={{ bgcolor: '#fff', borderRadius: '12px', px: 1.2, py: .5, display: 'flex', alignItems: 'center' }}><img src={LOGO} alt="C COMPUTER" style={{ height: 'clamp(30px,4vh,44px)' }} /></Box>
+      <Box sx={{ width: 2, alignSelf: 'stretch', bgcolor: 'rgba(255,255,255,.25)' }} />
+      <Box><Typography fontWeight={900} sx={{ color: '#fff', lineHeight: 1.1, fontSize: 'clamp(19px,1.7vw,26px)' }}>⚡ Quick <span style={{ color: '#38bdf8' }}>Order</span></Typography><Typography sx={{ color: '#dbeafe', fontWeight: 600, fontSize: 'clamp(12px,1vw,15px)' }}>📅 {today}</Typography></Box>
+    </Stack>
     <Stack direction="row" gap={1} flexWrap="wrap" alignItems="center">
-      {h.map((x, i) => <Chip key={i} sx={{ bgcolor: '#fff', border: '1px solid ' + LN, fontWeight: 700, height: 40, borderRadius: 99 }} label={`${x.cust ? x.cust.name : 'Held ' + (i + 1)} · ${x.cart.length}`} onClick={() => openHeld(i)} onDelete={() => delHeld(i)} />)}
-      <Button sx={{ ...pill(false), height: 44 }} onClick={() => posHold(A)}>Hold</Button>
-      <Button sx={{ ...pill(true), height: 44 }} onClick={A.newOrder}>＋ New Order</Button>
+      {h.map((x, i) => <Chip key={i} sx={{ bgcolor: '#fff', fontWeight: 700, height: 40, borderRadius: 99 }} label={`${x.cust ? x.cust.name : 'Held ' + (i + 1)} · ${x.cart.length}`} onClick={() => openHeld(i)} onDelete={() => delHeld(i)} />)}
+      <Button sx={{ bgcolor: '#fff', color: DK, borderRadius: 99, fontWeight: 800, px: 2.5, height: 44, '&:hover': { bgcolor: '#f1f5f9' } }} onClick={() => posHold(A)}>⏸ Hold</Button>
+      <Button sx={{ background: GRN, color: '#fff', borderRadius: 99, fontWeight: 800, px: 2.5, height: 44, boxShadow: '0 4px 14px rgba(22,163,74,.5)', '&:hover': { background: GRN } }} onClick={A.newOrder}>＋ New Order</Button>
     </Stack>
   </Stack>;
 }
@@ -115,8 +120,8 @@ function CatTiles({ A, onPick }) {
   const all = [['all', 'All Products', POS.prods.length, POS.prods.filter(p => posAvail(p) > 0).length]].concat(Object.keys(cats).sort().map(c => [c, c, cats[c], inS[c] || 0]));
   return <Box sx={{ display: 'flex', gap: 1.5, overflowX: 'auto', pb: .8, mb: 'clamp(6px,1.4vh,12px)', scrollSnapType: 'x mandatory', '&::-webkit-scrollbar': { height: 6 }, '&::-webkit-scrollbar-thumb': { bgcolor: LN, borderRadius: 9 } }}>
     {all.map(([k, label, n, av]) => { const on = POS.q.trim() ? k === 'all' : POS.cat === k, low = av === 0; return <Box key={k} onClick={() => { POS.cat = k; POS.q = ''; onPick(); A.re(); }}
-      sx={{ flex: '0 0 auto', width: { xs: 140, md: 'clamp(128px,11vw,190px)' }, height: { xs: 100, md: 'clamp(66px,min(7.6vw,13vh),128px)' }, p: 1.2, borderRadius: '22px', cursor: 'pointer', position: 'relative', overflow: 'hidden', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', alignItems: 'flex-start', scrollSnapAlign: 'start', bgcolor: on ? OR : '#fff', color: on ? '#fff' : DK, border: '1px solid ' + (on ? OR : LN), transition: 'all .15s', '&:hover': { transform: 'translateY(-2px)', boxShadow: '0 6px 18px rgba(0,0,0,.06)' } }}>
-      <Box component="span" sx={{ display: 'inline-block', fontSize: 10.5, fontWeight: 700, px: 1, py: .2, borderRadius: 99, position: 'relative', whiteSpace: 'nowrap', border: low ? 0 : '1px solid ' + (on ? '#fff' : DK), bgcolor: low ? '#f87171' : 'transparent', color: low ? '#fff' : 'inherit' }}>{low ? 'Need re-stock' : 'Available'}</Box>
+      sx={{ flex: '0 0 auto', width: { xs: 140, md: 'clamp(128px,11vw,190px)' }, height: { xs: 100, md: 'clamp(66px,min(7.6vw,13vh),128px)' }, p: 1.2, borderRadius: '22px', cursor: 'pointer', position: 'relative', overflow: 'hidden', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', alignItems: 'flex-start', scrollSnapAlign: 'start', background: on ? 'linear-gradient(135deg,#0f3d26,#15803d)' : '#fff', color: on ? '#fff' : DK, border: '2px solid ' + (on ? '#22c55e' : LN), boxShadow: on ? '0 0 0 3px rgba(34,197,94,.25)' : 'none', transition: 'all .15s', '&:hover': { transform: 'translateY(-2px)', boxShadow: '0 6px 18px rgba(0,0,0,.10)' } }}>
+      <Box component="span" sx={{ display: 'inline-block', fontSize: 10.5, fontWeight: 700, px: 1, py: .2, borderRadius: 99, position: 'relative', whiteSpace: 'nowrap', border: 0, bgcolor: low ? '#ef4444' : '#16a34a', color: '#fff' }}>{low ? 'Need re-stock' : 'Available'}</Box>
       <Box sx={{ position: 'absolute', right: -6, bottom: -14, fontSize: { xs: 58, md: 72 }, opacity: on ? .35 : .18, filter: 'grayscale(.3)', lineHeight: 1 }}>{k === 'all' ? '🛍' : posIcon(k)}</Box>
       <Box sx={{ position: 'relative', minWidth: 0, maxWidth: '100%' }}><Typography fontWeight={800} noWrap sx={{ fontSize: { xs: 16, md: 'clamp(14px,min(1.3vw,2.6vh),21px)' }, lineHeight: 1.15 }}>{label}</Typography><Typography variant="caption" sx={{ opacity: .85, lineHeight: 1.2, display: 'block' }}>{n} items</Typography></Box>
     </Box>; })}
@@ -163,7 +168,7 @@ function PosCard({ p, A, list }) {
   const av = posAvail(p), pr = posPriceOf(p), spec = [p.Brand, p.Model].filter(Boolean).join(' · ');
   const n = POS.cart.filter(x => x.id === p.ProductID).reduce((a, x) => a + x.qty, 0), first = POS.cart.findIndex(x => x.id === p.ProductID), last = POS.cart.map(x => x.id).lastIndexOf(p.ProductID);
   const fav = !!POS.fav[p.ProductID];
-  const plus = <IconButton onClick={() => n ? posQty(first, 1, A) : A.add(p.ProductID)} sx={{ width: { xs: 42, md: 'clamp(38px,3vw,48px)' }, height: { xs: 42, md: 'clamp(38px,3vw,48px)' }, flex: 'none', fontSize: 24, fontWeight: 300, bgcolor: n ? OR : '#fff', color: n ? '#fff' : OR, border: '1.5px solid ' + OR, '&:hover': { bgcolor: n ? OR : '#f3f4f6' } }}>+</IconButton>;
+  const plus = <IconButton onClick={() => n ? posQty(first, 1, A) : A.add(p.ProductID)} sx={{ width: { xs: 42, md: 'clamp(38px,3vw,48px)' }, height: { xs: 42, md: 'clamp(38px,3vw,48px)' }, flex: 'none', fontSize: 24, fontWeight: 300, bgcolor: OR, color: '#fff', border: 0, boxShadow: '0 3px 10px rgba(22,163,74,.4)', '&:hover': { bgcolor: '#166534' } }}>+</IconButton>;
   return <Paper elevation={0} sx={{ p: 'clamp(10px,1vw,14px)', position: 'relative', display: 'flex', flexDirection: list ? 'row' : 'column', alignItems: list ? 'center' : 'stretch', gap: list ? 1.5 : .5, borderRadius: '22px', border: '1.5px solid ' + (n ? OR : LN), bgcolor: '#fff', height: '100%', minWidth: 0, transition: 'all .15s', '&:hover': { boxShadow: '0 8px 22px rgba(0,0,0,.07)' } }}>
     <IconButton size="small" onClick={() => { POS.fav[p.ProductID] = !fav; if (fav) delete POS.fav[p.ProductID]; store.lset('pos_fav', JSON.stringify(POS.fav)); A.re(); }} sx={{ position: 'absolute', top: 8, left: 8, zIndex: 1, color: fav ? OR : '#cbd5e1', fontSize: 18 }}>{fav ? '♥' : '♡'}</IconButton>
     {n > 0 && <Box sx={{ position: 'absolute', top: 10, right: 10, zIndex: 1, minWidth: 26, height: 26, px: .6, borderRadius: 99, bgcolor: '#e5e7eb', color: OR, fontWeight: 800, fontSize: 13, display: 'grid', placeItems: 'center' }}>{n}</Box>}
@@ -173,7 +178,7 @@ function PosCard({ p, A, list }) {
       {spec && <Typography variant="caption" sx={{ color: '#9ca3af', overflow: 'hidden', whiteSpace: 'nowrap', textOverflow: 'ellipsis' }}>{spec}</Typography>}
       <Stack direction="row" justifyContent="space-between" alignItems="flex-end" gap={.5} sx={{ mt: 'auto', pt: 1 }}>
         <Box sx={{ minWidth: 0 }}>
-          <Typography noWrap sx={{ fontSize: 16, fontWeight: 700, color: pr ? '#14532d' : '#b45309' }}>{pr ? inr(pr) : <span style={{ fontSize: 12 }}>Price not set</span>}</Typography>
+          <Typography noWrap sx={{ fontSize: 16, fontWeight: 700, color: pr ? '#15803d' : '#dc2626' }}>{pr ? inr(pr) : <span style={{ fontSize: 12 }}>Price not set</span>}</Typography>
           <Typography variant="caption" sx={{ fontWeight: 700, color: av > 0 ? (av <= 3 ? '#d97706' : '#16a34a') : '#dc2626' }}>{av > 0 ? '● Stock ' + nf(av) : '● Out of stock'}</Typography>
         </Box>
         <Stack direction="row" gap={.6} alignItems="center">{n > 0 && <IconButton onClick={() => posQty(last, -1, A)} sx={{ width: 34, height: 34, border: '1.5px solid ' + LN, color: DK }}>−</IconButton>}{plus}</Stack>
@@ -196,12 +201,12 @@ function Cart({ A, wide }) {
   const t = posTotals(), pays = ['Cash', 'UPI HDFC', 'UPI IDBI', 'Card', 'Bank Transfer', 'Credit / Udhar', 'Split'];
   const H = ({ children }) => <Typography sx={{ fontSize: 13, color: '#6b7280', fontWeight: 600, mt: 2, mb: .8 }}>{children}</Typography>;
   return <Paper elevation={0} sx={{ p: 'clamp(12px,1.3vw,20px)', borderRadius: '26px', border: '1px solid ' + LN, bgcolor: '#fff', ...(wide ? { height: '100%', overflowY: 'auto', minHeight: 0 } : {}) }}>
-    <Stack direction="row" justifyContent="space-between" alignItems="center" gap={1}>
-      {!wide ? <IconButton onClick={() => { POS.step = 'shop'; A.re(); }} sx={{ border: '1px solid ' + LN }}>‹</IconButton> : <Box sx={{ width: 42, height: 42, borderRadius: 99, bgcolor: '#e5e7eb', display: 'grid', placeItems: 'center', fontSize: 20 }}>🧾</Box>}
-      <Box sx={{ textAlign: 'right' }}><Typography fontWeight={800} sx={{ color: DK }}>{POS.mode === 'quote' ? 'Quotation' : POS.mode === 'order' ? 'Order' : 'Walk-in Sale'}</Typography><Typography variant="caption" sx={{ color: '#6b7280' }}>{t.count} item{t.count === 1 ? '' : 's'}</Typography></Box>
+    <Stack direction="row" justifyContent="space-between" alignItems="center" gap={1} sx={{ background: NAVY, borderRadius: '14px', px: 1.5, py: 1.1, color: '#fff' }}>
+      {!wide ? <IconButton onClick={() => { POS.step = 'shop'; A.re(); }} sx={{ border: '1px solid rgba(255,255,255,.4)', color: '#fff' }}>‹</IconButton> : <Box sx={{ fontSize: 22 }}>🛒</Box>}
+      <Box sx={{ flex: 1, ml: 1 }}><Typography fontWeight={900} sx={{ color: '#fff', fontSize: 19 }}>{POS.mode === 'quote' ? 'Quotation' : POS.mode === 'order' ? 'Order' : 'Walk-in Sale'}</Typography></Box><Typography sx={{ fontWeight: 800 }}>{t.count} item{t.count === 1 ? '' : 's'}</Typography>
     </Stack>
     <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', bgcolor: CR, borderRadius: 99, p: .5, mt: 2 }}>
-      {[['walkin', 'Walk-in'], ['order', 'Order'], ['quote', 'Quotation']].map(([k, lab]) => <Button key={k} onClick={() => { POS.mode = k; A.re(); }} sx={{ borderRadius: 99, textTransform: 'none', fontWeight: 700, py: 1, bgcolor: POS.mode === k ? OR : 'transparent', color: POS.mode === k ? '#fff' : DK, '&:hover': { bgcolor: POS.mode === k ? OR : '#efe9dc' } }}>{lab}</Button>)}
+      {[['walkin', 'Walk-in'], ['order', 'Order'], ['quote', 'Quotation']].map(([k, lab]) => <Button key={k} onClick={() => { POS.mode = k; A.re(); }} sx={{ borderRadius: 99, textTransform: 'none', fontWeight: 700, py: 1, background: POS.mode === k ? GRN : 'transparent', color: POS.mode === k ? '#fff' : DK, boxShadow: POS.mode === k ? '0 3px 10px rgba(22,163,74,.4)' : 'none', '&:hover': { background: POS.mode === k ? GRN : '#dde5f3' } }}>{lab}</Button>)}
     </Box>
     <H>Customer</H>
     <CustBox A={A} />
@@ -291,7 +296,7 @@ function CustBox({ A }) {
     {nr && nr.length === 0 && !c && /[a-zA-Z઀-૿]/.test(mo) && <Paper variant="outlined" sx={{ mt: .5, p: 1, bgcolor: '#f3f4f6' }}><Typography variant="caption" sx={{ fontWeight: 700 }}>🆕 Navo customer: {mo.trim()}</Typography>
       <TextField fullWidth size="small" autoFocus placeholder="Mobile number lakho (10 ank)" inputProps={{ inputMode: 'numeric', maxLength: 10 }} sx={{ mt: .5, bgcolor: '#fff' }} onChange={async e => { const m = e.target.value.replace(/\D/g, '').slice(0, 10); e.target.value = m; if (m.length < 10) return; let L = []; try { L = await api('cust.search', { q: m }); } catch (er) { } const x = (L || []).find(y => String(y.mobile || y.Mobile || '').replace(/\D/g, '').slice(-10) === m); POS.cust = x ? { name: x.name || x.Name, mobile: m, address: x.address || x.Address || '', id: x.id || x.CustomerID } : { name: mo.trim(), mobile: m, address: '', _new: true }; setNr(null); setMo(m); A.re(); }} /></Paper>}
     <Box sx={{ mt: 1 }}>{busyS ? <small>⏳ Shodhe chhe…</small> : !c ? <Typography variant="caption" color="text.secondary">10 ank lakho – juno customer hashe to naam aapo-aap aavi jashe</Typography>
-      : c._new ? <Paper variant="outlined" sx={{ p: 1, bgcolor: '#f3f4f6', borderColor: '#d1d5db' }}><Typography variant="caption" sx={{ color: '#14532d', fontWeight: 700 }}>🆕 Navo customer</Typography>
+      : c._new ? <Paper variant="outlined" sx={{ p: 1, bgcolor: '#f3f4f6', borderColor: '#d1d5db' }}><Typography variant="caption" sx={{ color: '#15803d', fontWeight: 700 }}>🆕 Navo customer</Typography>
         <TextField fullWidth size="small" id="posnn" placeholder="Customer naam *" defaultValue={c.name} onChange={e => { c.name = e.target.value.trim(); }} sx={{ my: .5, bgcolor: '#fff' }} autoFocus />
         <TextField fullWidth size="small" placeholder="Address (optional)" defaultValue={c.address} onChange={e => { c.address = e.target.value.trim(); }} sx={{ bgcolor: '#fff' }} /></Paper>
         : <Paper variant="outlined" sx={{ p: 1, bgcolor: '#ecfdf5', borderColor: '#86efac', color: '#065f46', display: 'flex', justifyContent: 'space-between' }}><span>✅ <b>{c.name}</b>{c.address ? <small> · {c.address}</small> : null}</span><IconButton size="small" onClick={() => { POS.cust = null; setMo(''); A.re(); }}><CloseIcon fontSize="small" /></IconButton></Paper>}</Box>
