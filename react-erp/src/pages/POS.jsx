@@ -78,7 +78,7 @@ export default function POSPage() {
   });
   if (err) return <Alert severity="error">{err}</Alert>;
   if (!ready) return <><Typography variant="h5" fontWeight={800} sx={{ mb: 2 }}>POS – Quick Order</Typography><Skel /></>;
-  const A = { re, add: pid => posAdd(pid, re), newOrder: () => { Object.assign(POS, { free: {}, cart: [], disc: 0, cust: null, pay: 'Cash', gst: false, step: 'shop' }); re(); } };
+  const A = { re, add: pid => posAdd(pid, re), newOrder: () => { Object.assign(POS, { free: {}, cart: [], disc: 0, cust: null, pay: 'Cash', paid: undefined, gst: false, step: 'shop' }); re(); } };
   const showCart = wide || POS.step === 'cart';
   const t = posTotals();
   return <Box sx={{ bgcolor: CR, m: { xs: -1.5, md: -3 }, p: wide ? 'clamp(8px,min(1.4vw,2vh),24px)' : 1.5, ...(wide ? { height: 'calc(100vh - 64px)', display: 'flex', flexDirection: 'column', overflow: 'hidden' } : { minHeight: '100vh' }) }}>
@@ -214,6 +214,9 @@ function Cart({ A, wide }) {
     </Stack>
     <H>Payment method</H>
     <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 1 }}>{pays.map(x => <Button key={x} size="small" onClick={() => { POS.pay = x; A.re(); }} sx={{ ...pill(POS.pay === x), px: 1, py: .8, fontSize: 13 }}>{x}</Button>)}</Box>
+    {t.total > 0 && POS.pay !== 'Credit / Udhar' && (() => { const pd = POS.paid === undefined || POS.paid === '' ? t.total : Math.min(+POS.paid || 0, t.total), bk = Math.max(0, Math.round((t.total - pd) * 100) / 100); return <Box sx={{ mt: 1.5, p: 1.2, borderRadius: 2, bgcolor: bk ? '#fff7ed' : '#f9fafb', border: '1px solid ' + (bk ? '#fdba74' : '#e5e7eb') }}>
+      <Stack direction="row" gap={1} alignItems="center"><TextField size="small" label={'Customer e aapya ₹ (' + POS.pay + ')'} inputProps={{ inputMode: 'decimal' }} value={POS.paid === undefined ? '' : POS.paid} placeholder={String(t.total)} onChange={e => { POS.paid = e.target.value.replace(/[^\d.]/g, ''); A.re(); }} sx={{ flex: 1, bgcolor: '#fff' }} /><Button size="small" onClick={() => { POS.paid = undefined; A.re(); }}>Pura</Button></Stack>
+      <Typography sx={{ mt: .8, fontWeight: 800, color: bk ? '#c2410c' : '#15803d' }}>{bk ? 'Baki (udhar): ' + inr(bk) : 'Pura paisa aavi gaya ✅'}</Typography></Box>; })()}
     <Stack gap={1} sx={{ mt: 2 }}>
       <Button size="large" variant="contained" sx={{ bgcolor: OR, borderRadius: 99, py: 1.5, fontWeight: 800, textTransform: 'none', fontSize: 16, boxShadow: 'none' }} onClick={() => posSave(POS.mode === 'walkin' ? 'walkin' : 'order', A)}>{POS.mode === 'walkin' ? 'Save Walk-in Sale' : 'Save Order'} · {inr(t.total)}</Button>
       <Button size="large" variant="contained" sx={{ bgcolor: DK, borderRadius: 99, py: 1.3, fontWeight: 700, textTransform: 'none', boxShadow: 'none' }} onClick={() => posSave('invoice', A)}>🧾 Generate Invoice</Button>
@@ -324,8 +327,9 @@ function posSave(k, A) {
     if (!/^\d{10}$/.test(String(c.mobile || '').replace(/\D/g, '').slice(-10))) { posCustDialog(A); return toast('Mobile number (10 digits) is needed for an order', 'bad'); }
     const miss = POS.cart.filter(l => l.track === 'SERIAL' && !l.item);
     if (miss.length && (k === 'walkin' || k === 'invoice')) throw new Error('"' + miss[0].name + '": ' + (miss[0].typed ? 'lakhelo serial stock ma nathi. Pehla Purchase ma aa serial thi maal chadavo, athva "Order" tab thi save karo.' : 'serial pasand karo athva lakho.'));
+    const payPd = POS.pay === 'Credit / Udhar' ? 0 : (POS.paid === undefined || POS.paid === '' ? t.total : Math.min(+POS.paid || 0, t.total)), payBk = Math.max(0, Math.round((t.total - payPd) * 100) / 100);
     const allSer = POS.cart.every(l => l.track === 'QTY' || l.item);
-    const body = { status: allSer ? 'Reserved' : 'Pending', customerId: c.id || undefined, customer: { name: c.name, mobile: c.mobile, address: c.address || '' }, note: ((POS.cart.some(l => l.typed) ? 'SN: ' + POS.cart.filter(l => l.typed).map(l => l.name.split(' ').slice(0, 3).join(' ') + ' ' + l.typed).join(', ') + ' · ' : '') + 'POS ' + (k === 'walkin' ? 'walk-in' : k) + ' · Pay: ' + POS.pay + (t.od ? ' · Disc ' + t.od : '') + (POS.gst ? ' · GST 18%' : '')).slice(0, 200), lines: POS.cart.map(l => ({ productId: l.id, qty: l.qty, unitPrice: l.price, itemId: l.item || undefined })) };
+    const body = { status: allSer ? 'Reserved' : 'Pending', customerId: c.id || undefined, customer: { name: c.name, mobile: c.mobile, address: c.address || '' }, note: ('POS ' + (k === 'walkin' ? 'walk-in' : k) + ' · Pay: ' + POS.pay + (payBk > 0 ? ' · Aavya ' + payPd + ' · BAKI ' + payBk : '') + (t.od ? ' · Disc ' + t.od : '') + (POS.gst ? ' · GST 18%' : '') + (POS.cart.some(l => l.typed) ? ' · SN: ' + POS.cart.filter(l => l.typed).map(l => l.name.split(' ').slice(0, 3).join(' ') + ' ' + l.typed).join(', ') : '')).slice(0, 200), lines: POS.cart.map(l => ({ productId: l.id, qty: l.qty, unitPrice: l.price, itemId: l.item || undefined })) };
     const r = await api('ord.create', body, { rid: rid(), loader: true }); toast('Order ' + r.orderId + ' saved'); A.newOrder();
     if (k === 'walkin' || k === 'invoice') { go('sales'); setTimeout(() => openOrder(r.orderId), 600); }
   });
