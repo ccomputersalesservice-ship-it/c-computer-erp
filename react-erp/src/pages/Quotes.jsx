@@ -71,6 +71,15 @@ let QE = null, reQ = () => { };
 const mapLine = l => ({ kind: l.kind, part: l.part, productId: l.productId, name: l.name, brand: l.brand, model: l.model, spec: l.spec, qty: l.qty, unitPrice: l.unitPrice, lineDisc: l.lineDisc || 0, gstRate: l.gstRate, cost: l.cost, available: l.available, belowMin: l.belowMin });
 const qLocked = () => QE.status === 'Converted';
 const bk = () => (QE.bulk = QE.bulk || { txt: '', g: 18, gw: 'all', pf: '', pm: '', cq: '' });
+const qBkKey = () => 'ccQB_' + QE.id;
+function qBkSave() { try { if (QE.id && isAdmin()) localStorage.setItem(qBkKey(), JSON.stringify({ bulk: QE.bulk || null, ic: QE.ic || null })); } catch (e) { } }
+/* reopen a saved quotation: bring back the Bulk box (vendor list + prices) and Internal costing box */
+function qBkRestore() {
+  if (!QE.id || !isAdmin()) return;
+  try { const v = JSON.parse(localStorage.getItem(qBkKey()) || 'null'); if (v && (v.bulk || v.ic)) { if (v.bulk) QE.bulk = v.bulk; if (v.ic) QE.ic = v.ic; return; } } catch (e) { }
+  const ls = QE.lines.filter(l => +l.cost > 0 && l.name !== QSET);   /* other PC / first time: rebuild list from saved costs */
+  if (ls.length) QE.bulk = { txt: ls.map(l => l.name + ' ' + (Math.round(l.cost * 100) / 100)).join('\n'), g: 0, gw: 'none', pf: '', pm: '', cq: '' };
+}
 const qBulkG = () => { const b = bk(); if (b.gw === 'none') return 0; const v = String(b.g == null ? '' : b.g).trim(); return v === '' ? 18 : (+v || 0); };
 const QSET = 'TOTAL COMPLETE SET';
 function qSetLine(make) { let s = QE.lines.find(l => l.name === QSET); if (!s && make) { s = { _bulk: 1, kind: 'Custom', part: '', productId: '', name: QSET, brand: '', model: '', spec: '', qty: 1, unitPrice: 0, lineDisc: 0, gstRate: '', cost: 0 }; QE.lines.push(s); } else if (s && make) { QE.lines.splice(QE.lines.indexOf(s), 1); QE.lines.push(s); } return s; }
@@ -100,7 +109,7 @@ function qApply(q) { Object.assign(QE, { id: q.id, status: q.status, discStatus:
 const qsave = () => work(async () => {
   const x = QE, a = isAdmin(), body = { id: x.id || undefined, name: x.name, mobile: x.mobile, address: x.address, gstNo: x.gstNo, customerId: x.customerId, gst: x.gst, incl: x.gst && x.incl, gstRate: x.gstRate, taxType: x.taxType, date: x.date, validUntil: x.validUntil, billDisc: x.billDisc, note: x.note, terms: x.terms, format: x.format, followDate: x.followDate,
     lines: x.lines.map(l => ({ kind: l.kind, part: l.part, productId: l.productId, name: l.name, brand: l.brand, model: l.model, spec: l.spec, qty: l.qty, unitPrice: l.unitPrice, lineDisc: l.lineDisc, gstRate: l.gstRate === '' ? undefined : l.gstRate, cost: a ? l.cost : undefined })) };
-  const r = await api('quote.save', body, { rid: rid(), loader: true }); toast('Saved ' + r.id); S.params = { id: r.id }; qApply(r); try { localStorage.removeItem(QDK); } catch (e) { }
+  const r = await api('quote.save', body, { rid: rid(), loader: true }); toast('Saved ' + r.id); S.params = { id: r.id }; qApply(r); qBkSave(); try { localStorage.removeItem(QDK); } catch (e) { }
 });
 async function qEnsureSaved() { if (!QE.id) await qsave(); if (!QE.id) { toast('Save the quotation first', 'bad'); return false; } return true; }
 async function qDocData() { const q = await api('quote.get', { id: QE.id }); const ids = q.lines.map(qPhId).filter(x => x && !/^data:/.test(x)); try { await Promise.race([loadThumbs(ids), new Promise(r => setTimeout(r, 2500))]); } catch (e) { } q.forTick = QE.forTick || {}; return q; }
@@ -271,7 +280,7 @@ export function Quote({ params }) {
       QE = q ? { id: q.id, status: q.status, date: q.date, validUntil: q.validUntil, name: q.name, mobile: q.mobile, address: q.address, gstNo: q.gstNo, customerId: q.customerId, gst: q.gst, incl: q.incl, taxType: q.taxType, gstRate: (q.lines[0] && q.lines[0].gstRate) || 18, billDisc: q.billDisc, note: q.note, terms: q.terms, format: q.format || 'premium', discStatus: q.discStatus, orderId: q.orderId, followDate: q.followDate, followNote: q.followNote, followBy: q.followBy, log: q.log, shop: q.shop, createdBy: q.createdBy, lines: q.lines.map(mapLine) }
         : { id: '', status: 'Draft', date: new Date().toISOString().slice(0, 10), validUntil: '', name: '', mobile: '', address: '', gstNo: '', customerId: '', gst: false, incl: true, taxType: '', gstRate: 18, billDisc: 0, note: '', terms: '', format: 'premium', lines: [], log: [], discStatus: 'OK' };
       if (!q && bootDraft && !(p.id)) { QE = bootDraft; bootDraft = null; toast('Adhuri quotation pachi aavi gai'); }
-      QE.stateCode = cfg.state; QE.maxDisc = cfg.maxDiscPct; if (!q) QE.gstRate = cfg.gstRate; QE._fd = QE.followDate || ''; QE._fn = QE.followNote || '';
+      if (q) qBkRestore(); QE.stateCode = cfg.state; QE.maxDisc = cfg.maxDiscPct; if (!q) QE.gstRate = cfg.gstRate; QE._fd = QE.followDate || ''; QE._fn = QE.followNote || '';
       const ids = QE.lines.map(qPhId).filter(x => x && !/^data:/.test(x)); if (ids.length) loadThumbs(ids).then(() => reQ(), () => { });
       setReady(true); qPreload();
     });
