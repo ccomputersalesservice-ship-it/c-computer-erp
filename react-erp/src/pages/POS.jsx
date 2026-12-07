@@ -268,7 +268,11 @@ function CustBox({ A }) {
   const c = POS.cust;
   const [mo, setMo] = useState(c ? String(c.mobile || '').replace(/\D/g, '').slice(-10) : ''), [busyS, setBusyS] = useState(false);
   useEffect(() => { setMo(POS.cust ? String(POS.cust.mobile || '').replace(/\D/g, '').slice(-10) : ''); }, [POS.cust]);
+  const [nr, setNr] = useState(null);
+  const nameRun = useRef(debounce(async v => { if (v.trim().length < 2) return setNr(null); try { setNr(await api('cust.search', { q: v.trim() })); } catch (e) { } }, 250)).current;
   const onMob = async v => {
+    if (/[a-zA-Z઀-૿]/.test(v)) { setMo(v); nameRun(v); return; }
+    setNr(null);
     const m = v.replace(/\D/g, '').slice(0, 10); setMo(m);
     if (m.length < 10) { if (POS.cust && String(POS.cust.mobile || '').slice(-10) !== m) { POS.cust = null; A.re(); } return; }
     const my = ++seqR.n; setBusyS(true);
@@ -279,7 +283,9 @@ function CustBox({ A }) {
     A.re(); if (x) toast('Customer: ' + POS.cust.name, 'ok');
   };
   return <Box>
-    <Stack direction="row" gap={1}><TextField fullWidth id="posmob" placeholder="📱 Customer mobile number" inputProps={{ inputMode: 'numeric', maxLength: 10, style: { fontSize: 16, letterSpacing: 1 } }} value={mo} onChange={e => onMob(e.target.value)} autoComplete="off" sx={{ '& fieldset': { borderColor: '#d1d5db' } }} /><Button variant="outlined" onClick={() => posCustDialog(A)} title="Naam thi shodho">🔍</Button></Stack>
+    <Stack direction="row" gap={1}><TextField fullWidth id="posmob" placeholder="📱 Mobile number athva naam lakho" inputProps={{ maxLength: 40, style: { fontSize: 16 } }} value={mo} onChange={e => onMob(e.target.value)} autoComplete="off" sx={{ '& fieldset': { borderColor: '#d1d5db' } }} /><Button variant="outlined" onClick={() => posCustDialog(A)} title="Naam thi shodho">🔍</Button></Stack>
+    {nr && nr.length > 0 && !c && <Paper variant="outlined" sx={{ mt: .5, maxHeight: 220, overflow: 'auto' }}>{nr.slice(0, 8).map((x, i) => <Stack key={i} direction="row" justifyContent="space-between" alignItems="center" sx={{ px: 1.2, py: .8, cursor: 'pointer', borderBottom: '1px solid #eee', '&:hover': { bgcolor: '#f3f4f6' } }} onClick={() => { POS.cust = { name: x.name || x.Name, mobile: String(x.mobile || x.Mobile || '').replace(/\D/g, '').slice(-10), address: x.address || x.Address || '', id: x.id || x.CustomerID }; setNr(null); setMo(POS.cust.mobile); A.re(); }}><b>{x.name || x.Name}</b><small>{x.mobile || x.Mobile || ''}</small></Stack>)}</Paper>}
+    {nr && nr.length === 0 && !c && <small>Aa naam no customer nathi. 10 ank no mobile lakho ane navo banavo.</small>}
     <Box sx={{ mt: 1 }}>{busyS ? <small>⏳ Shodhe chhe…</small> : !c ? <Typography variant="caption" color="text.secondary">10 ank lakho – juno customer hashe to naam aapo-aap aavi jashe</Typography>
       : c._new ? <Paper variant="outlined" sx={{ p: 1, bgcolor: '#f3f4f6', borderColor: '#d1d5db' }}><Typography variant="caption" sx={{ color: '#4b5563', fontWeight: 700 }}>🆕 Navo customer</Typography>
         <TextField fullWidth size="small" id="posnn" placeholder="Customer naam *" defaultValue={c.name} onChange={e => { c.name = e.target.value.trim(); }} sx={{ my: .5, bgcolor: '#fff' }} autoFocus />
