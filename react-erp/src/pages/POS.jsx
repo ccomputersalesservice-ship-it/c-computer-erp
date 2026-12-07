@@ -250,9 +250,9 @@ function CartLine({ l, i, A }) {
       {desc.length > 0 && <Stack direction="row" gap={.5} flexWrap="wrap" sx={{ mt: .5 }} alignItems="center"><small>Stock na serial:</small>{desc.slice(0, 12).map(x => <Chip key={x} size="small" label={x} onClick={() => { l.typed = x; A.re(); }} />)}</Stack>}
       {l.track !== 'QTY' && <Stack direction="row" gap={1} sx={{ mt: .5 }}><TextField select fullWidth size="small" value={l.item} onChange={e => { const f = (POS.free[l.id] || []).find(y => y.itemId === e.target.value); l.item = e.target.value; l.serial = f ? f.serial : ''; A.re(); }} SelectProps={{ displayEmpty: true }}>
         <MenuItem value="">{l.track === 'SERIAL' ? '⚠ Serial pasand karo' : 'Serial (optional)'}</MenuItem>{free.map(x => <MenuItem key={x.itemId} value={x.itemId}>{x.serial || x.itemId}</MenuItem>)}</TextField><IconButton onClick={scan}>📷</IconButton></Stack>}
-      {l._ed && <Stack direction="row" gap={1} alignItems="center" sx={{ mt: 1 }}>
+      {(l._ed || !(+l.price)) && <Stack direction="row" gap={1} alignItems="center" sx={{ mt: 1 }}>
         <Stack direction="row" alignItems="center" sx={{ border: '1px solid #e5e7eb', borderRadius: 9 }}><IconButton size="small" onClick={() => posQty(i, -1, A)}>−</IconButton><b>{l.qty}</b><IconButton size="small" onClick={() => posQty(i, 1, A)}>+</IconButton></Stack>
-        <TextField size="small" label="Price" inputProps={{ inputMode: 'decimal' }} value={l.price} onChange={e => { l.price = +e.target.value || 0; A.re(); }} />
+        <TextField size="small" label={+l.price ? 'Price' : 'Price lakho ₹'} autoFocus={!(+l.price)} color={+l.price ? undefined : 'warning'} inputProps={{ inputMode: 'decimal' }} value={l._pt !== undefined ? l._pt : (l.price || '')} onChange={e => { l._pt = e.target.value; l.price = +e.target.value || 0; A.re(); }} />
         <TextField size="small" label="Disc ₹" inputProps={{ inputMode: 'decimal' }} value={l.disc || 0} onChange={e => { l.disc = +e.target.value || 0; A.re(); }} />
       </Stack>}
     </Box>
