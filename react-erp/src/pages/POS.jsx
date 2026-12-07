@@ -1,6 +1,7 @@
 /* ================= POS – photo based quick order (same logic as the live ERP JS_POS.html) ================= */
 import { supaOn, prodListDb } from '../lib/supa.js';
 import React, { useEffect, useRef, useState } from 'react';
+import { ThemeProvider, createTheme } from '@mui/material';
 import { Box, Button, Checkbox, FormControlLabel, IconButton, MenuItem, Paper, Select, Stack, TextField, Typography, Chip, Tabs, Tab, useMediaQuery, Divider, Alert } from '@mui/material';
 import CloseIcon from '@mui/icons-material/Close';
 import QrCodeScannerIcon from '@mui/icons-material/QrCodeScanner';
@@ -65,8 +66,10 @@ function posDescSerials(pid) {
   return [...new Set(m[1].split(/[\s,;\/]+/).map(x => x.trim().toUpperCase()).filter(x => x.length >= 5 && /\d/.test(x) && /^[A-Z0-9\-]+$/.test(x)))];
 }
 
-const OR = '#4b5563';
-export default function POSPage() {
+const OR = '#14532d';
+const POS_THEME = createTheme({ palette: { primary: { main: '#14532d', contrastText: '#fff' }, success: { main: '#15803d' } }, shape: { borderRadius: 12 }, typography: { fontFamily: '"Segoe UI", Roboto, Arial, sans-serif', button: { textTransform: 'none', fontWeight: 700 } }, components: { MuiTextField: { defaultProps: { size: 'small' } }, MuiSelect: { defaultProps: { size: 'small' } }, MuiButton: { styleOverrides: { root: { borderRadius: 10 } } } } });
+export default function POSPage() { return <ThemeProvider theme={POS_THEME}><POSInner /></ThemeProvider>; }
+function POSInner() {
   const [, setN] = useState(0), [err, setErr] = useState(''), [ready, setReady] = useState(!!POS.prods);
   const re = () => setN(n => n + 1);
   const wide = useMediaQuery('(min-width:1000px)');
@@ -91,7 +94,7 @@ export default function POSPage() {
       <span>🛒 {t.count} item{t.count === 1 ? '' : 's'}</span><b>{inr(t.total)}</b><span>Checkout ›</span></Paper>}
   </Box>;
 }
-const CR = '#f6f3ea', LN = '#ead9cc', DK = '#1f2937';
+const CR = '#f3f1e6', LN = '#ead9cc', DK = '#0f3d26';
 const pill = on => ({ borderRadius: 99, textTransform: 'none', fontWeight: 700, px: 2, bgcolor: on ? OR : '#fff', color: on ? '#fff' : DK, border: '1px solid ' + (on ? OR : LN), boxShadow: 'none', '&:hover': { bgcolor: on ? OR : '#f9fafb', boxShadow: 'none' } });
 function TopBar({ A }) {
   const h = posHeld(), today = new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' });
@@ -170,7 +173,7 @@ function PosCard({ p, A, list }) {
       {spec && <Typography variant="caption" sx={{ color: '#9ca3af', overflow: 'hidden', whiteSpace: 'nowrap', textOverflow: 'ellipsis' }}>{spec}</Typography>}
       <Stack direction="row" justifyContent="space-between" alignItems="flex-end" gap={.5} sx={{ mt: 'auto', pt: 1 }}>
         <Box sx={{ minWidth: 0 }}>
-          <Typography noWrap sx={{ fontSize: 16, fontWeight: 700, color: pr ? '#4b5563' : '#b45309' }}>{pr ? inr(pr) : <span style={{ fontSize: 12 }}>Price not set</span>}</Typography>
+          <Typography noWrap sx={{ fontSize: 16, fontWeight: 700, color: pr ? '#14532d' : '#b45309' }}>{pr ? inr(pr) : <span style={{ fontSize: 12 }}>Price not set</span>}</Typography>
           <Typography variant="caption" sx={{ fontWeight: 700, color: av > 0 ? (av <= 3 ? '#d97706' : '#16a34a') : '#dc2626' }}>{av > 0 ? '● Stock ' + nf(av) : '● Out of stock'}</Typography>
         </Box>
         <Stack direction="row" gap={.6} alignItems="center">{n > 0 && <IconButton onClick={() => posQty(last, -1, A)} sx={{ width: 34, height: 34, border: '1.5px solid ' + LN, color: DK }}>−</IconButton>}{plus}</Stack>
@@ -288,7 +291,7 @@ function CustBox({ A }) {
     {nr && nr.length === 0 && !c && /[a-zA-Z઀-૿]/.test(mo) && <Paper variant="outlined" sx={{ mt: .5, p: 1, bgcolor: '#f3f4f6' }}><Typography variant="caption" sx={{ fontWeight: 700 }}>🆕 Navo customer: {mo.trim()}</Typography>
       <TextField fullWidth size="small" autoFocus placeholder="Mobile number lakho (10 ank)" inputProps={{ inputMode: 'numeric', maxLength: 10 }} sx={{ mt: .5, bgcolor: '#fff' }} onChange={async e => { const m = e.target.value.replace(/\D/g, '').slice(0, 10); e.target.value = m; if (m.length < 10) return; let L = []; try { L = await api('cust.search', { q: m }); } catch (er) { } const x = (L || []).find(y => String(y.mobile || y.Mobile || '').replace(/\D/g, '').slice(-10) === m); POS.cust = x ? { name: x.name || x.Name, mobile: m, address: x.address || x.Address || '', id: x.id || x.CustomerID } : { name: mo.trim(), mobile: m, address: '', _new: true }; setNr(null); setMo(m); A.re(); }} /></Paper>}
     <Box sx={{ mt: 1 }}>{busyS ? <small>⏳ Shodhe chhe…</small> : !c ? <Typography variant="caption" color="text.secondary">10 ank lakho – juno customer hashe to naam aapo-aap aavi jashe</Typography>
-      : c._new ? <Paper variant="outlined" sx={{ p: 1, bgcolor: '#f3f4f6', borderColor: '#d1d5db' }}><Typography variant="caption" sx={{ color: '#4b5563', fontWeight: 700 }}>🆕 Navo customer</Typography>
+      : c._new ? <Paper variant="outlined" sx={{ p: 1, bgcolor: '#f3f4f6', borderColor: '#d1d5db' }}><Typography variant="caption" sx={{ color: '#14532d', fontWeight: 700 }}>🆕 Navo customer</Typography>
         <TextField fullWidth size="small" id="posnn" placeholder="Customer naam *" defaultValue={c.name} onChange={e => { c.name = e.target.value.trim(); }} sx={{ my: .5, bgcolor: '#fff' }} autoFocus />
         <TextField fullWidth size="small" placeholder="Address (optional)" defaultValue={c.address} onChange={e => { c.address = e.target.value.trim(); }} sx={{ bgcolor: '#fff' }} /></Paper>
         : <Paper variant="outlined" sx={{ p: 1, bgcolor: '#ecfdf5', borderColor: '#86efac', color: '#065f46', display: 'flex', justifyContent: 'space-between' }}><span>✅ <b>{c.name}</b>{c.address ? <small> · {c.address}</small> : null}</span><IconButton size="small" onClick={() => { POS.cust = null; setMo(''); A.re(); }}><CloseIcon fontSize="small" /></IconButton></Paper>}</Box>
