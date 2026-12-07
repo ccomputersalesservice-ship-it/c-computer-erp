@@ -285,15 +285,25 @@ function CustBox({ A }) {
   </Box>;
 }
 function CustSearch({ onUse }) {
-  const [q, setQ] = useState(''), [r, setR] = useState(null), [nw, setNw] = useState({ n: '', m: '', a: '' });
+  const [q, setQ] = useState(''), [r, setR] = useState(null), [nw, setNw] = useState({ n: '', m: '', a: '', id: '' }), [old, setOld] = useState(false);
   const run = useRef(debounce(async v => { if (v.trim().length < 2) return setR(null); try { setR(await api('cust.search', { q: v.trim() })); } catch (e) { } }, 250)).current;
+  const onM = async v => {
+    const m = v.replace(/\D/g, '').slice(0, 10); setNw(o => ({ ...o, m, id: m.length < 10 ? '' : o.id })); setOld(false);
+    if (m.length < 10) return;
+    let L = []; try { L = await api('cust.search', { q: m }); } catch (e) { }
+    const x = (L || []).find(y => String(y.mobile || y.Mobile || '').replace(/\D/g, '').slice(-10) === m);
+    if (x) { setOld(true); setNw(o => o.m === m ? { n: x.name || x.Name || '', m, a: x.address || x.Address || '', id: x.id || x.CustomerID || '' } : o); }
+  };
+  const go = () => { const n = nw.n.trim(), m = nw.m.replace(/\D/g, ''); if (m.length !== 10) return toast('10 ank no mobile lakho', 'bad'); if (!n) return toast('Customer naam lakho', 'bad'); onUse({ name: n, mobile: m, address: nw.a.trim(), id: nw.id || undefined }); };
   return <Stack gap={1.5}>
-    <TextField autoFocus placeholder="Search existing customer by name / mobile" value={q} onChange={e => { setQ(e.target.value); run(e.target.value); }} />
+    <b>Customer (seedhu ahi j lakho)</b>
+    <TextField autoFocus fullWidth label="Mobile * (10 ank)" inputProps={{ inputMode: 'numeric', maxLength: 10 }} value={nw.m} onChange={e => onM(e.target.value)} helperText={old ? '✅ Juno customer - naam aapo-aap aavi gayu' : ''} />
+    <TextField fullWidth label="Name *" value={nw.n} onChange={e => setNw({ ...nw, n: e.target.value })} onKeyDown={e => { if (e.key === 'Enter') go(); }} />
+    <TextField label="Address" value={nw.a} onChange={e => setNw({ ...nw, a: e.target.value })} onKeyDown={e => { if (e.key === 'Enter') go(); }} />
+    <Button variant="contained" onClick={go}>Use this customer</Button>
+    <b style={{ marginTop: 8 }}>Naam thi shodho (jaruri hoy to)</b>
+    <TextField placeholder="Search existing customer by name / mobile" value={q} onChange={e => { setQ(e.target.value); run(e.target.value); }} />
     {r && (r.length ? r.slice(0, 8).map((c, i) => <Stack key={i} direction="row" justifyContent="space-between" alignItems="center" sx={{ py: .5, borderBottom: '1px solid #eee' }}><span><b>{c.name || c.Name}</b><br /><small>{c.mobile || c.Mobile || ''}</small></span><Button size="small" variant="contained" onClick={() => onUse({ name: c.name || c.Name, mobile: c.mobile || c.Mobile, address: c.address || c.Address || '', id: c.id || c.CustomerID })}>Use</Button></Stack>) : <small>No customer found</small>)}
-    <b>New customer</b>
-    <Stack direction={{ xs: 'column', sm: 'row' }} gap={1}><TextField fullWidth label="Name *" value={nw.n} onChange={e => setNw({ ...nw, n: e.target.value })} /><TextField fullWidth label="Mobile *" inputProps={{ inputMode: 'numeric', maxLength: 10 }} value={nw.m} onChange={e => setNw({ ...nw, m: e.target.value })} /></Stack>
-    <TextField label="Address" value={nw.a} onChange={e => setNw({ ...nw, a: e.target.value })} />
-    <Button variant="contained" onClick={() => { const n = nw.n.trim(); if (!n) return toast('Enter customer name', 'bad'); onUse({ name: n, mobile: nw.m.replace(/\D/g, ''), address: nw.a.trim() }); }}>Use this customer</Button>
   </Stack>;
 }
 function posCustDialog(A) { const d = openDialog('Customer', () => <CustSearch onUse={c => { POS.cust = c; d.close(); A.re(); }} />, { maxWidth: 'sm' }); }
