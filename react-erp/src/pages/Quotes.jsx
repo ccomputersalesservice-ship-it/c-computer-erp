@@ -347,7 +347,7 @@ function QuoteBody() {
               {!l.productId && l._stk && (+l._stk.a >= (+l.qty || 1) ? <><br /><small style={{ color: '#15803d' }}>✅ Stock ma che ({nf(l._stk.a)}){l._stk.n ? ' - ' + String(l._stk.n).slice(0, 40) : ''}</small></> : <><br /><small style={{ color: '#b91c1c', fontWeight: 700 }}>❌ Stock ma nathi - magvo padse{l._stk.n ? ' (' + String(l._stk.n).slice(0, 30) + ': ' + nf(l._stk.a) + ' j che)' : ' (ERP ma aa item nathi)'}</small></>)}
               {l.productId && l.available != null && l.qty > l.available && <><br /><small style={{ color: '#b45309' }}>⚠ Only {nf(l.available)} in stock</small></>}</td>
               <td className="c"><input inputMode="decimal" style={{ width: 50 }} value={l.qty} disabled={lock} onChange={ev => { l.qty = ev.target.value; reQ(); }} /></td>
-              <td className="r"><input inputMode="decimal" style={{ width: 80 }} value={l.unitPrice} disabled={lock} onChange={ev => { l.unitPrice = ev.target.value; reQ(); }} /></td>
+              <td className="r"><input inputMode="decimal" style={{ width: 80 }} value={l.unitPrice} disabled={lock} onChange={ev => { l.unitPrice = ev.target.value; reQ(); }} />{isAdmin() && +l.cost > 0 && <div style={{ fontSize: 11, color: '#b45309', marginTop: 2 }}>Internal: {inr(l.cost)}</div>}</td>
               <td className="r"><b>{inr(l._tot)}</b>{+l.lineDisc ? <><br /><small className="qint">- {inr(l.lineDisc)} disc</small></> : null}</td>
               <td>{!lock && <Button size="small" color="error" variant="contained" sx={{ minWidth: 30, px: 1 }} onClick={() => { e.lines.splice(i, 1); reQ(); }}>✕</Button>}</td></tr>; })}
           </tbody></table></div> : <div className="qd-empty">Search a product above, or add a custom item / service.</div>}</div>
