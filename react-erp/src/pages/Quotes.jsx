@@ -234,7 +234,7 @@ async function tplApply(t) {
   t.lines.forEach(l => { if (l.productId) { const p = r.find(x => x.productId === l.productId); if (p) QE.lines.push(prodLine(p, l.part, l.qty)); } else QE.lines.push({ kind: 'Custom', part: '', productId: '', name: l.name || '', brand: '', model: '', spec: l.spec || '', qty: +l.qty || 1, unitPrice: +l.price || 0, lineDisc: 0, gstRate: '', cost: 0 }); });
   reQ();
 }
-const qtpl = () => work(async () => { const t = await qPickTpl(''); if (!t) return; await tplApply(t); toast('Template added with today\'s prices'); });
+const qtpl = async () => { const t = await qPickTpl(''); if (!t) return; work(async () => { await tplApply(t); toast('Template added with today\'s prices'); }); };
 const qsavetpl = async () => { const ls = QE.lines.filter(l => l.productId || String(l.name || '').trim()); if (!ls.length) return toast('Pehla product add karo', 'bad'); const n = await promptBox('Save as template', 'Template name'); if (!n) return; work(async () => { await api('quote.tpl.save', { name: n, kind: 'Favourite', lines: ls.map(l => ({ productId: l.productId, part: l.part, qty: l.qty, name: l.name, spec: l.spec, price: l.unitPrice })) }, { rid: rid(), loader: true }); toast('Template saved'); }); };
 function qpc() {
   const slots = {}; let paint = () => { };
@@ -245,7 +245,7 @@ function qpc() {
       <Stack direction="row" justifyContent="space-between" sx={{ py: 1 }}><span>Selected total</span><b>{inr(t)}</b></Stack></Stack>; };
   const m = openDialog('PC Build quotation', () => <Body />, { actions: () => <>
     <Button variant="outlined" onClick={async () => { const list = PC_SLOTS.filter(s => slots[s]); if (!list.length) return toast('Choose at least one part', 'bad'); const n = await promptBox('Save as template', 'Template name (example: Office PC i3)'); if (!n) return; work(async () => { await api('quote.tpl.save', { name: n, kind: 'PC', lines: list.map(s => ({ productId: slots[s].productId, part: s, qty: 1 })) }, { rid: rid(), loader: true }); toast('Template saved'); }); }}>Save as template</Button>
-    <Button variant="outlined" onClick={() => work(async () => { const t = await qPickTpl('PC'); if (!t) return; const r = await api('quote.prod', { ids: t.lines.map(l => l.productId) }); t.lines.forEach(l => { const p = r.find(x => x.productId === l.productId); if (p && PC_SLOTS.includes(l.part)) slots[l.part] = Object.assign(p, { qty: 1 }); }); paint(); })}>Load template</Button>
+    <Button variant="outlined" onClick={async () => { const t = await qPickTpl('PC'); if (!t) return; work(async () => { const r = await api('quote.prod', { ids: t.lines.map(l => l.productId) }); t.lines.forEach(l => { const p = r.find(x => x.productId === l.productId); if (p && PC_SLOTS.includes(l.part)) slots[l.part] = Object.assign(p, { qty: 1 }); }); paint(); }); }}>Load template</Button>
     <Button variant="contained" onClick={() => { const list = PC_SLOTS.filter(s => slots[s]); if (!list.length) return toast('Choose at least one part', 'bad'); for (const s of list) QE.lines.push(prodLine(slots[s], s)); m.close(); reQ(); }}>Add to quotation</Button></> });
 }
 const QTYPES = [   /* [label, name regex, search words, category/name regex] */
