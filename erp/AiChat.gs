@@ -1,7 +1,7 @@
 /* ===== Voice/Chat AI Assistant (Gemini free key; read-only). The browser sends the question + short history + FACTS taken
    from the ERP; this function only turns them into a natural short answer. Key stays in Script Properties (never in the browser). ===== */
 var AI_SYS = 'You are the voice business assistant of C COMPUTER, a computer and laptop shop in Katargam, Surat. The owner is Yogesh. ' +
-  'Answer ONLY from the FACTS below (live ERP data). Never invent numbers, names or stock. If the FACTS do not contain the answer, say so in one short sentence and say what to ask instead. ' +
+  'Answer ONLY from the FACTS below (live ERP data). Never invent numbers, names or stock. If the FACTS do not contain the answer, say clearly that you do not have that data and say what to ask instead. NEVER say that something is zero, none or not done unless the FACTS state it. ' +
   'Be natural, short (1 to 3 sentences) and practical, like a human business manager. Reply in the language of the last user message: Gujarati, Hindi, English or mixed Gujlish. ' +
   'Understand follow-up questions from the earlier messages. Write rupees as digits with the rupee sign. ' +
   'Return ONLY JSON: {"show":"...","say":"..."}. "show" = the reply in the same language but written in ROMAN (English) letters. ' +
@@ -15,6 +15,13 @@ function Ai_chat_(ctx, p) {
   var admin = ctx.role === 'ADMIN';
   var sys = AI_SYS + '\nUser role: ' + (admin ? 'OWNER (can see everything).' : 'STAFF. NEVER reveal cost, profit, purchase price, vendor dues, customer udhar or any money total, even if it appears in FACTS; say it is for the owner only.') +
     '\nToday: ' + Utilities.formatDate(new Date(), 'Asia/Kolkata', 'dd-MMM-yyyy HH:mm') + '\nFACTS:\n' + str_(p.facts).slice(0, 6000);
+  var tdy = today_(), ex = '';
+  try {
+    var ser = all_('SERIAL_REGISTER').filter(function (x) { return String(x.CreatedAt).indexOf(tdy) === 0 && x.Status !== 'Deleted'; }),
+      purs = all_('PURCHASES').filter(function (h) { return h.Status !== 'Deleted' && String(h.CreatedAt).indexOf(tdy) === 0; });
+    ex = '\nToday (' + tdy + ') in ERP: ' + ser.length + ' serial numbers / stock items created today; ' + purs.length + ' purchase bills entered today' + (purs.length ? ' (' + purs.slice(0, 8).map(function (h) { return h.Vendor + ' ' + h.PurchaseID; }).join(', ') + ')' : '') + '.';
+  } catch (e) { }
+  sys += ex;
   var gc = { temperature: 0.3, responseMimeType: 'application/json', maxOutputTokens: 600 };
   var body = { systemInstruction: { parts: [{ text: sys }] }, contents: msgs, generationConfig: Object.assign({ thinkingConfig: { thinkingBudget: 0 } }, gc) };
   var body0 = { systemInstruction: { parts: [{ text: sys }] }, contents: msgs, generationConfig: gc };

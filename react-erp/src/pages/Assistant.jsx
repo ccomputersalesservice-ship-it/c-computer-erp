@@ -10,9 +10,9 @@ import { mailBills, openImport } from './PurImport.jsx';
 const AI = { close: null };
 const AI_ACT = { svnew: newJob, phquick: photoQuick, pimail: mailBills, piopen: openImport };
 const AI_W = {
-  sales: /\b(sale|sales|sell|sold|vechan|vechaan|vechyu|vechu|vechi|bikri|bechan|becha|bikra|bill)\b|વેચ|વેંચ|बिक्री|बेच|सेल/i,
+  sales: /\b(sale|sales|sell|sold|vechan|vechaan|vechyu|vechu|vechi|bikri|bechan|becha|bikra|bill)\b|વેચ|વેંચ|સેલ|बिक्री|बेच|सेल/i,
   profit: /\b(profit|nafo|nafa|naffo|munafa|munafo|kamai|kamani|margin)\b|નફો|નફા|મુનાફ|કમાણી|मुनाफ|नफा|फायदा|कमाई/i,
-  purchase: /\b(purchase|kharidi|kharid|kharidyu|buy|bought|inward)\b|ખરીદ|खरीद/i,
+  purchase: /\b(purchase|purchese|kharidi|kharid|kharidyu|buy|bought|inward)\b|ખરીદ|પરચ|પર્ચ|खरीद|पर्चेज/i,
   udhar: /\b(udhar|udhaar|udhari|baki|baaki|bakaya|pending payment|outstanding|receivable|due|dues|lena)\b|ઉધાર|બાકી|लेना|उधार|बकाया|बाकी/i,
   vendor: /\b(vendor|vendors|supplier|dealer|party|dena|aapvana|apvana|payable)\b|વેન્ડર|સપ્લાયર|આપવાના|देना|सप्लायर|वेंडर/i,
   low: /\b(low|ochho|ocho|ochha|kam|khatam|khalas|reorder|out of stock)\b|ઓછો|ઓછા|ખતમ|खत्म|कम/i,
@@ -105,7 +105,8 @@ async function aiAnswer(qq) {
     return r.rows.length ? `⚠ Ochho stock (${r.total}):<br>` + r.rows.slice(0, 15).map(x => `• ${esc(x.Name)} – ${x.stock.available} baki`).join('<br>') : '✅ Koi item ochho nathi.';
   }
   // category or product stock
-  const cat = aiCatFor(t), q = aiClean(t);
+  const cat = aiCatFor(t), q = aiClean(t), nonAscii = /[^\x00-\x7F]/.test(t);
+  if (nonAscii && !cat) return 'Mane samjanyu nahi 🙏';
   if (cat || W('stock')) {
     const rest = cat ? aiClean(q.replace(new RegExp(Object.values(AI_CAT).map(r => r.source).join('|'), 'ig'), ' ').replace(new RegExp(cat, 'ig'), ' ')) : q;
     const r = await api('stock.list', Object.assign({ size: 100 }, cat ? { category: cat } : {}, rest && rest.length > 1 ? { q: rest } : {}), { loader: false });
@@ -129,9 +130,10 @@ let AI_FC = { t: 0, v: '' };
 async function aiFacts() {   /* live ERP facts for the AI (money only for admin) */
   if (Date.now() - AI_FC.t < 60000) return AI_FC.v;
   const a = isAdmin(), o = [], safe = p => p.catch(() => null);
-  const [d, dl, ops, low] = await Promise.all([a ? safe(api('dash', { period: 'month' }, { loader: false })) : null, a ? safe(api('rep.daily', {}, { loader: false })) : null, a ? safe(api('dash.ops', { full: 1 }, { loader: false })) : null, safe(api('stock.list', { low: 1, size: 12 }, { loader: false }))]);
-  if (d && d.today) { const t = d.today.today || {}, y = d.today.yesterday || {}; o.push(`Today: sales Rs ${t.sales}, ${t.orders} orders, profit Rs ${t.profit}, purchase Rs ${t.purchase}. Yesterday: sales Rs ${y.sales}, orders ${y.orders}, profit Rs ${y.profit}, purchase Rs ${y.purchase}.`); }
-  if (d && d.cards) o.push(`This month: sales Rs ${d.cards.totalSales}, purchase Rs ${d.cards.totalPurchase}.`);
+  const [d, dl, ops, low] = await Promise.all([safe(api('dash', { period: 'month' }, { loader: false })), a ? safe(api('rep.daily', {}, { loader: false })) : null, a ? safe(api('dash.ops', { full: 1 }, { loader: false })) : null, safe(api('stock.list', { low: 1, size: 12 }, { loader: false }))]);
+  if (d && d.cards) o.push(`Catalogue: ${d.cards.totalProducts} products, total stock ${d.cards.totalStock} units.`);
+  if (a && d && d.today) { const t = d.today.today || {}, y = d.today.yesterday || {}; o.push(`Today: sales Rs ${t.sales}, ${t.orders} orders, profit Rs ${t.profit}, purchase Rs ${t.purchase}. Yesterday: sales Rs ${y.sales}, orders ${y.orders}, profit Rs ${y.profit}, purchase Rs ${y.purchase}.`); }
+  if (a && d && d.cards) o.push(`This month: sales Rs ${d.cards.totalSales}, purchase Rs ${d.cards.totalPurchase}.`);
   if (dl && dl.month) o.push(`Month profit Rs ${dl.month.profit}` + (dl.month.target ? `, target Rs ${dl.month.target}, ${dl.month.pct}% done, Rs ${dl.month.remaining} remaining, ${dl.month.daysLeft} days left.` : '.'));
   if (ops && ops.receivables) o.push(`Customer udhar total Rs ${ops.receivables.total} (${ops.receivables.count} customers): ` + (ops.receivables.rows || []).slice(0, 8).map(x => `${x.name} Rs ${x.left}`).join(', '));
   if (ops && ops.payables) o.push(`Vendor payable total Rs ${ops.payables.total} (${ops.payables.count} bills): ` + (ops.payables.rows || []).slice(0, 8).map(x => `${x.vendor} Rs ${x.left}`).join(', '));
@@ -176,12 +178,12 @@ function Chat() {
     v = String(v || '').trim(); if (!v) return;
     stopSpeak(); const hist = AI_LOG.filter(x => x.t).slice(-8).map(x => ({ r: x.me ? 'user' : 'model', t: x.t }));
     AI_LOG.push({ me: true, h: esc(v), t: v }); const row = { h: '…', t: '' }; AI_LOG.push(row); setBusy(true); bump(n => n + 1);
-    let rule = ''; try { rule = await aiAnswer(v); } catch (e) { rule = '⚠ ' + esc(e.message); }
+    const fp = aiFacts().catch(() => ''); let rule = ''; try { rule = await aiAnswer(v); } catch (e) { rule = '⚠ ' + esc(e.message); }
     const unknown = /^Mane samjanyu nahi/.test(rule), nav = /^(✅ .* kholu chhu|🔒)/.test(rule); let show = rule, say = '';
     if (!nav) {
       try {
-        const facts = (unknown ? '' : 'Answer found by the ERP for this question: ' + aiPlain(rule) + '\n') + await aiFacts();
-        const r = await api('ai.chat', { msgs: hist.concat([{ r: 'user', t: v }]), facts }, { loader: false });
+        const facts = (unknown ? '' : 'Answer found by the ERP for this question: ' + aiPlain(rule) + '\n') + await fp;
+        const body = { msgs: hist.concat([{ r: 'user', t: v }]), facts }; let r; try { r = await api('ai.chat', body, { loader: false }); } catch (e) { if (/Network/i.test(e.message)) r = await api('ai.chat', body, { loader: false }); else throw e; }
         if (r.nokey) { if (alive.current) setNeedKey(true); if (unknown) show = 'AI chalu karva mate Gemini key nakho (niche).'; }
         else { say = r.say; show = esc(r.show).replace(/\n/g, '<br>') + (!unknown && /<br>/.test(rule) ? '<details style="margin-top:6px"><summary style="cursor:pointer;opacity:.8">Vigat</summary>' + rule + '</details>' : ''); }
       } catch (e) { if (unknown) show = '⚠ ' + esc(e.message); }
