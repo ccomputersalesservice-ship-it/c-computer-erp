@@ -12,6 +12,7 @@ export const QST = ['Draft', 'Sent', 'Follow-up Required', 'Approved', 'Rejected
 const QCOL = { Draft: 'warning', Sent: 'info', 'Follow-up Required': 'warning', Approved: 'success', Rejected: 'error', Expired: 'error', Converted: 'secondary' };
 const QPill = ({ s }) => <Chip size="small" label={s} color={QCOL[s] || 'default'} sx={{ fontWeight: 700 }} />;
 const qfl = { q: '', status: '', page: 1 };
+let QPEND = null;
 const PC_SLOTS = ['Processor', 'Motherboard', 'RAM', 'SSD', 'HDD', 'Graphics Card', 'Cabinet', 'SMPS', 'Monitor', 'Keyboard', 'Mouse'];
 export const r2 = n => Math.round((Number(n) || 0) * 100) / 100;
 export const openQuote = id => go('quote', { id });
@@ -28,6 +29,13 @@ export default function Quotes() {
   return <Box>
     <PageHead title="Quotations"><Button variant="contained" startIcon={<AddIcon />} onClick={() => go('quote', { newq: 1 })}>New Quotation</Button>{a && <Button variant="outlined" onClick={qSettings}>Quotation settings</Button>}</PageHead>
     {!d ? <Skel /> : <>
+      <Box sx={{ display: 'grid', gap: 1.5, gridTemplateColumns: { xs: '1fr 1fr', md: 'repeat(4,1fr)' }, mb: 1.5 }}>
+        {[['📄', 'Total Quotations', d.total, 'linear-gradient(135deg,#0a2a6b,#0b57d0)', ''], ['⏳', 'Pending', (d.counts.Draft || 0) + (d.counts.Sent || 0) + (d.counts['Follow-up Required'] || 0), 'linear-gradient(135deg,#7a5a00,#c99700)', ''], ['✅', 'Approved', (d.counts.Approved || 0) + (d.counts.Converted || 0), 'linear-gradient(135deg,#0f6b2c,#16a34a)', 'Approved'], ['💰', 'Sales Value', a ? inr((d.values.Approved || 0) + (d.values.Converted || 0)) : '', 'linear-gradient(135deg,#3b1d7a,#7c3aed)', '']].filter(t => t[3] !== undefined && (t[1] !== 'Sales Value' || a)).map(([ic, lab, v, bg, f]) => <Box key={lab} onClick={() => f && filter(f)} sx={{ p: 2, borderRadius: 3, color: '#fff', background: bg, textAlign: 'center', cursor: f ? 'pointer' : 'default', boxShadow: '0 4px 14px rgba(0,0,0,.15)' }}><Box sx={{ fontSize: 24 }}>{ic}</Box><Typography sx={{ fontWeight: 700, fontSize: 14, opacity: .95 }}>{lab}</Typography><Typography sx={{ fontWeight: 900, fontSize: 28, lineHeight: 1.2 }}>{v}</Typography></Box>)}
+      </Box>
+      <Typography fontWeight={800} sx={{ mb: .8 }}>Quick Actions</Typography>
+      <Box sx={{ display: 'grid', gap: 1.5, gridTemplateColumns: { xs: '1fr 1fr', md: 'repeat(4,1fr)' }, mb: 2 }}>
+        {[['📝', 'New Quotation', () => go('quote', { newq: 1 })], ['📋', 'Saved Templates', () => openSavedConfigs()], ['🖥', 'PC Build', () => { QPEND = null; go('quote', { newq: 1 }); toast('Quotation ma "PC Build" button dabavo'); }], ['👥', 'Customers', () => go('customers')]].map(([ic, lab, fn]) => <Paper key={lab} variant="outlined" onClick={fn} sx={{ p: 1.5, textAlign: 'center', cursor: 'pointer', borderRadius: 3, borderColor: '#d3dcee', '&:hover': { boxShadow: '0 4px 14px rgba(11,87,208,.15)' } }}><Box sx={{ fontSize: 26 }}>{ic}</Box><Typography fontWeight={700} sx={{ color: '#0a2a6b' }}>{lab}</Typography></Paper>)}
+      </Box>
       <Box sx={{ display: 'grid', gap: 1.5, gridTemplateColumns: { xs: '1fr 1fr', md: 'repeat(4,1fr)' } }}>
         {QST.map(s => <Paper key={s} variant="outlined" onClick={() => filter(s)} sx={{ p: 1.5, cursor: 'pointer', borderLeft: `4px solid ${bc(s)}` }}><Typography variant="caption" color="text.secondary">{s}</Typography><Typography variant="h6" fontWeight={800}>{nf(d.counts[s])}</Typography>{a && <Typography variant="caption">{inr(d.values[s])}</Typography>}</Paper>)}
         {a && <Paper variant="outlined" sx={{ p: 1.5, borderLeft: '4px solid #16a34a' }}><Typography variant="caption" color="text.secondary">Conversion rate</Typography><Typography variant="h6" fontWeight={800}>{d.conversionRate}%</Typography></Paper>}
@@ -41,7 +49,7 @@ export default function Quotes() {
       <TextField size="small" select sx={{ minWidth: 180 }} value={qfl.status} onChange={e => filter(e.target.value)} SelectProps={{ displayEmpty: true }}><MenuItem value="">{LT('all')}</MenuItem>{QST.map(s => <MenuItem key={s} value={s}>{s}</MenuItem>)}</TextField>
     </Stack>
     {!list ? <Skel /> : <><DataTable rows={list.rows} onRow={x => openQuote(x.id)} empty="No quotations yet. Tap New Quotation."
-      cols={[{ h: 'Quotation', k: x => <><b>{x.id}</b><br /><small>{dtm(x.date, x.at)}</small></>, nw: true }, { h: 'Customer', k: x => <>{x.name}{x.mobile && <><br /><small>{x.mobile}</small></>}</> }, { h: 'Amount', k: x => inr(x.total), align: 'right' }]
+      cols={[{ h: 'Quotation', k: x => <><b>{x.id}</b><br /><small>{dtm(x.date, x.at)}</small></>, nw: true }, { h: 'Customer', k: x => <><b style={{ color: '#0a2a6b', cursor: 'pointer', textDecoration: 'underline dotted' }} onClick={ev => { ev.stopPropagation(); openCustHist(x.name, x.mobile); }}>{x.name}</b>{x.mobile && <><br /><small>{x.mobile}</small></>}</> }, { h: 'Amount', k: x => inr(x.total), align: 'right' }]
         .concat(a ? [{ h: 'Profit', k: x => <span style={{ color: '#16a34a' }}>{inr(x.profit)}</span>, align: 'right' }] : [])
         .concat([{ h: 'Valid until', k: x => dtm(x.validUntil) }, { h: 'By', k: x => x.by }, { h: 'Status', k: x => <Stack direction="row" gap={0.5} flexWrap="wrap"><QPill s={x.status} />{x.discStatus === 'Pending' && <Chip size="small" color="warning" label="Discount?" />}</Stack> }, { h: 'Confirm?', k: x => x.status === 'Converted' ? <Chip size="small" color="secondary" label="Sale thayu" /> : <Select size="small" displayEmpty value={['Approved', 'Rejected', 'Follow-up Required'].includes(x.status) ? x.status : ''} onClick={e => e.stopPropagation()} onChange={e => { const v = e.target.value; if (!v) return; work(async () => { const r = await api('quote.status', { id: x.id, status: v }, { rid: rid(), loader: true }); x.status = r.status; toast(v === 'Approved' ? 'Confirm thayu ✅' : v === 'Rejected' ? 'Confirm nathi thayu' : 'Follow-up ma mukyu'); re(); }); }} sx={{ minWidth: 150, fontSize: 13, bgcolor: x.status === 'Approved' ? '#dcfce7' : x.status === 'Rejected' ? '#fee2e2' : x.status === 'Follow-up Required' ? '#fef3c7' : '#fff' }}><MenuItem value="" disabled>Select karo</MenuItem><MenuItem value="Approved">✅ Confirm thayu</MenuItem><MenuItem value="Rejected">❌ Confirm nathi thayu</MenuItem><MenuItem value="Follow-up Required">⏳ Follow-up baki</MenuItem></Select> }])
         .concat(a ? [{ h: '', k: x => x.status === 'Converted' ? null : <Button size="small" color="error" variant="outlined" onClick={ev => { ev.stopPropagation(); work(async () => { if (!await confirmBox(x.id + ' (' + (x.name || '') + ') kayam mate delete karvu? Pachi pachu nahi aave.')) return; await api('quote.delete', { id: x.id }, { rid: rid(), loader: true }); toast('Deleted ' + x.id); load(); api('quote.dash', {}).then(setD, () => { }); }); }}>Delete</Button> }] : [])} />
@@ -176,7 +184,37 @@ function qPickTpl(kind) {
     const mr = {}; mr.m = openDialog('Select Configuration', () => <TplPick list={list} fin={fin} mr={mr} />, { maxWidth: 'sm', onClose: () => fin(null) });
   });
 }
-function TplPick({ list, fin, mr }) {
+function openSavedConfigs() {
+  const mr = {}; mr.m = openDialog('Saved Configurations', () => <SavedCfg mr={mr} />, { maxWidth: 'md' });
+}
+function SavedCfg({ mr }) {
+  const [list, setList] = useState(null);
+  useEffect(() => { api('quote.tpl.list', {}).then(setList, e => toast(e.message, 'bad')); }, []);
+  if (!list) return <Loading />;
+  if (!list.length) return <Box sx={{ py: 3 }}><Typography>Haju koi saved configuration nathi.</Typography><Typography variant="caption">Quotation ma parts add karo, pachi "Save as template" dabavo.</Typography></Box>;
+  return <TplPick list={list} mr={mr} fin={t => { if (t) { QPEND = t; mr.m && mr.m.close(); go('quote', { newq: 1 }); } }} useLabel="Use" />;
+}
+function openCustHist(name, mobile) {
+  openDialog('Customer Profile', () => <CustHist name={name} mobile={mobile} />, { maxWidth: 'md' });
+}
+function CustHist({ name, mobile }) {
+  const [r, setR] = useState(null);
+  useEffect(() => { api('quote.list', { q: mobile || name, status: '', page: 1 }).then(setR, e => toast(e.message, 'bad')); }, []);
+  if (!r) return <Loading />;
+  const rows = (r.rows || []).filter(x => !mobile || String(x.mobile || '').includes(String(mobile).slice(-10))), tot = rows.reduce((t, x) => t + (+x.total || 0), 0);
+  return <Box>
+    <Stack direction="row" gap={2} alignItems="center" flexWrap="wrap" sx={{ p: 1.5, borderRadius: 3, bgcolor: '#eef2fb', mb: 1.5 }}>
+      <Box sx={{ width: 56, height: 56, borderRadius: 99, bgcolor: '#0a2a6b', color: '#fff', display: 'grid', placeItems: 'center', fontSize: 26, fontWeight: 800 }}>{String(name || '?').charAt(0).toUpperCase()}</Box>
+      <Box sx={{ flex: 1 }}><Typography fontWeight={900} sx={{ fontSize: 20 }}>{name}</Typography><Typography color="text.secondary">{mobile}</Typography></Box>
+      <Box sx={{ textAlign: 'center', px: 2 }}><Typography variant="caption">Total Quotations</Typography><Typography fontWeight={900} sx={{ fontSize: 22 }}>{rows.length}</Typography></Box>
+      <Box sx={{ textAlign: 'center', px: 2 }}><Typography variant="caption">Total Value</Typography><Typography fontWeight={900} sx={{ fontSize: 22, color: '#15803d' }}>{inr(tot)}</Typography></Box>
+    </Stack>
+    <Typography fontWeight={800} sx={{ mb: .8 }}>Quotation History</Typography>
+    <DataTable rows={rows} empty="Koi quotation nathi" onRow={x => openQuote(x.id)} cols={[{ h: 'QT No.', k: x => <b>{x.id}</b> }, { h: 'Date', k: x => dtm(x.date) }, { h: 'Amount', k: x => inr(x.total), align: 'right' }, { h: 'Status', k: x => <QPill s={x.status} /> }]} />
+  </Box>;
+}
+
+function TplPick({ list, fin, mr, useLabel }) {
   const [q, setQ] = useState(''), [cat, setCat] = useState('All'), [, bump] = useState(0);
   const catOf = t => { const n = String(t.name || ''); const m = n.split(/\s[-–—]\s/); return (m.length > 1 ? m[0] : 'Other').trim() || 'Other'; };
   const cats = ['All'].concat(Array.from(new Set(list.map(catOf))));
@@ -186,7 +224,7 @@ function TplPick({ list, fin, mr }) {
     <Stack direction="row" gap={.8} flexWrap="wrap" sx={{ my: 1.2 }}>{cats.map(c => <Chip key={c} clickable onClick={() => setCat(c)} label={c === 'All' ? 'All (' + list.length + ')' : c + ' (' + list.filter(t => catOf(t) === c).length + ')'} sx={{ fontWeight: 700, bgcolor: cat === c ? '#0a2a6b' : '#eef2fb', color: cat === c ? '#fff' : '#0b1b3f' }} />)}</Stack>
     {rows.length === 0 ? <Typography color="text.secondary" sx={{ py: 2 }}>Koi configuration nathi malyu.</Typography> : <Stack gap={1}>{rows.map((t, i) => <Paper key={t.id || i} variant="outlined" sx={{ p: 1.2, borderRadius: 3, borderColor: '#d3dcee', display: 'flex', alignItems: 'center', gap: 1.2 }}>
       <Box sx={{ flex: 1, minWidth: 0 }}><Typography fontWeight={800} sx={{ color: '#0b1b3f' }}>{t.name}</Typography><Typography variant="caption" color="text.secondary">{(t.lines || []).length} items</Typography></Box>
-      <Button variant="contained" sx={{ background: 'linear-gradient(135deg,#15803d,#16a34a)', borderRadius: 2 }} onClick={() => { fin(t); mr.m && mr.m.close(); }}>Select</Button>
+      <Button variant="contained" sx={{ background: 'linear-gradient(135deg,#15803d,#16a34a)', borderRadius: 2 }} onClick={() => { fin(t); if (!useLabel) mr.m && mr.m.close(); }}>{useLabel || 'Select'}</Button>
       <Button size="small" color="error" variant="outlined" sx={{ minWidth: 0, px: 1 }} onClick={() => work(async () => { await api('quote.tpl.del', { id: t.id }, { rid: rid() }); fin(null); mr.m && mr.m.close(); toast('Deleted'); })}>🗑</Button>
     </Paper>)}</Stack>}
   </Box>;
@@ -298,6 +336,7 @@ export function Quote({ params }) {
       if (q) qBkRestore(); QE.stateCode = cfg.state; QE.maxDisc = cfg.maxDiscPct; if (!q) QE.gstRate = cfg.gstRate; QE._fd = QE.followDate || ''; QE._fn = QE.followNote || '';
       const ids = QE.lines.map(qPhId).filter(x => x && !/^data:/.test(x)); if (ids.length) loadThumbs(ids).then(() => reQ(), () => { });
       setReady(true); qPreload();
+      if (!q && QPEND) { const t = QPEND; QPEND = null; api('quote.prod', { ids: t.lines.map(l => l.productId) }).then(r => { t.lines.forEach(l => { const p = r.find(x => x.productId === l.productId); if (p) QE.lines.push(prodLine(p, l.part, l.qty)); }); reQ(); toast('Configuration add thayu - aaj na bhav sathe'); }, e => toast(e.message, 'bad')); }
     });
     const iv = setInterval(qDraftSave, 1500), sv = () => qDraftSave();
     document.addEventListener('visibilitychange', sv); window.addEventListener('pagehide', sv);
