@@ -173,8 +173,23 @@ function qPickTpl(kind) {
     let list; try { list = (await api('quote.tpl.list', {})).filter(t => !kind || t.kind === kind); } catch (e) { toast(e.message, 'bad'); return res(null); }
     if (!list.length) { toast('No saved templates yet'); return res(null); }
     let done = false; const fin = v => { if (done) return; done = true; res(v); };
-    const m = openDialog('Choose template', () => <Stack divider={<Divider />}>{list.map((t, i) => <Stack key={i} direction="row" justifyContent="space-between" alignItems="center" sx={{ py: 1 }}><b>{t.name}</b><Stack direction="row" gap={1}><Button size="small" variant="contained" onClick={() => { fin(t); m.close(); }}>Use</Button><Button size="small" color="error" variant="outlined" onClick={() => work(async () => { await api('quote.tpl.del', { id: t.id }, { rid: rid() }); fin(null); m.close(); toast('Deleted'); })}>Delete</Button></Stack></Stack>)}</Stack>, { maxWidth: 'sm', onClose: () => fin(null) });
+    const mr = {}; mr.m = openDialog('Select Configuration', () => <TplPick list={list} fin={fin} mr={mr} />, { maxWidth: 'sm', onClose: () => fin(null) });
   });
+}
+function TplPick({ list, fin, mr }) {
+  const [q, setQ] = useState(''), [cat, setCat] = useState('All'), [, bump] = useState(0);
+  const catOf = t => { const n = String(t.name || ''); const m = n.split(/\s[-–—]\s/); return (m.length > 1 ? m[0] : 'Other').trim() || 'Other'; };
+  const cats = ['All'].concat(Array.from(new Set(list.map(catOf))));
+  const rows = list.filter(t => (cat === 'All' || catOf(t) === cat) && (!q.trim() || String(t.name).toLowerCase().includes(q.trim().toLowerCase())));
+  return <Box>
+    <TextField fullWidth autoFocus placeholder="🔍  Search configuration (e.g. Diamond, Editing...)" value={q} onChange={e => setQ(e.target.value)} />
+    <Stack direction="row" gap={.8} flexWrap="wrap" sx={{ my: 1.2 }}>{cats.map(c => <Chip key={c} clickable onClick={() => setCat(c)} label={c === 'All' ? 'All (' + list.length + ')' : c + ' (' + list.filter(t => catOf(t) === c).length + ')'} sx={{ fontWeight: 700, bgcolor: cat === c ? '#0a2a6b' : '#eef2fb', color: cat === c ? '#fff' : '#0b1b3f' }} />)}</Stack>
+    {rows.length === 0 ? <Typography color="text.secondary" sx={{ py: 2 }}>Koi configuration nathi malyu.</Typography> : <Stack gap={1}>{rows.map((t, i) => <Paper key={t.id || i} variant="outlined" sx={{ p: 1.2, borderRadius: 3, borderColor: '#d3dcee', display: 'flex', alignItems: 'center', gap: 1.2 }}>
+      <Box sx={{ flex: 1, minWidth: 0 }}><Typography fontWeight={800} sx={{ color: '#0b1b3f' }}>{t.name}</Typography><Typography variant="caption" color="text.secondary">{(t.lines || []).length} items</Typography></Box>
+      <Button variant="contained" sx={{ background: 'linear-gradient(135deg,#15803d,#16a34a)', borderRadius: 2 }} onClick={() => { fin(t); mr.m && mr.m.close(); }}>Select</Button>
+      <Button size="small" color="error" variant="outlined" sx={{ minWidth: 0, px: 1 }} onClick={() => work(async () => { await api('quote.tpl.del', { id: t.id }, { rid: rid() }); fin(null); mr.m && mr.m.close(); toast('Deleted'); })}>🗑</Button>
+    </Paper>)}</Stack>}
+  </Box>;
 }
 const qtpl = () => work(async () => { const t = await qPickTpl(''); if (!t) return; const r = await api('quote.prod', { ids: t.lines.map(l => l.productId) }); t.lines.forEach(l => { const p = r.find(x => x.productId === l.productId); if (p) QE.lines.push(prodLine(p, l.part, l.qty)); }); reQ(); toast('Template added with today\'s prices'); });
 const qsavetpl = () => work(async () => { const ls = QE.lines.filter(l => l.productId); if (!ls.length) return toast('Add catalogue products first', 'bad'); const n = await promptBox('Save as template', 'Template name'); if (!n) return; await api('quote.tpl.save', { name: n, kind: 'Favourite', lines: ls.map(l => ({ productId: l.productId, part: l.part, qty: l.qty })) }, { rid: rid(), loader: true }); toast('Template saved'); });
