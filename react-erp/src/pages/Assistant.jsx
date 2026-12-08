@@ -1,7 +1,7 @@
 /* ===== C COMPUTER AI Assistant (free: rules on your own ERP data + Chrome voice). Read-only. Same rules as JS_Assistant.html ===== */
 import React, { useEffect, useRef, useState } from 'react';
 import { Box, Button, MenuItem, Select, Stack, TextField, Alert } from '@mui/material';
-import { api, S, inr, esc, isAdmin, toast } from '../lib/core.js';
+import { api, S, inr, esc, isAdmin, toast, rid } from '../lib/core.js';
 import { openDialog } from '../lib/ui.jsx';
 import { go, navItems } from '../lib/nav.js';
 import { newJob } from './Service.jsx';
@@ -123,35 +123,99 @@ async function aiAnswer(qq) {
 }
 const aiHelp = () => 'Aavu kaho:<br>• <b>Service kholo</b> · POS kholo · Quotation kholo · <b>Navo job</b> · Photo vagar na · Mail bills<br>• Aaj nu vechan? · Aaj no nafo? · Gaikale nu vechan?<br>• Aa mahine nu vechan / nafo? · Gaya mahine?<br>• Ketla laptop chhe? · Dell 5420 ketla chhe? · Kul stock?<br>• Ochho stock? · Udhar ketlu baki? · Vendor ne ketla aapvana?';
 const AI_CHIPS = [['🛠 Service kholo', 'service kholo'], ['➕ Navo job', 'navo job'], ['🧾 POS kholo', 'pos kholo'], ['Aaj nu vechan', 'aaj nu vechan'], ['Aaj no nafo', 'aaj no nafo'], ['Aa mahino', 'aa mahine nu vechan ane nafo'], ['Laptop ketla?', 'ketla laptop che'], ['Kul stock', 'kul stock'], ['Ochho stock', 'ochho stock'], ['Udhar baki', 'udhar ketlu baki'], ['Vendor baki', 'vendor ne ketla aapvana baki']];
+const AI_LOG = [];   /* conversation history (kept while the app is open) */
+const aiPlain = h => String(h || '').replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"');
+let AI_FC = { t: 0, v: '' };
+async function aiFacts() {   /* live ERP facts for the AI (money only for admin) */
+  if (Date.now() - AI_FC.t < 60000) return AI_FC.v;
+  const a = isAdmin(), o = [], safe = p => p.catch(() => null);
+  const [d, dl, ops, low] = await Promise.all([a ? safe(api('dash', { period: 'month' }, { loader: false })) : null, a ? safe(api('rep.daily', {}, { loader: false })) : null, a ? safe(api('dash.ops', { full: 1 }, { loader: false })) : null, safe(api('stock.list', { low: 1, size: 12 }, { loader: false }))]);
+  if (d && d.today) { const t = d.today.today || {}, y = d.today.yesterday || {}; o.push(`Today: sales Rs ${t.sales}, ${t.orders} orders, profit Rs ${t.profit}, purchase Rs ${t.purchase}. Yesterday: sales Rs ${y.sales}, orders ${y.orders}, profit Rs ${y.profit}, purchase Rs ${y.purchase}.`); }
+  if (d && d.cards) o.push(`This month: sales Rs ${d.cards.totalSales}, purchase Rs ${d.cards.totalPurchase}.`);
+  if (dl && dl.month) o.push(`Month profit Rs ${dl.month.profit}` + (dl.month.target ? `, target Rs ${dl.month.target}, ${dl.month.pct}% done, Rs ${dl.month.remaining} remaining, ${dl.month.daysLeft} days left.` : '.'));
+  if (ops && ops.receivables) o.push(`Customer udhar total Rs ${ops.receivables.total} (${ops.receivables.count} customers): ` + (ops.receivables.rows || []).slice(0, 8).map(x => `${x.name} Rs ${x.left}`).join(', '));
+  if (ops && ops.payables) o.push(`Vendor payable total Rs ${ops.payables.total} (${ops.payables.count} bills): ` + (ops.payables.rows || []).slice(0, 8).map(x => `${x.vendor} Rs ${x.left}`).join(', '));
+  if (low && low.rows) o.push(`Low stock items (${low.total}): ` + low.rows.slice(0, 12).map(x => `${x.Name} ${x.stock.available}`).join(', '));
+  AI_FC = { t: Date.now(), v: o.join('\n') }; return AI_FC.v;
+}
+const aiLangOf = t => /[઀-૿]/.test(t) ? 'gu-IN' : /[ऀ-ॿ]/.test(t) ? 'hi-IN' : 'en-IN';
+const AI_BARS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
 function Chat() {
-  const sr = window.SpeechRecognition || window.webkitSpeechRecognition;
-  const [log, setLog] = useState([]), [q, setQ] = useState(''), [lang, setLang] = useState(() => { try { return localStorage.getItem('ccAiLang') || 'gu-IN'; } catch (e) { return 'gu-IN'; } }), [mic, setMic] = useState(false);
-  const box = useRef(null);
-  useEffect(() => { if (box.current) box.current.scrollTop = box.current.scrollHeight; }, [log]);
-  const ask = async v => {
-    if (!String(v || '').trim()) return;
-    const id = Date.now() + Math.random();
-    setLog(l => l.concat([{ me: true, h: esc(v) }, { id, h: '…' }]));
-    let h; try { h = await aiAnswer(v); } catch (e) { h = '⚠ ' + esc(e.message); }
-    setLog(l => l.map(x => x.id === id ? { ...x, h } : x));
-  };
+  const sr = window.SpeechRecognition || window.webkitSpeechRecognition, ss = window.speechSynthesis;
+  const ld = (k, d) => { try { const v = localStorage.getItem(k); return v === null ? d : v; } catch (e) { return d; } };
+  const [, bump] = useState(0), [q, setQ] = useState(''), [lang, setLang] = useState(() => ld('ccAiLang', 'gu-IN')), [mic, setMic] = useState(false), [interim, setInterim] = useState(''), [speaking, setSpeaking] = useState(false), [busy, setBusy] = useState(false);
+  const [mute, setMute] = useState(() => ld('ccAiMute', '0') === '1'), [rate, setRate] = useState(() => +ld('ccAiRate', '1')), [cont, setCont] = useState(() => ld('ccAiCont', '0') === '1'), [needKey, setNeedKey] = useState(false), [kv, setKv] = useState(''), [noVoice, setNoVoice] = useState(false);
+  const box = useRef(null), rec = useRef(null), alive = useRef(true), contR = useRef(cont), muteR = useRef(mute), rateR = useRef(rate), langR = useRef(lang);
+  contR.current = cont; muteR.current = mute; rateR.current = rate; langR.current = lang;
+  const sv = (k, v) => { try { localStorage.setItem(k, v); } catch (e) { } };
+  useEffect(() => { if (box.current) box.current.scrollTop = box.current.scrollHeight; }, [AI_LOG.length, busy, interim]);
+  useEffect(() => { alive.current = true; return () => { alive.current = false; try { ss && ss.cancel(); } catch (e) { } try { rec.current && rec.current.abort(); } catch (e) { } }; }, []);
+  const stopSpeak = () => { try { ss && ss.cancel(); } catch (e) { } setSpeaking(false); };
   const listen = () => {
-    const rec = new sr(); rec.lang = lang; rec.interimResults = false; rec.maxAlternatives = 1;
-    try { localStorage.setItem('ccAiLang', lang); } catch (e) { }
-    setMic(true); rec.onresult = e => ask(e.results[0][0].transcript);
-    rec.onerror = e => toast(e.error === 'not-allowed' ? 'Mic ni permission aapo (Allow)' : 'Avaj na sambhlayo, farithi bolo', 'bad');
-    rec.onend = () => setMic(false); rec.start();
+    if (!sr) return toast('Aa browser ma bolvanu nathi. Chrome vapro.', 'bad');
+    stopSpeak(); try { rec.current && rec.current.abort(); } catch (e) { }
+    const r = new sr(); rec.current = r; r.lang = langR.current; r.interimResults = true; r.continuous = false; r.maxAlternatives = 1; let fin = '', last = '';
+    sv('ccAiLang', langR.current); setMic(true); setInterim('');
+    r.onresult = e => { let it = ''; for (let i = e.resultIndex; i < e.results.length; i++) { const x = e.results[i]; if (x.isFinal) fin += x[0].transcript; else it += x[0].transcript; } last = fin + it; if (alive.current) setInterim(last); };
+    r.onerror = e => { if (e.error === 'not-allowed') toast('Mic ni permission aapo (Allow)', 'bad'); else if (e.error !== 'aborted' && e.error !== 'no-speech') toast('Avaj na sambhlayo, farithi bolo', 'bad'); };
+    r.onend = () => { if (!alive.current) return; setMic(false); setInterim(''); const v = (fin || last).trim(); if (v) ask(v); };
+    try { r.start(); } catch (e) { setMic(false); }
   };
-  return <Box>
-    <Box ref={box} sx={{ maxHeight: '50vh', overflow: 'auto', display: 'flex', flexDirection: 'column', gap: 1 }}>
-      <Alert severity="info">Namaste! Gujarati, Hindi ke English ma puchho – lakhi ne ke 🎤 boli ne.</Alert>
-      {log.map((x, i) => <Box key={i} sx={{ alignSelf: x.me ? 'flex-end' : 'flex-start', bgcolor: x.me ? '#0b1f4b' : '#f1f5f9', color: x.me ? '#fff' : '#0f172a', px: 1.5, py: 1, borderRadius: 3, maxWidth: '90%', lineHeight: 1.5 }} dangerouslySetInnerHTML={{ __html: x.h }} />)}
+  const afterAnswer = () => { if (alive.current && contR.current && sr) setTimeout(() => alive.current && contR.current && listen(), 400); };
+  const speak = (text, done) => {
+    if (!ss || muteR.current || !text) return done && done();
+    try {
+      ss.cancel(); const L = aiLangOf(text), u = new SpeechSynthesisUtterance(text); u.lang = L; u.rate = rateR.current;
+      const vs = ss.getVoices() || [], v = vs.find(x => String(x.lang).replace('_', '-').toLowerCase().startsWith(L.slice(0, 2).toLowerCase()) && String(x.lang).replace('_', '-').toLowerCase().includes(L.slice(3).toLowerCase())) || vs.find(x => String(x.lang).toLowerCase().startsWith(L.slice(0, 2)));
+      if (v) u.voice = v; else if (vs.length && L !== 'en-IN') setNoVoice(true);
+      u.onstart = () => alive.current && setSpeaking(true); u.onend = u.onerror = () => { if (alive.current) setSpeaking(false); done && done(); };
+      ss.speak(u);
+    } catch (e) { done && done(); }
+  };
+  const ask = async v => {
+    v = String(v || '').trim(); if (!v) return;
+    stopSpeak(); const hist = AI_LOG.filter(x => x.t).slice(-8).map(x => ({ r: x.me ? 'user' : 'model', t: x.t }));
+    AI_LOG.push({ me: true, h: esc(v), t: v }); const row = { h: '…', t: '' }; AI_LOG.push(row); setBusy(true); bump(n => n + 1);
+    let rule = ''; try { rule = await aiAnswer(v); } catch (e) { rule = '⚠ ' + esc(e.message); }
+    const unknown = /^Mane samjanyu nahi/.test(rule), nav = /^(✅ .* kholu chhu|🔒)/.test(rule); let show = rule, say = '';
+    if (!nav) {
+      try {
+        const facts = (unknown ? '' : 'Answer found by the ERP for this question: ' + aiPlain(rule) + '\n') + await aiFacts();
+        const r = await api('ai.chat', { msgs: hist.concat([{ r: 'user', t: v }]), facts }, { loader: false });
+        if (r.nokey) { if (alive.current) setNeedKey(true); if (unknown) show = 'AI chalu karva mate Gemini key nakho (niche).'; }
+        else { say = r.say; show = esc(r.show).replace(/\n/g, '<br>') + (!unknown && /<br>/.test(rule) ? '<details style="margin-top:6px"><summary style="cursor:pointer;opacity:.8">Vigat</summary>' + rule + '</details>' : ''); }
+      } catch (e) { if (unknown) show = '⚠ ' + esc(e.message); }
+    }
+    row.h = show; row.t = aiPlain(show).slice(0, 700); setBusy(false); if (alive.current) bump(n => n + 1);
+    if (say && !nav) speak(say, afterAnswer); else afterAnswer();
+  };
+  const saveKey = async () => { try { await api('ai.key.save', { key: kv.trim() }, { rid: rid(), loader: true }); setKv(''); setNeedKey(false); toast('AI key save thai. Farithi puchho.'); } catch (e) { toast(e.message, 'bad'); } };
+  const NV = '#07122b', NB = '#38bdf8';
+  return <Box sx={{ bgcolor: NV, color: '#e6f0ff', borderRadius: 3, p: 1.5, '@keyframes ccw': { '0%,100%': { height: '6px' }, '50%': { height: '30px' } } }}>
+    <Box ref={box} sx={{ height: '42vh', overflow: 'auto', display: 'flex', flexDirection: 'column', gap: 1, pr: .5 }}>
+      <Box sx={{ border: '1px solid #1e3a8a', borderRadius: 2, px: 1.5, py: 1, fontSize: 14, color: '#9ec5ff' }}>Namaste Yogesh! Gujarati, Hindi ke English ma puchho — lakhi ne ke 🎤 boli ne.</Box>
+      {AI_LOG.map((x, i) => <Box key={i} sx={{ alignSelf: x.me ? 'flex-end' : 'flex-start', background: x.me ? 'linear-gradient(135deg,#0ea5e9,#2563eb)' : '#0f1f45', border: x.me ? 'none' : '1px solid #1e3a8a', color: '#fff', px: 1.5, py: 1, borderRadius: 3, maxWidth: '92%', lineHeight: 1.5, fontSize: 15 }} dangerouslySetInnerHTML={{ __html: x.h }} />)}
+      {interim && <Box sx={{ alignSelf: 'flex-end', border: `1px dashed ${NB}`, color: NB, px: 1.5, py: .8, borderRadius: 3, maxWidth: '92%' }}>🎤 {interim}</Box>}
     </Box>
-    <Stack direction="row" flexWrap="wrap" gap={.8} sx={{ my: 1.5 }}>{AI_CHIPS.filter(c => isAdmin() || !/vechan|nafo|mahino|baki/.test(c[1])).map(c => <Button key={c[1]} size="small" variant="outlined" onClick={() => ask(c[1])}>{c[0]}</Button>)}</Stack>
-    <TextField fullWidth autoFocus placeholder="Lakho: service kholo / aaj nu vechan" autoComplete="off" value={q} onChange={e => setQ(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') { ask(q); setQ(''); } }} sx={{ mb: 1 }} />
-    <Stack direction="row" gap={1} alignItems="center">
-      {sr && <><Select size="small" value={lang} onChange={e => setLang(e.target.value)}><MenuItem value="gu-IN">ગુજ</MenuItem><MenuItem value="hi-IN">हिं</MenuItem><MenuItem value="en-IN">Eng</MenuItem></Select><Button fullWidth variant="outlined" onClick={listen}>{mic ? '🔴' : '🎤 Bolo'}</Button></>}
-      <Button variant="contained" onClick={() => { ask(q); setQ(''); }}>➤ Moklo</Button>
+    {(mic || speaking) && <Stack direction="row" gap={.5} justifyContent="center" alignItems="center" sx={{ height: 36, my: .5 }}>{AI_BARS.map(k => <Box key={k} sx={{ width: 5, borderRadius: 3, bgcolor: mic ? NB : '#22c55e', height: '6px', animation: `ccw ${0.6 + (k % 4) * .15}s ease-in-out ${k * .05}s infinite` }} />)}<Box sx={{ ml: 1, fontSize: 13, color: mic ? NB : '#86efac' }}>{mic ? 'Sambhlu chhu…' : 'Bolu chhu…'}</Box></Stack>}
+    {needKey && <Box sx={{ my: 1, p: 1.2, border: '1px solid #f59e0b', borderRadius: 2 }}>
+      {isAdmin() ? <><Box sx={{ fontSize: 13, mb: .8 }}>Natural AI mate free Gemini key ek var nakho (aistudio.google.com/apikey ma free banay):</Box><Stack direction="row" gap={1}><TextField size="small" fullWidth type="password" autoComplete="off" placeholder="Key paste karo (Ctrl+V)" value={kv} onChange={e => setKv(e.target.value)} sx={{ input: { color: '#fff' } }} /><Button variant="contained" onClick={saveKey} disabled={!kv.trim()}>Save</Button></Stack></> : <Box sx={{ fontSize: 13 }}>AI chalu karva Owner e Gemini key nakhvi padse.</Box>}</Box>}
+    {noVoice && <Alert severity="warning" sx={{ my: 1 }} onClose={() => setNoVoice(false)}>Aa device ma Gujarati avaj nathi. Phone: Settings → Text-to-speech → Gujarati download karo. Tya sudhi jawab lakhelo dekhase.</Alert>}
+    <Stack direction="row" flexWrap="wrap" gap={.8} sx={{ my: 1 }}>{AI_CHIPS.filter(c => isAdmin() || !/vechan|nafo|mahino|baki/.test(c[1])).map(c => <Button key={c[1]} size="small" variant="outlined" onClick={() => ask(c[1])} sx={{ color: '#9ec5ff', borderColor: '#1e3a8a' }}>{c[0]}</Button>)}</Stack>
+    <Stack direction="row" gap={1} sx={{ mb: 1 }}>
+      <TextField fullWidth size="small" placeholder="Lakho: aaje ketlu sales thayu?" autoComplete="off" value={q} onChange={e => setQ(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') { ask(q); setQ(''); } }} sx={{ input: { color: '#fff' }, '& fieldset': { borderColor: '#1e3a8a' } }} />
+      <Button variant="contained" onClick={() => { ask(q); setQ(''); }}>➤</Button>
+    </Stack>
+    <Stack direction="row" gap={1} alignItems="center" flexWrap="wrap">
+      {sr && <Button variant="contained" onClick={() => mic ? (() => { try { rec.current && rec.current.stop(); } catch (e) { } })() : listen()} sx={{ flex: 1, minWidth: 130, py: 1.2, fontSize: 16, background: mic ? '#dc2626' : 'linear-gradient(135deg,#0ea5e9,#2563eb)', boxShadow: `0 0 14px ${NB}` }}>{mic ? '⏹ Bandh (sambhlu chhu)' : '🎤 Bolo'}</Button>}
+      {speaking && <Button variant="outlined" color="warning" onClick={stopSpeak}>⏹ Avaj bandh</Button>}
+      <Select size="small" value={lang} onChange={e => { setLang(e.target.value); sv('ccAiLang', e.target.value); }} sx={{ color: '#fff', '& fieldset': { borderColor: '#1e3a8a' } }}><MenuItem value="gu-IN">ગુજ</MenuItem><MenuItem value="hi-IN">हिं</MenuItem><MenuItem value="en-IN">Eng</MenuItem></Select>
+    </Stack>
+    <Stack direction="row" gap={1} alignItems="center" flexWrap="wrap" sx={{ mt: 1, fontSize: 13 }}>
+      <Button size="small" variant={mute ? 'contained' : 'outlined'} color={mute ? 'error' : 'info'} onClick={() => { const m = !mute; setMute(m); sv('ccAiMute', m ? '1' : '0'); if (m) stopSpeak(); }}>{mute ? '🔇 Mute' : '🔊 Avaj chalu'}</Button>
+      <Select size="small" value={rate} onChange={e => { setRate(+e.target.value); sv('ccAiRate', e.target.value); }} sx={{ color: '#fff', fontSize: 13, '& fieldset': { borderColor: '#1e3a8a' } }}><MenuItem value={0.8}>Dhimu</MenuItem><MenuItem value={1}>Normal</MenuItem><MenuItem value={1.25}>Jadapi</MenuItem></Select>
+      <Button size="small" variant={cont ? 'contained' : 'outlined'} onClick={() => { const c = !cont; setCont(c); sv('ccAiCont', c ? '1' : '0'); }}>{cont ? '🔁 Satat vaat: ON' : '🔁 Satat vaat: OFF'}</Button>
+      <Button size="small" variant="text" onClick={() => { AI_LOG.length = 0; stopSpeak(); bump(n => n + 1); }} sx={{ color: '#9ec5ff' }}>🗑 Clear</Button>
     </Stack>
   </Box>;
 }

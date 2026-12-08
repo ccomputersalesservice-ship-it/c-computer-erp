@@ -192,6 +192,7 @@ function routes_() {
     'rpl.photo':      { r: 'USER',   f: Rpl_photo_ },
     'ai.key.save':    { r: 'ADMIN',  w: true, f: Ai_keySave_ },
     'ai.key.status':  { r: 'ADMIN',  f: Ai_keyStatus_ },
+    'ai.chat':        { r: 'USER',   f: Ai_chat_ },
     'pur.scan':       { r: 'USER',   f: Scan_bill_ },
     'cust.search':    { r: 'USER',   f: Cust_search_ },
     'cust.list':      { r: 'USER',   f: Cust_list_ },
