@@ -229,8 +229,13 @@ function TplPick({ list, fin, mr, useLabel }) {
     </Paper>)}</Stack>}
   </Box>;
 }
-const qtpl = () => work(async () => { const t = await qPickTpl(''); if (!t) return; const r = await api('quote.prod', { ids: t.lines.map(l => l.productId) }); t.lines.forEach(l => { const p = r.find(x => x.productId === l.productId); if (p) QE.lines.push(prodLine(p, l.part, l.qty)); }); reQ(); toast('Template added with today\'s prices'); });
-const qsavetpl = () => work(async () => { const ls = QE.lines.filter(l => l.productId); if (!ls.length) return toast('Add catalogue products first', 'bad'); const n = await promptBox('Save as template', 'Template name'); if (!n) return; await api('quote.tpl.save', { name: n, kind: 'Favourite', lines: ls.map(l => ({ productId: l.productId, part: l.part, qty: l.qty })) }, { rid: rid(), loader: true }); toast('Template saved'); });
+async function tplApply(t) {
+  const ids = t.lines.filter(l => l.productId).map(l => l.productId); const r = ids.length ? await api('quote.prod', { ids }) : [];
+  t.lines.forEach(l => { if (l.productId) { const p = r.find(x => x.productId === l.productId); if (p) QE.lines.push(prodLine(p, l.part, l.qty)); } else QE.lines.push({ kind: 'Custom', part: '', productId: '', name: l.name || '', brand: '', model: '', spec: l.spec || '', qty: +l.qty || 1, unitPrice: +l.price || 0, lineDisc: 0, gstRate: '', cost: 0 }); });
+  reQ();
+}
+const qtpl = () => work(async () => { const t = await qPickTpl(''); if (!t) return; await tplApply(t); toast('Template added with today\'s prices'); });
+const qsavetpl = () => work(async () => { const ls = QE.lines.filter(l => l.productId || String(l.name || '').trim()); if (!ls.length) return toast('Pehla product add karo', 'bad'); const n = await promptBox('Save as template', 'Template name'); if (!n) return; await api('quote.tpl.save', { name: n, kind: 'Favourite', lines: ls.map(l => ({ productId: l.productId, part: l.part, qty: l.qty, name: l.name, spec: l.spec, price: l.unitPrice })) }, { rid: rid(), loader: true }); toast('Template saved'); });
 function qpc() {
   const slots = {}; let paint = () => { };
   const Body = () => { const [, setN] = useState(0); paint = () => setN(n => n + 1); let t = 0; PC_SLOTS.forEach(s => { if (slots[s]) t += slots[s].sellPrice * (slots[s].qty || 1); });
@@ -336,7 +341,7 @@ export function Quote({ params }) {
       if (q) qBkRestore(); QE.stateCode = cfg.state; QE.maxDisc = cfg.maxDiscPct; if (!q) QE.gstRate = cfg.gstRate; QE._fd = QE.followDate || ''; QE._fn = QE.followNote || '';
       const ids = QE.lines.map(qPhId).filter(x => x && !/^data:/.test(x)); if (ids.length) loadThumbs(ids).then(() => reQ(), () => { });
       setReady(true); qPreload();
-      if (!q && QPEND) { const t = QPEND; QPEND = null; api('quote.prod', { ids: t.lines.map(l => l.productId) }).then(r => { t.lines.forEach(l => { const p = r.find(x => x.productId === l.productId); if (p) QE.lines.push(prodLine(p, l.part, l.qty)); }); reQ(); toast('Configuration add thayu - aaj na bhav sathe'); }, e => toast(e.message, 'bad')); }
+      if (!q && QPEND) { const t = QPEND; QPEND = null; tplApply(t).then(() => toast('Configuration add thayu'), e => toast(e.message, 'bad')); }
     });
     const iv = setInterval(qDraftSave, 1500), sv = () => qDraftSave();
     document.addEventListener('visibilitychange', sv); window.addEventListener('pagehide', sv);

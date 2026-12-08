@@ -275,8 +275,8 @@ function Q_tpl_list_(ctx, p) {
 }
 function Q_tpl_save_(ctx, p) {
   var name = str_(p.name); must_(name.length >= 2, 'Enter a template name.');
-  var src = (p.lines || []).filter(function (l) { return l.productId; }).slice(0, 40); must_(src.length, 'Add at least one catalogue product.');
-  var slim = src.map(function (l) { return { productId: str_(l.productId), part: str_(l.part).slice(0, 30), qty: Math.max(1, num_(l.qty)) }; });
+  var src = (p.lines || []).filter(function (l) { return l.productId || str_(l.name); }).slice(0, 40); must_(src.length, 'Add at least one line.');
+  var slim = src.map(function (l) { return l.productId ? { productId: str_(l.productId), part: str_(l.part).slice(0, 30), qty: Math.max(1, num_(l.qty)) } : { productId: '', name: str_(l.name).slice(0, 120), spec: str_(l.spec).slice(0, 200), qty: Math.max(1, num_(l.qty)), price: Math.max(0, num_(l.price)) }; });
   add_('QUOTE_TEMPLATES', { TplID: nextId_('QTP'), Name: name.slice(0, 60), Kind: str_(p.kind) === 'PC' ? 'PC' : 'Favourite', Json: JSON.stringify(slim), CreatedBy: ctx.name, CreatedAt: now_() });
   return { ok: true };
 }
