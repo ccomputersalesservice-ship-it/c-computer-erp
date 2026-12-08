@@ -225,9 +225,23 @@ function TplPick({ list, fin, mr, useLabel }) {
     {rows.length === 0 ? <Typography color="text.secondary" sx={{ py: 2 }}>Koi configuration nathi malyu.</Typography> : <Stack gap={1}>{rows.map((t, i) => <Paper key={t.id || i} variant="outlined" sx={{ p: 1.2, borderRadius: 3, borderColor: '#d3dcee', display: 'flex', alignItems: 'center', gap: 1.2 }}>
       <Box sx={{ flex: 1, minWidth: 0 }}><Typography fontWeight={800} sx={{ color: '#0b1b3f' }}>{t.name}</Typography><Typography variant="caption" color="text.secondary">{(t.lines || []).length} items</Typography></Box>
       <Button variant="contained" sx={{ background: 'linear-gradient(135deg,#15803d,#16a34a)', borderRadius: 2 }} onClick={() => { fin(t); if (!useLabel) mr.m && mr.m.close(); }}>{useLabel || 'Select'}</Button>
+      <Button size="small" variant="outlined" sx={{ minWidth: 0, px: 1 }} onClick={() => tplView(t)}>👁</Button>
       <Button size="small" color="error" variant="outlined" sx={{ minWidth: 0, px: 1 }} onClick={() => work(async () => { await api('quote.tpl.del', { id: t.id }, { rid: rid() }); fin(null); mr.m && mr.m.close(); toast('Deleted'); })}>🗑</Button>
     </Paper>)}</Stack>}
   </Box>;
+}
+async function tplView(t) {
+  const ids = (t.lines || []).filter(l => l.productId).map(l => l.productId);
+  let r = []; try { r = ids.length ? await api('quote.prod', { ids }) : []; } catch (e) { }
+  const rows = (t.lines || []).map(l => { const p = l.productId ? r.find(x => x.productId === l.productId) : null; return { n: p ? p.name : (l.name || l.part || '(product nathi malyu)'), sp: l.productId ? (l.part || '') : (l.spec || ''), q: +l.qty || 1, pr: p ? p.sellPrice : (+l.price || 0), cat: !!l.productId }; });
+  const tot = rows.reduce((a, x) => a + x.pr * x.q, 0);
+  openDialog(t.name, () => <Box>
+    <Box component="table" sx={{ width: '100%', borderCollapse: 'collapse', '& td,& th': { border: '1px solid #d3dcee', p: '6px 8px', fontSize: 13, textAlign: 'left' }, '& th': { background: '#0a2a6b', color: '#fff' } }}>
+      <thead><tr><th>#</th><th>Product / SKU</th><th>Qty</th><th>Rate</th></tr></thead>
+      <tbody>{rows.map((x, i) => <tr key={i}><td>{i + 1}</td><td><b>{x.n}</b>{x.sp ? <div style={{ color: '#667' }}>{x.sp}</div> : null}<div style={{ color: x.cat ? '#15803d' : '#b45309', fontSize: 11 }}>{x.cat ? 'Stock product (aajno bhav)' : 'Jate lakhel line'}</div></td><td>{x.q}</td><td>{inr(x.pr)}</td></tr>)}</tbody>
+    </Box>
+    <Stack direction="row" justifyContent="space-between" sx={{ pt: 1 }}><span>Total</span><b>{inr(tot)}</b></Stack>
+  </Box>, { maxWidth: 'sm' });
 }
 async function tplApply(t) {
   const ids = t.lines.filter(l => l.productId).map(l => l.productId); const r = ids.length ? await api('quote.prod', { ids }) : [];
