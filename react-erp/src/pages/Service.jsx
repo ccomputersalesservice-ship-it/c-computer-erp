@@ -55,12 +55,12 @@ export default function Service() {
 
 /* ---------- Job sticker (same as the CRM sticker: 50x25, no shop-name line, one label) ---------- */
 const STK_KEY = 'ccJobStk6';
-const stkGet = () => { try { const o = JSON.parse(localStorage.getItem(STK_KEY) || '{}'); return { w: +o.w || 50, h: +o.h || 25, sc: +o.sc || 100, rot: o.rot === 'tall' || o.rot === 'auto' ? o.rot : [90, 270].indexOf(+o.rot) >= 0 ? +o.rot : 0, ask: o.ask !== false }; } catch (e) { return { w: 50, h: 25, sc: 100, rot: 0, ask: true }; } };
+const stkGet = () => { try { const o = JSON.parse(localStorage.getItem(STK_KEY) || '{}'); return { w: +o.w || 50, h: +o.h || 25, sc: +o.sc || 100, oy: o.oy === undefined || o.oy === '' || isNaN(+o.oy) ? 2.5 : +o.oy, rot: o.rot === 'tall' || o.rot === 'auto' ? o.rot : [90, 270].indexOf(+o.rot) >= 0 ? +o.rot : 0, ask: o.ask !== false }; } catch (e) { return { w: 50, h: 25, sc: 100, oy: 2.5, rot: 0, ask: true }; } };
 function stkPrint(j, S) {
   const W = S.w, H = S.h, sc = S.sc / 100, due = Math.max(0, (j.total || 0) - (j.paid || 0)), bc = barcodeSvg(String(j.sid || ''), { style: 'display:block;margin:0 auto' }), bw = Math.min(W - 4, bc.modules * 0.375);
   const t = 'font:7.5pt Arial;line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis';
   const svg = bc.svg.replace('<svg ', `<svg style="margin:0 auto" width="${bw}mm" height="5.5mm" `);
-  const html = `<div class="lbl" style="width:${W}mm;height:${H}mm;padding:0;box-sizing:border-box;justify-content:flex-start"><div style="width:${W - 4}mm;margin:0 auto;padding-top:.8mm;transform:scale(${sc});transform-origin:top center"><div style="margin:.5mm 0">${svg}</div><div style="font:800 11pt Arial;line-height:1.1;text-align:center;letter-spacing:1px">${esc(j.sid)}</div><div style="${t}"><b>${esc(j.name)}</b> ${esc(j.phone)}</div><div style="${t}">${esc(j.device)}${j.brand ? ' - ' + esc(j.brand) : ''} | ${esc(j.date)}</div><div style="${t}">${esc(j.issue)}</div></div></div>`;
+  const html = `<div class="lbl" style="width:${W}mm;height:${H}mm;padding:0;box-sizing:border-box;justify-content:flex-start"><div style="width:${W - 4}mm;margin:0 auto;padding-top:${(0.8 + (+S.oy || 0)).toFixed(1)}mm;transform:scale(${sc});transform-origin:top center"><div style="margin:.5mm 0">${svg}</div><div style="font:800 11pt Arial;line-height:1.1;text-align:center;letter-spacing:1px">${esc(j.sid)}</div><div style="${t}"><b>${esc(j.name)}</b> ${esc(j.phone)}</div><div style="${t}">${esc(j.device)}${j.brand ? ' - ' + esc(j.brand) : ''} | ${esc(j.date)}</div><div style="${t}">${esc(j.issue)}</div></div></div>`;
   doPrint(html, [W, H, S.rot || 0]);
 }
 function stkTest(S) {
@@ -78,6 +78,7 @@ function StkForm({ S }) {
     <TextField type="number" label="Width (mm)" value={S.w} onChange={e => set('w', +e.target.value)} />
     <TextField type="number" label="Height (mm)" value={S.h} onChange={e => set('h', +e.target.value)} />
     <TextField type="number" label="Scale % (100 = normal, nanu karva 90)" value={S.sc} onChange={e => set('sc', +e.target.value)} />
+    <TextField type="number" label="Upar-niche (mm): sticker upar kapay to vadharo, niche kapay to ghatado" value={S.oy} onChange={e => set('oy', e.target.value === '' ? '' : +e.target.value)} inputProps={{ step: 0.5 }} />
     <Button variant="outlined" onClick={() => stkTest(S)}>🧪 Test sticker (border + tir) print karo</Button>
     <FormControlLabel control={<Checkbox checked={!S.ask} onChange={e => set('ask', !e.target.checked)} />} label="Aa size yaad rakho, pachhi puchhvu nahi" />
   </Stack>;
