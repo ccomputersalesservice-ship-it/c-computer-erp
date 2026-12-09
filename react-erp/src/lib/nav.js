@@ -15,7 +15,7 @@ export function navItems() {
   const a = isAdmin();
   if (isAcct()) return ACCT_MENUS;
   if (userMenus()) return userMenus();
-  const l = ['dash', 'products', 'purchase', 'pcmp', 'pos', 'sales', 'aisales', 'aipur', 'chal', 'replace', 'quotes', 'stock', 'serial', 'customers', 'orders', 'lickeys', 'build', 'brec', 'audit', 'print', 'reports', 'service', 'cash', 'tasks', 'fixed', 'crm'];
+  const l = ['dash', 'products', 'purchase', 'pcmp', 'pos', 'sales', 'aisales', 'aipur', 'chal', 'replace', 'quotes', 'stock', 'serial', 'customers', 'orders', 'build', 'brec', 'audit', 'print', 'reports', 'service', 'cash', 'tasks', 'fixed', 'crm'];
   if (!a) { l.splice(l.indexOf('aisales'), 2); l.splice(l.indexOf('chal'), 1); l.splice(l.indexOf('crm'), 1); l.splice(l.indexOf('lickeys'), 1); }
   if (a) l.push('users', 'settings');
   return l;

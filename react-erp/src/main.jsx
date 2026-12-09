@@ -26,10 +26,13 @@ import { go as __go } from './lib/nav.js'; window.ccGo = __go;
     if (busy || typeof __BUILD__ === 'undefined') return; busy = true;
     try {
       const v = (await fetch('./version.txt?t=' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.text() : '')).trim();
-      if (/^\d{10,}$/.test(v) && v !== __BUILD__ && !document.querySelector('[role=dialog]')) location.reload();
+      if (/^\d{10,}$/.test(v) && v !== __BUILD__ && !document.querySelector('[role=dialog]')) { let done = ''; try { done = sessionStorage.getItem('ccRl') || ''; } catch (e) { } if (done !== v) { try { sessionStorage.setItem('ccRl', v); } catch (e) { } location.reload(); } }
     } catch (e) { }
     busy = false;
   }
   document.addEventListener('visibilitychange', () => { if (!document.hidden) chk(); });
   setInterval(chk, 180000); setTimeout(chk, 4000);
 })();
+
+// Saved copy of the app so it opens instantly (updates itself in the background)
+if ('serviceWorker' in navigator && location.protocol === 'https:') window.addEventListener('load', () => { navigator.serviceWorker.register('./sw.js').catch(() => { }); });
