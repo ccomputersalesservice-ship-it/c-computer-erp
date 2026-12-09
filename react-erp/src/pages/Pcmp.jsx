@@ -2,11 +2,11 @@
 import React, { useEffect, useState } from 'react';
 import { Alert, Box, Button, Paper, Stack, TextField, Typography } from '@mui/material';
 import DownloadIcon from '@mui/icons-material/Download';
-import { api, inr, csvDownload, toast } from '../lib/core.js';
-import { PageHead, Skel, DataTable, Section } from '../lib/ui.jsx';
+import { api, inr, csvDownload, toast, work, rid } from '../lib/core.js';
+import { PageHead, Skel, DataTable, Section, confirmBox } from '../lib/ui.jsx';
 import { qBulkParse } from './Quotes.jsx';
 
-const PCM = { tab: 'paste', v: [{ n: '', t: '' }, { n: '', t: '' }, { n: '', t: '' }], g: 0, shown: 0 };
+const PCM = { tab: 'paste', v: [{ n: '', t: '' }, { n: '', t: '' }, { n: '', t: '' }], g: 0, shown: 0, cust: '', id: '' };
 function pcmNorm(x) { return String(x || '').toLowerCase().replace(/(\d)\s+(gb|tb|mb|gen|mhz|w|inch)\b/g, '$1$2').replace(/[^a-z0-9 ]+/g, ' ').split(/\s+/).filter(Boolean); }
 function pcmSim(a, b) { const A = new Set(a), B = new Set(b); let i = 0; A.forEach(x => { if (B.has(x)) i++; }); return i / Math.max(1, Math.max(A.size, B.size)); }
 function pcmCalc(gIn) {
@@ -25,8 +25,8 @@ export default function Pcmp() {
   const sw = t => { PCM.tab = t; setTab(t); };
   return <Box>
     <PageHead title="Price Compare" />
-    <Stack direction="row" gap={1} sx={{ mb: 2 }}><Button variant={tab === 'paste' ? 'contained' : 'outlined'} onClick={() => sw('paste')}>Paste lists &amp; compare</Button><Button variant={tab === 'hist' ? 'contained' : 'outlined'} onClick={() => sw('hist')}>Old purchase bills</Button></Stack>
-    {tab === 'paste' ? <Paste /> : <Hist />}
+    <Stack direction="row" gap={1} sx={{ mb: 2 }}><Button variant={tab === 'paste' ? 'contained' : 'outlined'} onClick={() => sw('paste')}>Paste lists &amp; compare</Button><Button variant={tab === 'hist' ? 'contained' : 'outlined'} onClick={() => sw('hist')}>Old purchase bills</Button><Button variant={tab === 'saved' ? 'contained' : 'outlined'} onClick={() => sw('saved')}>💾 Saved Compare</Button></Stack>
+    {tab === 'paste' ? <Paste goSaved={() => sw('saved')} /> : tab === 'saved' ? <Saved goPaste={() => sw('paste')} /> : <Hist />}
   </Box>;
 }
 
@@ -44,16 +44,26 @@ function Hist() {
   </Box>;
 }
 
-function Paste() {
+function Paste({ goSaved }) {
   const [, setN] = useState(0), re = () => setN(n => n + 1);
   const [res, setRes] = useState(PCM.shown ? pcmCalc(PCM.g) : null);
+  const save = () => {
+    if (PCM.cust.trim().length < 2) return toast('Customer naam lakho', 'bad');
+    if (!PCM.v.some(v => v.t.trim())) return toast('Kam se kam ek vendor ni list paste karo', 'bad');
+    work(async () => { const r = await api('pcm.save', { id: PCM.id, customer: PCM.cust.trim(), g: PCM.g, v: PCM.v.map(x => ({ n: x.n, t: x.t })) }, { rid: rid() }); PCM.id = r.id; toast('Compare save thayu ✓ ' + r.id, 'ok'); re(); });
+  };
+  const clr = () => { PCM.cust = ''; PCM.id = ''; PCM.g = 0; PCM.shown = 0; PCM.v = [{ n: '', t: '' }, { n: '', t: '' }, { n: '', t: '' }]; setRes(null); re(); };
   const go = () => { PCM.shown = 1; setRes(pcmCalc(PCM.g)); };
   return <Box>
+    <Section title="Customer">
+      <TextField fullWidth size="small" label="Customer naam *" value={PCM.cust} onChange={e => { PCM.cust = e.target.value; re(); }} />
+      {PCM.id && <Typography variant="caption" color="text.secondary">Edit chalu: {PCM.id}</Typography>}
+    </Section>
     <Section title={<>Vendor ni price list paste karo <small style={{ fontWeight: 400 }}>(dar line: product name ane chhelle price)</small></>}>
       <Stack direction="row" gap={1.5} flexWrap="wrap">{PCM.v.map((v, i) => <Box key={i} sx={{ flex: '1 1 260px' }}>
         <TextField fullWidth size="small" label={`Vendor ${i + 1} name`} placeholder={`Vendor ${i + 1}`} value={v.n} onChange={e => { v.n = e.target.value; re(); }} />
         <TextField fullWidth multiline minRows={7} sx={{ mt: 1 }} placeholder={'I5 10 GEN 2050\n16 GB RAM DDR4 8000'} value={v.t} onChange={e => { v.t = e.target.value; re(); }} /></Box>)}</Stack>
-      <Stack direction="row" gap={1.5} alignItems="center" sx={{ mt: 1.5 }}><TextField size="small" label="GST % (sab vendor par)" sx={{ maxWidth: 200 }} inputProps={{ inputMode: 'decimal' }} value={PCM.g} onChange={e => { PCM.g = e.target.value; re(); }} /><Button variant="contained" onClick={go}>Compare</Button></Stack>
+      <Stack direction="row" gap={1.5} alignItems="center" sx={{ mt: 1.5 }}><TextField size="small" label="GST % (sab vendor par)" sx={{ maxWidth: 200 }} inputProps={{ inputMode: 'decimal' }} value={PCM.g} onChange={e => { PCM.g = e.target.value; re(); }} /><Button variant="contained" onClick={go}>Compare</Button><Button variant="outlined" color="success" onClick={save}>💾 {PCM.id ? 'Update' : 'Save'}</Button><Button color="inherit" onClick={clr}>Navu</Button></Stack>
     </Section>
     <Box sx={{ mt: 2 }}><Result c={res} /></Box>
   </Box>;
@@ -71,5 +81,23 @@ function Result({ c }) {
     <Alert severity="info" sx={{ my: 1.5 }}>{full ? <>Ek j vendor thi badhu levu hoy to sauthi sasto: <b>{full[1]}</b> {inr(full[0])}. Alag alag sasta thi levathi bachat: <b>{inr(full[0] - c.bestMix)}</b>.</> : 'Koi ek vendor pase badha item nathi. Je item ma "-" chhe te te vendor pase nathi.'}</Alert>
     <CsvBtn n="price-compare.csv" h={['Item'].concat(c.act.map(nm), ['Best vendor', 'Lowest'])} rows={c.items.map(it => [it.name].concat(c.act.map(i => it.p[i] == null ? '' : it.p[i]), [it.best >= 0 ? nm(it.best) : '', it.min]))} />
     <DataTable rows={c.items} cols={cols} />
+  </Box>;
+}
+
+function Saved({ goPaste }) {
+  const [rows, setRows] = useState(null), [q, setQ] = useState(''), [n, setN] = useState(0);
+  useEffect(() => { api('pcm.list', {}, { fresh: true, loader: true }).then(r => setRows(r.rows), e => { setRows([]); toast(e.message, 'bad'); }); }, [n]);
+  if (!rows) return <Skel />;
+  const open = r => { PCM.cust = r.customer; PCM.id = r.id; PCM.g = r.g; PCM.v = [0, 1, 2].map(i => ({ n: (r.v[i] || {}).n || '', t: (r.v[i] || {}).t || '' })); PCM.shown = 1; goPaste(); };
+  const del = r => confirmBox('Aa saved compare delete karvu? ' + r.customer).then(ok => { if (ok) work(async () => { await api('pcm.del', { id: r.id }, { rid: rid() }); toast('Delete thayu'); setN(x => x + 1); }); });
+  const list = rows.filter(r => !q.trim() || (r.customer + ' ' + r.id + ' ' + r.v.map(x => x.n).join(' ')).toLowerCase().includes(q.trim().toLowerCase()));
+  return <Box>
+    <TextField size="small" placeholder="🔍 Customer / vendor search" value={q} onChange={e => setQ(e.target.value)} sx={{ mb: 1.5, minWidth: 260 }} />
+    <DataTable rows={list} empty="Haju koi compare save nathi karyu" cols={[
+      { h: 'No.', k: r => <b>{r.id}</b> },
+      { h: 'Customer', k: r => <b>{r.customer}</b> },
+      { h: 'Vendors', k: r => r.v.filter(x => x.t.trim()).map(x => x.n || 'Vendor').join(', ') },
+      { h: 'Date', k: r => r.at },
+      { h: 'Action', k: r => <Stack direction="row" gap={.5}><Button size="small" variant="contained" onClick={() => open(r)}>Kholo</Button><Button size="small" color="error" onClick={() => del(r)}>🗑</Button></Stack> }]} />
   </Box>;
 }

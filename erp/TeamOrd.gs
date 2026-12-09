@@ -43,3 +43,31 @@ function Tor_del_(ctx, p) {
   var id = t.TOID; t.TOID = '~' + id; save_('TEAM_ORDERS', t); audit_(ctx, 'TEAM_ORDER_DEL', 'TEAM_ORDERS', id, t.Customer);
   return { ok: true };
 }
+
+/* ===== Price Compare saved lists (new sheet PRICE_COMPARES; admin only) ===== */
+function Pcm_save_(ctx, p) {
+  var cu = str_(p.customer).slice(0, 80), js = JSON.stringify({ v: (p.v || []).slice(0, 3).map(function (x) { return { n: str_(x.n).slice(0, 60), t: str_(x.t).slice(0, 12000) }; }), g: str_(p.g).slice(0, 10) });
+  must_(cu.length >= 2, 'Customer naam lakho.');
+  must_(js.length < 45000, 'List bahu moti chhe.');
+  if (str_(p.id)) {
+    var t = idx_('PRICE_COMPARES', 'PCID')[str_(p.id)]; must_(t, 'Compare malyu nahi.');
+    t.Customer = cu; t.Json = js; save_('PRICE_COMPARES', t); audit_(ctx, 'PCOMPARE_EDIT', 'PRICE_COMPARES', t.PCID, cu);
+    return { id: t.PCID };
+  }
+  var id = nextId_('PCM'); add_('PRICE_COMPARES', { PCID: id, Customer: cu, Json: js, CreatedBy: ctx.name, CreatedAt: now_() });
+  audit_(ctx, 'PCOMPARE_ADD', 'PRICE_COMPARES', id, cu);
+  return { id: id };
+}
+function Pcm_list_(ctx, p) {
+  var rows = all_('PRICE_COMPARES').filter(function (r) { return String(r.PCID).charAt(0) !== '~'; }).map(function (r) {
+    var d = {}; try { d = JSON.parse(r.Json || '{}'); } catch (e) { d = {}; }
+    return { id: r.PCID, customer: r.Customer, v: d.v || [], g: d.g || 0, by: r.CreatedBy, at: String(r.CreatedAt || '').slice(0, 16) };
+  });
+  rows.sort(function (a, b) { return a.id < b.id ? 1 : -1; });
+  return { rows: rows };
+}
+function Pcm_del_(ctx, p) {
+  var t = idx_('PRICE_COMPARES', 'PCID')[str_(p.id)]; must_(t, 'Compare malyu nahi.');
+  var id = t.PCID; t.PCID = '~' + id; save_('PRICE_COMPARES', t); audit_(ctx, 'PCOMPARE_DEL', 'PRICE_COMPARES', id, t.Customer);
+  return { ok: true };
+}

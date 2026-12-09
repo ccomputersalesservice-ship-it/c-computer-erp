@@ -38,6 +38,7 @@ var SCHEMA = {
   QUOTES:          'QuoteID,QDate,ValidUntil,CustomerID,CustName,CustMobile,CustAddress,GSTNo,GstMode,TaxType,Status,Note,Terms,Format,Subtotal#,Discount#,BillDisc#,Tax#,RoundOff#,Total#,Cost#,Profit#,DiscStatus,FollowDate,FollowNote,FollowBy,CreatedBy,CreatedByID,CreatedAt,UpdatedAt,OrderID,ConvertedAt',
   QUOTE_ITEMS:     'LineID,QuoteID,Kind,Part,ProductID,Name,Brand,Model,Spec,Qty#,UnitPrice#,LineDisc#,GstRate#,Cost#,Taxable#,Tax#,Total#',
   QUOTE_TEMPLATES: 'TplID,Name,Kind,Json,CreatedBy,CreatedAt',
+  PRICE_COMPARES:  'PCID,Customer,Json,CreatedBy,CreatedAt',
   TEAM_ORDERS:     'TOID,Customer,Mobile,Type,Details,AssignedTo,OrderDate,TargetDate,Status,Serial,Config,Notes,CreatedBy,CreatedAt,UpdatedAt',
   QUOTE_LOG:       'LogID,QuoteID,DateTime,Who,Event,Detail',
   STOCKSYNC:       'SyncID,Status,RowsJson,Summary,CreatedBy,CreatedAt,ApprovedBy,ApprovedAt,Note',
@@ -69,6 +70,7 @@ var ID_DEF = {
   QTL: ['CC-QTL-', 'QUOTE_ITEMS', 'LineID'],
   QTP: ['CC-QTP-', 'QUOTE_TEMPLATES', 'TplID'],
   TOR: ['CC-TOR-', 'TEAM_ORDERS', 'TOID'],
+  PCM: ['CC-PCM-', 'PRICE_COMPARES', 'PCID'],
   QLG: ['CC-QLG-', 'QUOTE_LOG', 'LogID'],
   PHO: ['CC-PHO-', 'PRODUCT_PHOTOS', 'PhotoID'],
   MOV: ['CC-MOV-', 'STOCK_MOVEMENTS', 'MoveID'],
@@ -199,6 +201,9 @@ function routes_() {
     'tor.save':       { r: 'USER',   w: true, f: Tor_save_ },
     'tor.status':     { r: 'USER',   w: true, f: Tor_status_ },
     'tor.del':        { r: 'ADMIN',  w: true, f: Tor_del_ },
+    'pcm.list':       { r: 'ADMIN',  f: Pcm_list_ },
+    'pcm.save':       { r: 'ADMIN',  w: true, f: Pcm_save_ },
+    'pcm.del':        { r: 'ADMIN',  w: true, f: Pcm_del_ },
     'pur.scan':       { r: 'USER',   f: Scan_bill_ },
     'cust.search':    { r: 'USER',   f: Cust_search_ },
     'cust.list':      { r: 'USER',   f: Cust_list_ },
@@ -345,7 +350,7 @@ function ss_() {
 }
 function sh_(name) {
   var s = ss_().getSheetByName(name);
-  if (!s && SCHEMA[name] && (name.indexOf('QUOTE') === 0 || name.indexOf('BREC') === 0 || name.indexOf('PURIMP') === 0 || name.indexOf('STOCKSYNC') === 0 || name.indexOf('CHALLAN') === 0 || name.indexOf('REPLACE') === 0 || name.indexOf('TEAM_') === 0)) {   // quotation + build-record sheets create themselves on first use
+  if (!s && SCHEMA[name] && (name.indexOf('QUOTE') === 0 || name.indexOf('BREC') === 0 || name.indexOf('PURIMP') === 0 || name.indexOf('STOCKSYNC') === 0 || name.indexOf('CHALLAN') === 0 || name.indexOf('REPLACE') === 0 || name.indexOf('TEAM_') === 0 || name.indexOf('PRICE_') === 0)) {   // quotation + build-record sheets create themselves on first use
     s = ss_().insertSheet(name); var cols = TB[name].cols;
     if (s.getMaxColumns() < cols.length + 1) s.insertColumnsAfter(s.getMaxColumns(), cols.length + 1 - s.getMaxColumns());
     s.getRange(1, 1, 1, cols.length).setValues([cols]).setFontWeight('bold').setBackground('#0b1f4b').setFontColor('#ffffff'); s.setFrozenRows(1);
