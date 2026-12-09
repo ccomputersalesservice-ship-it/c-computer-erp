@@ -21,12 +21,13 @@ import SettingsIcon from '@mui/icons-material/SettingsOutlined';
 import SwapHorizIcon from '@mui/icons-material/SwapHoriz';
 import DocumentScannerIcon from '@mui/icons-material/DocumentScannerOutlined';
 import QrCodeScannerIcon from '@mui/icons-material/QrCodeScanner';
+import VpnKeyIcon from '@mui/icons-material/VpnKey';
 import AutoAwesomeIcon from '@mui/icons-material/AutoAwesome';
 import DesktopWindowsIcon from '@mui/icons-material/DesktopWindowsOutlined';
 
 export const NAV_ICON = {
   dash: DashboardIcon, products: Inventory2Icon, purchase: ShoppingCartIcon, sales: BarChartIcon, stock: LayersIcon, serial: ViewWeekIcon,
-  customers: PeopleIcon, service: BuildIcon, pos: PointOfSaleIcon, fixed: EventNoteIcon, tasks: EventNoteIcon, orders: BuildIcon, pcmp: CompareArrowsIcon, cash: PaymentsIcon, crm: ChatIcon,
+  customers: PeopleIcon, service: BuildIcon, pos: PointOfSaleIcon, fixed: EventNoteIcon, tasks: EventNoteIcon, orders: BuildIcon, lickeys: VpnKeyIcon, pcmp: CompareArrowsIcon, cash: PaymentsIcon, crm: ChatIcon,
   quotes: RequestQuoteIcon, quote: RequestQuoteIcon, reports: AssessmentIcon, audit: FactCheckIcon, build: MemoryIcon, brec: DesktopWindowsIcon, print: PrintIcon,
   users: AdminPanelSettingsIcon, settings: SettingsIcon, replace: SwapHorizIcon, chal: DocumentScannerIcon, scan: QrCodeScannerIcon, aisales: AutoAwesomeIcon, aipur: AutoAwesomeIcon
 };

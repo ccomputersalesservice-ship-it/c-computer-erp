@@ -1,0 +1,216 @@
+/** Sales.gs - customers and customer orders (reservation, delivery, return) */
+
+var ORDER_FLOW = {
+  Pending:    ['Reserved', 'Cancelled'],
+  Reserved:   ['Processing', 'Ready', 'Delivered', 'Cancelled'],
+  Processing: ['Ready', 'Delivered', 'Cancelled'],
+  Ready:      ['Delivered', 'Cancelled'],
+  Delivered:  ['Returned'],
+  Cancelled:  [],
+  Returned:   []
+};
+var HOLDING = { Reserved: 1, Processing: 1, Ready: 1 };   // statuses where stock is reserved
+
+function normMobile_(m) {
+  var d = String(m || '').replace(/\D/g, '');
+  if (d.length === 12 && d.indexOf('91') === 0) d = d.slice(2);
+  if (d.length === 11 && d.charAt(0) === '0') d = d.slice(1);
+  return d;
+}
+function validMobile_(d) { return /^[6-9]\d{9}$/.test(d); }
+
+function custOut_(c) { return { id: c.CustomerID, name: c.Name, mobile: c.Mobile, address: c.Address, createdAt: c.CreatedAt }; }
+function Cust_search_(ctx, p) {
+  var q = str_(p.q).toLowerCase(), d = q.replace(/\D/g, ''), out = [];
+  if (q.length < 2) return [];
+  var rows = all_('CUSTOMERS');
+  for (var i = 0; i < rows.length && out.length < 10; i++) {
+    var c = rows[i];
+    if ((d.length >= 3 && c.Mobile.indexOf(d) >= 0) || c.Name.toLowerCase().indexOf(q) >= 0) out.push(custOut_(c));
+  }
+  return out;
+}
+function Cust_list_(ctx, p) {
+  var q = str_(p.q).toLowerCase(), size = Math.min(Math.max(num_(p.size) || 25, 5), 100), page = Math.max(num_(p.page) || 1, 1);
+  var counts = {};
+  all_('SALES_ORDERS').forEach(function (o) { counts[o.CustomerID] = (counts[o.CustomerID] || 0) + 1; });
+  var rows = all_('CUSTOMERS').filter(function (c) { return !q || (c.Name + ' ' + c.Mobile + ' ' + c.CustomerID).toLowerCase().indexOf(q) >= 0; });
+  rows.sort(function (a, b) { return a.CustomerID < b.CustomerID ? 1 : -1; });
+  return { total: rows.length, page: page, size: size, rows: rows.slice((page - 1) * size, page * size).map(function (c) { var o = custOut_(c); o.orders = counts[c.CustomerID] || 0; return o; }) };
+}
+function custUpsert_(ctx, c) {
+  var mobile = normMobile_(c.mobile), name = str_(c.name);
+  must_(validMobile_(mobile), 'Enter a valid 10 digit mobile number.');
+  var existing = null;
+  all_('CUSTOMERS').forEach(function (x) { if (x.Mobile === mobile) existing = x; });
+  if (existing) {
+    if (name && name !== existing.Name) existing.Name = name;
+    if (str_(c.address)) existing.Address = str_(c.address).slice(0, 200);
+    save_('CUSTOMERS', existing);
+    return existing;
+  }
+  must_(name, 'Enter customer name.');
+  var id = nextId_('CUS');
+  audit_(ctx, 'CUSTOMER_CREATED', 'CUSTOMER', id, name);
+  return add_('CUSTOMERS', { CustomerID: id, Name: name.slice(0, 80), Mobile: mobile, Address: str_(c.address).slice(0, 200), CreatedAt: now_() });
+}
+function Cust_save_(ctx, p) { return custOut_(custUpsert_(ctx, p)); }
+
+// ---------- orders ----------
+function reserveLine_(ctx, ln, prod, orderId, it) {
+  if (prod.TrackingType === 'QTY') {
+    stockOp_(ctx, { pid: prod.ProductID, type: 'RESERVE', qty: ln.Qty, ref: orderId });
+  } else {
+    must_(it, prod.Name + ': choose the item / serial number.');
+    must_(it.ProductID === prod.ProductID, 'Serial ' + (it.MfrSerial || it.ItemID) + ' belongs to a different product.');
+    must_(it.Status === 'Available', 'Item ' + (it.MfrSerial || it.ItemID) + ' is not available (it is ' + it.Status + ').');
+    itemStatus_(it, 'Reserved', { OrderID: orderId });
+    stockOp_(ctx, { pid: prod.ProductID, type: 'RESERVE', qty: 1, itemId: it.ItemID, mfr: it.MfrSerial, ref: orderId });
+    ln.ItemID = it.ItemID; ln.MfrSerial = it.MfrSerial; save_('SALES_ITEMS', ln);
+  }
+}
+function Ord_create_(ctx, p) {
+  var status = str_(p.status) === 'Pending' ? 'Pending' : 'Reserved';
+  var lines = p.lines || [];
+  must_(lines.length >= 1 && lines.length <= 60, 'Add 1 to 60 products.');
+  var cust = null;
+  if (p.customerId) { cust = idx_('CUSTOMERS', 'CustomerID')[str_(p.customerId)]; must_(cust, 'Customer not found.'); if (p.customer && str_(p.customer.address)) { cust.Address = str_(p.customer.address); save_('CUSTOMERS', cust); } }
+  else cust = custUpsert_(ctx, p.customer || {});
+  var pmap = idx_('PRODUCT_MASTER', 'ProductID'), used = {}, clean = [], total = 0;
+  lines.forEach(function (l, i) {
+    var prod = pmap[str_(l.productId)], n = i + 1;
+    must_(prod && prod.Active === 'YES', 'Line ' + n + ': choose a product.');
+    var qty = prod.TrackingType === 'QTY' ? Math.floor(num_(l.qty)) : 1;
+    must_(qty >= 1 && qty <= 100000, 'Line ' + n + ': enter quantity.');
+    var price = ctx.role !== 'ADMIN' ? 0 : (l.unitPrice === undefined || l.unitPrice === '' ? num_(prod.SellPrice) : num_(l.unitPrice));
+    must_(price >= 0, 'Line ' + n + ': price cannot be negative.');
+    var it = null;
+    if (prod.TrackingType !== 'QTY' && str_(l.itemId)) {
+      it = findItem_(l.itemId);
+      must_(it && it.ProductID === prod.ProductID, 'Line ' + n + ': item not found for this product.');
+      must_(!used[it.ItemID], 'Item ' + (it.MfrSerial || it.ItemID) + ' is added twice.');
+      used[it.ItemID] = 1;
+    }
+    if (status === 'Reserved' && prod.TrackingType !== 'QTY') must_(it, 'Line ' + n + ': choose the serial / item for ' + prod.Name + '.');
+    clean.push({ prod: prod, qty: qty, price: price, it: it });
+    total += qty * price;
+  });
+  var oid = nextId_('ORD'), lids = nextIds_('SAL', clean.length);
+  add_('SALES_ORDERS', { OrderID: oid, CustomerID: cust.CustomerID, OrderDate: today_(), Status: status, StaffName: ctx.name, StaffID: ctx.uid, Total: total, Note: str_(p.note).slice(0, 200), UpdatedAt: now_(), CreatedAt: now_() });
+  clean.forEach(function (c, i) {
+    var ln = add_('SALES_ITEMS', { LineID: lids[i], OrderID: oid, ProductID: c.prod.ProductID, Qty: c.qty, ItemID: c.it ? c.it.ItemID : '', MfrSerial: c.it ? c.it.MfrSerial : '', UnitPrice: c.price });
+    if (status === 'Reserved') reserveLine_(ctx, ln, c.prod, oid, c.it);
+  });
+  audit_(ctx, 'ORDER_CREATED', 'ORDER', oid, cust.Name + ' ' + status);
+  return { orderId: oid, status: status, total: ctx.role === 'ADMIN' ? total : undefined };
+}
+
+function Ord_status_(ctx, p) {
+  var o = idx_('SALES_ORDERS', 'OrderID')[str_(p.orderId)];
+  must_(o, 'Order not found.');
+  var to = str_(p.status);
+  must_((ORDER_FLOW[o.Status] || []).indexOf(to) >= 0, 'Order cannot change from ' + o.Status + ' to ' + to + '.');
+  if (ctx.role !== 'ADMIN') {
+    var allowed = setting_('STAFF_ORDER_STATUSES').split(',').map(function (x) { return x.trim(); });
+    must_(to !== 'Returned' && allowed.indexOf(to) >= 0, 'Only Admin can set status ' + to + '.');
+  }
+  var lines = all_('SALES_ITEMS').filter(function (l) { return l.OrderID === o.OrderID; });
+  var pmap = idx_('PRODUCT_MASTER', 'ProductID'), assign = p.assign || {};
+  lines.forEach(function (ln) {
+    var prod = pmap[ln.ProductID], it = ln.ItemID ? findItem_(ln.ItemID) : null;
+    if (to === 'Reserved') {
+      if (prod.TrackingType !== 'QTY' && !it && assign[ln.LineID]) {
+        it = findItem_(assign[ln.LineID]);
+        must_(it, 'Item not found.');
+      }
+      reserveLine_(ctx, ln, prod, o.OrderID, it);
+    } else if (to === 'Delivered') {
+      stockOp_(ctx, { pid: ln.ProductID, type: 'DELIVER', qty: ln.Qty, itemId: ln.ItemID, mfr: ln.MfrSerial, ref: o.OrderID });
+      if (it) itemStatus_(it, 'Sold', { OrderID: o.OrderID });
+    } else if (to === 'Cancelled' && HOLDING[o.Status]) {
+      stockOp_(ctx, { pid: ln.ProductID, type: 'RELEASE', qty: ln.Qty, itemId: ln.ItemID, mfr: ln.MfrSerial, ref: o.OrderID });
+      if (it) itemStatus_(it, 'Available', { OrderID: '' });
+    } else if (to === 'Returned') {
+      stockOp_(ctx, { pid: ln.ProductID, type: 'RETURN_IN', qty: ln.Qty, itemId: ln.ItemID, mfr: ln.MfrSerial, ref: o.OrderID, note: str_(p.note) });
+      if (it) itemStatus_(it, 'Returned');
+    }
+  });
+  o.Status = to; o.UpdatedAt = now_();
+  if (str_(p.note)) o.Note = (o.Note ? o.Note + ' | ' : '') + str_(p.note).slice(0, 100);
+  save_('SALES_ORDERS', o);
+  audit_(ctx, 'ORDER_' + to.toUpperCase(), 'ORDER', o.OrderID, '');
+  return { orderId: o.OrderID, status: to };
+}
+
+// Admin removes a CANCELLED order from the lists. The record is kept (status 'Deleted') for audit; it had no stock effect because cancelling already released the stock.
+function Ord_delete_(ctx, p) {
+  var o = idx_('SALES_ORDERS', 'OrderID')[str_(p.orderId)];
+  must_(o, 'Order not found.');
+  must_(o.Status === 'Cancelled', 'Only a Cancelled order can be deleted. Cancel it first.');
+  o.Status = 'Deleted'; o.UpdatedAt = now_(); save_('SALES_ORDERS', o);
+  audit_(ctx, 'ORDER_DELETED', 'ORDER', o.OrderID, 'removed from lists (record kept)');
+  return { orderId: o.OrderID, status: 'Deleted' };
+}
+function ordersJoin_() {
+  var lines = {}, cust = idx_('CUSTOMERS', 'CustomerID');
+  all_('SALES_ITEMS').forEach(function (l) { (lines[l.OrderID] = lines[l.OrderID] || []).push(l); });
+  return { lines: lines, cust: cust };
+}
+function Ord_list_(ctx, p) {
+  var q = str_(p.q).toLowerCase(), st = str_(p.status), cid = str_(p.customerId);
+  var size = Math.min(Math.max(num_(p.size) || 20, 5), 50), page = Math.max(num_(p.page) || 1, 1);
+  var j = ordersJoin_();
+  var rows = all_('SALES_ORDERS').filter(function (o) {
+    if (st && o.Status !== st) return false;
+    if (!st && o.Status === 'Deleted') return false;
+    if (cid && o.CustomerID !== cid) return false;
+    if (q) {
+      var c = j.cust[o.CustomerID] || {}, hay = [o.OrderID, c.Name, c.Mobile];
+      (j.lines[o.OrderID] || []).forEach(function (l) { var pr = productById_(l.ProductID); hay.push(l.ItemID, l.MfrSerial, pr ? pr.Name + ' ' + pr.Model : ''); });
+      if (!matchTokens_(hay.join(' ').toLowerCase(), q)) return false;
+    }
+    return true;
+  });
+  rows.sort(function (a, b) { return a.OrderID < b.OrderID ? 1 : -1; });
+  return {
+    total: rows.length, page: page, size: size,
+    rows: rows.slice((page - 1) * size, page * size).map(function (o) {
+      var c = j.cust[o.CustomerID] || {}, ls = j.lines[o.OrderID] || [], f = ls[0] ? productById_(ls[0].ProductID) : null;
+      return { orderId: o.OrderID, date: o.OrderDate, at: o.CreatedAt || o.UpdatedAt || '', status: o.Status, total: ctx.role === 'STAFF' ? undefined : o.Total, pricePending: num_(o.Total) === 0 && o.Status !== 'Cancelled', staff: o.StaffName, customer: c.Name || '', mobile: c.Mobile || '', items: ls.length, first: f ? f.Name : '', productIds: ls.slice(0, 3).map(function (l) { return l.ProductID; }) };
+    })
+  };
+}
+function Ord_get_(ctx, p) {
+  var o = idx_('SALES_ORDERS', 'OrderID')[str_(p.id)];
+  must_(o, 'Order not found.');
+  var c = idx_('CUSTOMERS', 'CustomerID')[o.CustomerID] || {};
+  var lines = all_('SALES_ITEMS').filter(function (l) { return l.OrderID === o.OrderID; }).map(function (l) {
+    var pr = productById_(l.ProductID) || {};
+    return { lineId: l.LineID, productId: l.ProductID, name: pr.Name || '', model: pr.Model || '', tracking: pr.TrackingType, qty: l.Qty, itemId: l.ItemID, serial: l.MfrSerial, unitPrice: ctx.role === 'STAFF' ? undefined : l.UnitPrice, suggested: ctx.role === 'STAFF' ? undefined : num_(pr.SellPrice) };
+  });
+  var next = (ORDER_FLOW[o.Status] || []).filter(function (s) {
+    if (ctx.role === 'ADMIN') return true;
+    return s !== 'Returned' && setting_('STAFF_ORDER_STATUSES').split(',').map(function (x) { return x.trim(); }).indexOf(s) >= 0;
+  });
+  return { orderId: o.OrderID, date: o.OrderDate, at: o.CreatedAt || o.UpdatedAt || '', status: o.Status, total: ctx.role === 'STAFF' ? undefined : o.Total, pricePending: num_(o.Total) === 0 && o.Status !== 'Cancelled', staff: o.StaffName, note: o.Note, customer: custOut_(c.CustomerID ? c : { CustomerID: '', Name: '', Mobile: '', Address: '', CreatedAt: '' }), lines: lines, next: next };
+}
+
+// Admin or Accounts writes the selling price of an order (sales staff never see prices)
+function Ord_price_(ctx, p) {
+  var o = idx_('SALES_ORDERS', 'OrderID')[str_(p.orderId)];
+  must_(o, 'Order not found.');
+  must_(o.Status !== 'Cancelled', 'Cancelled order cannot be priced.');
+  var lines = all_('SALES_ITEMS').filter(function (l) { return l.OrderID === o.OrderID; }), by = {};
+  lines.forEach(function (l) { by[l.LineID] = l; });
+  var given = p.lines || [], total = 0;
+  given.forEach(function (g) {
+    var l = by[str_(g.lineId)]; must_(l, 'Line not found.');
+    var pr = num_(g.unitPrice); must_(pr >= 0 && pr < 100000000, 'Enter a valid price.');
+    l.UnitPrice = pr; save_('SALES_ITEMS', l);
+  });
+  lines.forEach(function (l) { total += num_(l.Qty) * num_(l.UnitPrice); });
+  must_(total > 0, 'Enter the price for the products.');
+  o.Total = total; o.UpdatedAt = now_(); save_('SALES_ORDERS', o);
+  audit_(ctx, 'ORDER_PRICED', 'ORDER', o.OrderID, 'total ' + total);
+  return { orderId: o.OrderID, total: total };
+}
