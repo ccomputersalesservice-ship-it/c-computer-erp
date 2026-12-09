@@ -38,6 +38,7 @@ var SCHEMA = {
   QUOTES:          'QuoteID,QDate,ValidUntil,CustomerID,CustName,CustMobile,CustAddress,GSTNo,GstMode,TaxType,Status,Note,Terms,Format,Subtotal#,Discount#,BillDisc#,Tax#,RoundOff#,Total#,Cost#,Profit#,DiscStatus,FollowDate,FollowNote,FollowBy,CreatedBy,CreatedByID,CreatedAt,UpdatedAt,OrderID,ConvertedAt',
   QUOTE_ITEMS:     'LineID,QuoteID,Kind,Part,ProductID,Name,Brand,Model,Spec,Qty#,UnitPrice#,LineDisc#,GstRate#,Cost#,Taxable#,Tax#,Total#',
   QUOTE_TEMPLATES: 'TplID,Name,Kind,Json,CreatedBy,CreatedAt',
+  TEAM_ORDERS:     'TOID,Customer,Mobile,Type,Details,AssignedTo,OrderDate,TargetDate,Status,Serial,Config,Notes,CreatedBy,CreatedAt,UpdatedAt',
   QUOTE_LOG:       'LogID,QuoteID,DateTime,Who,Event,Detail',
   STOCKSYNC:       'SyncID,Status,RowsJson,Summary,CreatedBy,CreatedAt,ApprovedBy,ApprovedAt,Note',
   SETTINGS:        'Key,Value,Note'
@@ -67,6 +68,7 @@ var ID_DEF = {
   QTE: ['CC-QTE-', 'QUOTES', 'QuoteID'],
   QTL: ['CC-QTL-', 'QUOTE_ITEMS', 'LineID'],
   QTP: ['CC-QTP-', 'QUOTE_TEMPLATES', 'TplID'],
+  TOR: ['CC-TOR-', 'TEAM_ORDERS', 'TOID'],
   QLG: ['CC-QLG-', 'QUOTE_LOG', 'LogID'],
   PHO: ['CC-PHO-', 'PRODUCT_PHOTOS', 'PhotoID'],
   MOV: ['CC-MOV-', 'STOCK_MOVEMENTS', 'MoveID'],
@@ -107,7 +109,7 @@ function doPost(e) {
 }
 function include(name) { return HtmlService.createHtmlOutputFromFile(name).getContent(); }
 
-var ACCT_OK = { 'prod.rename': 1, 'stock.trkitem': 1, 'stock.serialize': 1, 'stock.serializemany': 1, 'stock.syncreq': 1, 'logout': 1, 'bootstrap': 1, 'changePin': 1, 'ord.list': 1, 'ord.get': 1, 'ord.price': 1, 'cust.search': 1, 'cust.list': 1, 'photo.thumbs': 1, 'photo.full': 1, 'photo.upload': 1, 'prod.quickadd': 1, 'pur.edit': 1, 'print.data': 1, 'print.log': 1, 'print.history': 1 };
+var ACCT_OK = { 'prod.rename': 1, 'stock.trkitem': 1, 'stock.serialize': 1, 'stock.serializemany': 1, 'stock.syncreq': 1, 'logout': 1, 'bootstrap': 1, 'changePin': 1, 'ord.list': 1, 'ord.get': 1, 'ord.price': 1, 'cust.search': 1, 'cust.list': 1, 'photo.thumbs': 1, 'photo.full': 1, 'photo.upload': 1, 'prod.quickadd': 1, 'pur.edit': 1, 'print.data': 1, 'print.log': 1, 'print.history': 1, 'tor.list': 1, 'tor.save': 1, 'tor.status': 1 };
 // ---------- API router ----------
 // r: PUBLIC | USER (admin + staff) | ADMIN ; w: write action (takes lock)
 function routes_() {
@@ -193,6 +195,10 @@ function routes_() {
     'ai.key.save':    { r: 'ADMIN',  w: true, f: Ai_keySave_ },
     'ai.key.status':  { r: 'ADMIN',  f: Ai_keyStatus_ },
     'ai.chat':        { r: 'USER',   f: Ai_chat_ },
+    'tor.list':       { r: 'USER',   f: Tor_list_ },
+    'tor.save':       { r: 'USER',   w: true, f: Tor_save_ },
+    'tor.status':     { r: 'USER',   w: true, f: Tor_status_ },
+    'tor.del':        { r: 'ADMIN',  w: true, f: Tor_del_ },
     'pur.scan':       { r: 'USER',   f: Scan_bill_ },
     'cust.search':    { r: 'USER',   f: Cust_search_ },
     'cust.list':      { r: 'USER',   f: Cust_list_ },
@@ -339,7 +345,7 @@ function ss_() {
 }
 function sh_(name) {
   var s = ss_().getSheetByName(name);
-  if (!s && SCHEMA[name] && (name.indexOf('QUOTE') === 0 || name.indexOf('BREC') === 0 || name.indexOf('PURIMP') === 0 || name.indexOf('STOCKSYNC') === 0 || name.indexOf('CHALLAN') === 0 || name.indexOf('REPLACE') === 0)) {   // quotation + build-record sheets create themselves on first use
+  if (!s && SCHEMA[name] && (name.indexOf('QUOTE') === 0 || name.indexOf('BREC') === 0 || name.indexOf('PURIMP') === 0 || name.indexOf('STOCKSYNC') === 0 || name.indexOf('CHALLAN') === 0 || name.indexOf('REPLACE') === 0 || name.indexOf('TEAM_') === 0)) {   // quotation + build-record sheets create themselves on first use
     s = ss_().insertSheet(name); var cols = TB[name].cols;
     if (s.getMaxColumns() < cols.length + 1) s.insertColumnsAfter(s.getMaxColumns(), cols.length + 1 - s.getMaxColumns());
     s.getRange(1, 1, 1, cols.length).setValues([cols]).setFontWeight('bold').setBackground('#0b1f4b').setFontColor('#ffffff'); s.setFrozenRows(1);

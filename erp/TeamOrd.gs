@@ -1,0 +1,45 @@
+/* ===== Team Orders / PC Build Orders: staff-assigned customer orders (separate new sheet TEAM_ORDERS; nothing existing is touched) ===== */
+var TOR_ST = ['Pending', 'In Progress', 'Completed', 'Cancelled'], TOR_TY = ['PC Build', 'Laptop', 'Monitor', 'Service', 'CCTV', 'Printer', 'Other'];
+function torD_(v) { return String(v || '').slice(0, 10); }
+function torOut_(r) {
+  var cfg = []; try { cfg = JSON.parse(r.Config || '[]'); } catch (e) { cfg = []; }
+  return { id: r.TOID, customer: r.Customer, mobile: r.Mobile, type: r.Type, details: r.Details, assigned: r.AssignedTo, orderDate: torD_(r.OrderDate), targetDate: torD_(r.TargetDate), status: r.Status, serial: r.Serial, config: cfg, notes: r.Notes, by: r.CreatedBy, at: String(r.CreatedAt || '').slice(0, 16) };
+}
+function Tor_list_(ctx, p) {
+  var rows = all_('TEAM_ORDERS').filter(function (r) { return String(r.TOID).charAt(0) !== '~'; }).map(torOut_);
+  rows.sort(function (a, b) { return a.id < b.id ? 1 : -1; });
+  var staff = all_('USERS').filter(function (u) { return u.Active === 'YES'; }).map(function (u) { return u.Name; });
+  return { rows: rows, staff: staff, types: TOR_TY, statuses: TOR_ST };
+}
+function Tor_save_(ctx, p) {
+  var name = str_(p.customer).slice(0, 80), mo = str_(p.mobile).replace(/\D/g, '').slice(-10), ty = str_(p.type) || 'PC Build', st = str_(p.status) || 'Pending';
+  must_(name.length >= 2, 'Customer naam lakho.');
+  must_(!mo || mo.length === 10, 'Mobile 10 ank no lakho.');
+  must_(TOR_TY.indexOf(ty) >= 0, 'Order type barabar nathi.');
+  must_(TOR_ST.indexOf(st) >= 0, 'Status barabar nathi.');
+  var od = str_(p.orderDate) || today_(), td = str_(p.targetDate);
+  must_(/^\d{4}-\d{2}-\d{2}$/.test(od), 'Order tarikh barabar nathi.');
+  must_(!td || /^\d{4}-\d{2}-\d{2}$/.test(td), 'Target tarikh barabar nathi.');
+  var cfg = (p.config || []).slice(0, 25).map(function (c) { return { c: str_(c.c).slice(0, 40), m: str_(c.m).slice(0, 120), s: str_(c.s).slice(0, 60) }; }).filter(function (c) { return c.c || c.m || c.s; });
+  var o = { Customer: name, Mobile: mo, Type: ty, Details: str_(p.details).slice(0, 1500), AssignedTo: str_(p.assigned).slice(0, 60), OrderDate: od, TargetDate: td, Status: st, Serial: str_(p.serial).slice(0, 80), Config: JSON.stringify(cfg), Notes: str_(p.notes).slice(0, 1500), UpdatedAt: now_() };
+  if (str_(p.id)) {
+    var t = idx_('TEAM_ORDERS', 'TOID')[str_(p.id)]; must_(t, 'Order malyo nahi.');
+    Object.keys(o).forEach(function (k) { t[k] = o[k]; }); save_('TEAM_ORDERS', t);
+    audit_(ctx, 'TEAM_ORDER_EDIT', 'TEAM_ORDERS', t.TOID, name);
+    return { id: t.TOID };
+  }
+  var id = nextId_('TOR'); o.TOID = id; o.CreatedBy = ctx.name; o.CreatedAt = now_();
+  add_('TEAM_ORDERS', o); audit_(ctx, 'TEAM_ORDER_ADD', 'TEAM_ORDERS', id, name);
+  return { id: id };
+}
+function Tor_status_(ctx, p) {
+  var st = str_(p.status); must_(TOR_ST.indexOf(st) >= 0, 'Status barabar nathi.');
+  var t = idx_('TEAM_ORDERS', 'TOID')[str_(p.id)]; must_(t, 'Order malyo nahi.');
+  t.Status = st; t.UpdatedAt = now_(); save_('TEAM_ORDERS', t); audit_(ctx, 'TEAM_ORDER_STATUS', 'TEAM_ORDERS', t.TOID, st);
+  return { ok: true };
+}
+function Tor_del_(ctx, p) {
+  var t = idx_('TEAM_ORDERS', 'TOID')[str_(p.id)]; must_(t, 'Order malyo nahi.');
+  var id = t.TOID; t.TOID = '~' + id; save_('TEAM_ORDERS', t); audit_(ctx, 'TEAM_ORDER_DEL', 'TEAM_ORDERS', id, t.Customer);
+  return { ok: true };
+}
