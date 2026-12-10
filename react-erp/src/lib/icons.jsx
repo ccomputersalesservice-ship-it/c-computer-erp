@@ -1,3 +1,4 @@
+import AssignmentIcon from '@mui/icons-material/AssignmentOutlined';
 import DashboardIcon from '@mui/icons-material/SpaceDashboardOutlined';
 import Inventory2Icon from '@mui/icons-material/Inventory2Outlined';
 import ShoppingCartIcon from '@mui/icons-material/ShoppingCartOutlined';
@@ -27,7 +28,7 @@ import DesktopWindowsIcon from '@mui/icons-material/DesktopWindowsOutlined';
 
 export const NAV_ICON = {
   dash: DashboardIcon, products: Inventory2Icon, purchase: ShoppingCartIcon, sales: BarChartIcon, stock: LayersIcon, serial: ViewWeekIcon,
-  customers: PeopleIcon, service: BuildIcon, pos: PointOfSaleIcon, fixed: EventNoteIcon, tasks: EventNoteIcon, orders: BuildIcon, lickeys: VpnKeyIcon, pcmp: CompareArrowsIcon, cash: PaymentsIcon, crm: ChatIcon,
+  customers: PeopleIcon, service: BuildIcon, pos: PointOfSaleIcon, fixed: EventNoteIcon, tasks: EventNoteIcon, worktasks: AssignmentIcon, orders: BuildIcon, lickeys: VpnKeyIcon, pcmp: CompareArrowsIcon, cash: PaymentsIcon, crm: ChatIcon,
   quotes: RequestQuoteIcon, quote: RequestQuoteIcon, reports: AssessmentIcon, audit: FactCheckIcon, build: MemoryIcon, brec: DesktopWindowsIcon, print: PrintIcon,
   users: AdminPanelSettingsIcon, settings: SettingsIcon, replace: SwapHorizIcon, chal: DocumentScannerIcon, scan: QrCodeScannerIcon, aisales: AutoAwesomeIcon, aipur: AutoAwesomeIcon
 };

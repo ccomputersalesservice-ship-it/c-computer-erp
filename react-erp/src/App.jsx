@@ -16,6 +16,7 @@ import ArrowForwardIcon from '@mui/icons-material/ArrowForward';
 import MoreHorizIcon from '@mui/icons-material/MoreHoriz';
 import { S, store, api, ui, toast, busy, swrClear, APIC, isAdmin, isAcct, LI, LT, LANGS, LOGO, ASSET_BASE, greetWord, debounce, work, CRM_URL, remote, lastWriteAt } from './lib/core.js';
 import { UiHost, openDialog, Loading } from './lib/ui.jsx';
+import { NotifBell } from './pages/WorkTasks.jsx';
 import { navStore, navItems, userMenus, go, setCrmBlocked, ROUTE_KEYS } from './lib/nav.js';
 import { NAV_ICON } from './lib/icons.jsx';
 import { PAGES } from './pages/index.js';
@@ -144,7 +145,7 @@ function Shell({ logout, rerender }) {
   const side = <Box sx={{ width: W, height: '100%', display: 'flex', flexDirection: 'column', bgcolor: '#fff' }}>
     <Box sx={{ p: 2, textAlign: 'center' }}><img src={LOGO} alt="C COMPUTER" style={{ height: 52, maxWidth: '100%' }} /></Box>
     <List dense sx={{ flex: 1, overflow: 'auto', px: 1 }}>{items.map(k => { const I = NAV_ICON[k]; const on = nav.route === k || (k === 'quotes' && nav.route === 'quote'); return <ListItemButton key={k} selected={on} onClick={() => { setOpen(false); go(k); }} sx={{ borderRadius: 2, mb: .3, '&.Mui-selected': { bgcolor: 'primary.50', color: 'primary.main', fontWeight: 800 } }}>
-      <ListItemIcon sx={{ minWidth: 36, color: on ? 'primary.main' : 'inherit' }}>{I && <I fontSize="small" />}</ListItemIcon><ListItemText primary={<>{LI(k)}{(k === 'aisales' || k === 'aipur' || k === 'orders' || k === 'lickeys') && <Box component="span" sx={{ ml: 1, px: .8, py: .1, borderRadius: 99, bgcolor: '#ef4444', color: '#fff', fontSize: 11, fontWeight: 700 }}>New</Box>}</>} primaryTypographyProps={{ fontWeight: on ? 800 : 500, fontSize: 14 }} /></ListItemButton>; })}</List>
+      <ListItemIcon sx={{ minWidth: 36, color: on ? 'primary.main' : 'inherit' }}>{I && <I fontSize="small" />}</ListItemIcon><ListItemText primary={<>{LI(k)}{(k === 'aisales' || k === 'aipur' || k === 'orders' || k === 'lickeys' || k === 'worktasks') && <Box component="span" sx={{ ml: 1, px: .8, py: .1, borderRadius: 99, bgcolor: '#ef4444', color: '#fff', fontSize: 11, fontWeight: 700 }}>New</Box>}</>} primaryTypographyProps={{ fontWeight: on ? 800 : 500, fontSize: 14 }} /></ListItemButton>; })}</List>
     <Typography variant="caption" color="text.secondary" sx={{ p: 1.5 }}>C COMPUTER ERP · {a ? 'Admin' : 'Staff'} · React</Typography>
   </Box>;
   return <Box sx={{ display: 'flex', minHeight: '100vh', bgcolor: '#f6f7fb' }}>
@@ -155,6 +156,7 @@ function Shell({ logout, rerender }) {
         <Toolbar sx={{ gap: 1 }}>
           {!wide && <IconButton onClick={() => setOpen(true)}><MenuIcon /></IconButton>}
           <GlobalSearch />
+          <NotifBell />
           <IconButton title={LT('scan')} onClick={() => go('scan')}><QrCodeScannerIcon /></IconButton>
           {wide && <ToggleButtonGroup exclusive size="small" value={S.lang} onChange={(e, v) => { if (!v) return; S.lang = v; store.lset('lang', v); rerender(); }}>{Object.keys(LANGS).map(k => <ToggleButton key={k} value={k}>{LANGS[k]}</ToggleButton>)}</ToggleButtonGroup>}
           <Stack direction="row" alignItems="center" gap={1} sx={{ cursor: 'pointer' }} onClick={() => userMenu(logout)}>

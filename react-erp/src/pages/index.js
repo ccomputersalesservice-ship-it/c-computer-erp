@@ -9,6 +9,7 @@ import Serial, { Scan } from './Serial.jsx';
 import Customers from './Customers.jsx';
 import TeamOrders from './TeamOrders.jsx';
 import Licenses from './Licenses.jsx';
+import WorkTasks from './WorkTasks.jsx';
 import Reports from './Reports.jsx';
 import Audit from './Audit.jsx';
 import Build from './Build.jsx';
@@ -30,5 +31,5 @@ import Tasks from './Tasks.jsx';
 export const PAGES = {
   dash: Dashboard, products: Products, purchase: Purchase, sales: Sales, stock: Stock, serial: Serial, customers: Customers, reports: Reports,
   audit: Audit, build: Build, brec: BuildRec, chal: Challan, replace: Replace, print: Print, users: Users, settings: Settings, scan: Scan,
-  crm: Crm, service: Service, quotes: Quotes, quote: Quote, cash: Cash, pcmp: Pcmp, pos: POSPage, fixed: Fixed, dbtest: DbTest, tasks: Tasks, aisales: AiSalesPage, aipur: AiPurPage, orders: TeamOrders, lickeys: Licenses
+  crm: Crm, service: Service, quotes: Quotes, quote: Quote, cash: Cash, pcmp: Pcmp, pos: POSPage, fixed: Fixed, dbtest: DbTest, tasks: Tasks, aisales: AiSalesPage, aipur: AiPurPage, orders: TeamOrders, lickeys: Licenses, worktasks: WorkTasks
 };
