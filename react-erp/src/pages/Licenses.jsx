@@ -1,10 +1,10 @@
 /* ===== License Keys (admin only): customer-wise software licenses, keys, expiry, PC details ===== */
 import React, { useEffect, useMemo, useState } from 'react';
 import { Box, Button, Checkbox, FormControlLabel, IconButton, MenuItem, Paper, Stack, Tab, Tabs, TextField, Typography } from '@mui/material';
-import { api, rid, toast, work, esc, csvDownload } from '../lib/core.js';
+import { api, rid, toast, work, esc, csvDownload, shrinkImage, pickFile } from '../lib/core.js';
 import { openDialog, confirmBox } from '../lib/ui.jsx';
 
-const NAVY = '#0a2a6b', PER = 10;
+const NAVY = '#0a2a6b', PER = 10, LPK = ['PC Photo', 'Activation Photo'];
 const SC = { Active: ['#dcfce7', '#15803d'], Expiring: ['#fef3c7', '#b45309'], Expired: ['#fee2e2', '#b91c1c'], Inactive: ['#e2e8f0', '#475569'] };
 const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const dmy = d => { const m = String(d || '').match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? m[3] + '-' + MON[+m[2] - 1] + '-' + m[1] : '—'; };
@@ -58,6 +58,34 @@ function printCust(name, mobile, list) {
   w.document.close(); setTimeout(() => w.print(), 300);
 }
 
+/* PC photo + Activation photo for one license record (stored in a new sheet; Drive file; admin only) */
+function LicPhotos({ id }) {
+  const [rows, setRows] = useState(null), [n, setN] = useState(0);
+  useEffect(() => { setRows(null); api('lic.photos', { id }, { fresh: true }).then(r => setRows(r.rows), e => { setRows([]); toast(e.message, 'bad'); }); }, [id, n]);
+  const add = async (kind, f) => {
+    if (!f) return;
+    await work(async () => {
+      const full = await shrinkImage(f, 1100, 0.72), thumb = await shrinkImage(f, 150, 0.6);
+      const r = await api('lic.photo.add', { id, kind, dataUrl: full, thumbUrl: thumb }, { rid: rid() });
+      toast(r.duplicate ? 'Aa photo pehla thi chhe' : 'Photo save thayo'); setN(x => x + 1);
+    });
+  };
+  const pick = (kind, cam) => async () => add(kind, await pickFile(cam));
+  const view = x => openDialog(x.kind, () => <BigLic pid={x.pid} />, { maxWidth: 'sm', actions: close => <Button color="error" onClick={() => confirmBox('Aa photo delete karvo?').then(ok => { if (ok) work(async () => { await api('lic.photo.del', { pid: x.pid }, { rid: rid() }); toast('Delete thayu'); close(); setN(v => v + 1); }); })}>🗑 Delete</Button> });
+  const onPaste = kind => e => { const it = Array.from((e.clipboardData || {}).items || []).find(i => i.type.startsWith('image/')); if (it) { e.preventDefault(); add(kind, it.getAsFile()); } };
+  return <Stack gap={1.5}>{LPK.map(kind => <Box key={kind} tabIndex={0} onPaste={onPaste(kind)} sx={{ p: 1, border: '1px dashed #9db4e8', borderRadius: 2, outline: 'none' }}>
+    <Stack direction="row" alignItems="center" gap={1} sx={{ mb: .8 }}><Typography fontWeight={800} sx={{ flex: 1 }}>{kind === 'PC Photo' ? '🖥 PC Photo' : '✅ Activation Photo'}</Typography>
+      <Button size="small" variant="outlined" onClick={pick(kind, true)}>📷 Camera</Button><Button size="small" variant="contained" onClick={pick(kind, false)}>🖼 Gallery</Button></Stack>
+    <Stack direction="row" gap={1} flexWrap="wrap">{!rows ? <Typography variant="caption">Load thay chhe…</Typography> : rows.filter(x => x.kind === kind).map(x => <Box key={x.pid} onClick={() => view(x)} component="img" src={x.thumb} alt="" sx={{ width: 84, height: 84, objectFit: 'cover', borderRadius: 2, border: '1px solid #cbd5e1', cursor: 'pointer' }} />)}
+      {rows && !rows.some(x => x.kind === kind) && <Typography variant="caption" color="text.secondary">Photo nathi. Camera/Gallery dabavo, athva ahi click kari Ctrl+V (paste) karo.</Typography>}</Stack>
+  </Box>)}</Stack>;
+}
+function BigLic({ pid }) {
+  const [u, setU] = useState(null), [err, setErr] = useState('');
+  useEffect(() => { api('lic.photo.full', { pid }).then(setU, e => setErr(e.message)); }, [pid]);
+  return err ? <Typography>{err}</Typography> : u ? <img src={u} alt="" style={{ width: '100%', borderRadius: 10 }} /> : <Typography>Load thay chhe…</Typography>;
+}
+
 export default function Licenses() {
   const [rows, setRows] = useState(null), [n, setN] = useState(0), [q, setQ] = useState(''), [sw, setSw] = useState(''), [st, setSt] = useState(''), [pg, setPg] = useState(1), [sel, setSel] = useState(''), [tab, setTab] = useState(0);
   RELOAD = () => setN(x => x + 1);
@@ -104,7 +132,7 @@ export default function Licenses() {
           {tab === 0 && <Box><Stack direction="row" alignItems="center" sx={{ mb: .5 }}><Typography fontWeight={800} sx={{ flex: 1 }}>License Key Records ({custRows.length})</Typography><Button size="small" variant="contained" onClick={() => openForm(null, { customer: cur1.customer, mobile: cur1.mobile, pc: cur1.pc, serial: cur1.serial, sys: cur1.sys })}>+ Add Key</Button></Stack>
             {custRows.map((r, i) => <Stack key={r.id} direction="row" gap={1} alignItems="center" onClick={() => openView(r)} sx={{ py: .8, borderBottom: '1px solid #e5eaf5', cursor: 'pointer' }}><Typography sx={{ width: 18 }}>{i + 1}</Typography><Box sx={{ flex: 1, minWidth: 0 }}><Typography fontWeight={700} sx={{ fontSize: 13.5 }}>{r.software}</Typography><Typography sx={{ fontFamily: 'monospace', fontSize: 12, wordBreak: 'break-all' }}>{r.key || '—'}</Typography></Box><Box sx={{ textAlign: 'right' }}><Typography sx={{ fontSize: 12 }}>{r.noExpiry ? 'Lifetime' : dmy(r.expiry)}</Typography><Pill s={stOf(r)} /></Box></Stack>)}</Box>}
           {tab === 1 && <Stack gap={.5}>{[['PC / Device', cur1.pc], ['Serial', cur1.serial], ['System', cur1.sys], ['Notes', cur1.notes]].map(([a, b]) => <Typography key={a} sx={{ fontSize: 13.5 }}><b>{a}:</b> {b || '—'}</Typography>)}</Stack>}
-          {tab === 2 && <Typography color="text.secondary" sx={{ fontSize: 13.5 }}>PC photo ane Activation photo pachhi aavshe.</Typography>}
+          {tab === 2 && <LicPhotos id={cur1.id} />}
           <Stack direction="row" gap={1} sx={{ mt: 1.5 }}>
             <Button fullWidth variant="contained" onClick={() => printCust(cur1.customer, cur1.mobile, custRows)}>🖨 Print</Button>
             <Button fullWidth variant="contained" color="success" component="a" target="_blank" rel="noopener" href={waUrl(cur1.mobile, 'Namaste ' + cur1.customer + ', tamari license details:\n' + custRows.map(r => '• ' + r.software + ': ' + (r.key || '—') + ' (' + (r.noExpiry ? 'Lifetime' : dmy(r.expiry)) + ')').join('\n') + '\n- C COMPUTER')}>💬 WhatsApp</Button>

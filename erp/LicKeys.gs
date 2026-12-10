@@ -41,3 +41,39 @@ function Lic_del_(ctx, p) {
   var id = t.LID; t.LID = '~' + id; save_('LICENSES', t); audit_(ctx, 'LICENSE_DEL', 'LICENSES', id, t.Customer);
   return { ok: true };
 }
+
+/* ===== License photos (PC photo + Activation photo). New sheet LICENSES_PHOTOS; files go in the existing private Photos folder. Nothing existing is touched. ===== */
+var LPH_KIND = ['PC Photo', 'Activation Photo'];
+function Lic_photos_(ctx, p) {
+  var id = str_(p.id);
+  var rows = all_('LICENSES_PHOTOS').filter(function (r) { return r.LID === id && String(r.LPID).charAt(0) !== '~'; });
+  return { rows: rows.map(function (r) { return { pid: r.LPID, kind: r.Kind, thumb: String(r.Thumb || ''), by: r.CreatedBy, at: String(r.CreatedAt || '').slice(0, 16) }; }) };
+}
+function Lic_photoAdd_(ctx, p) {
+  var id = str_(p.id), kind = str_(p.kind);
+  must_(idx_('LICENSES', 'LID')[id], 'License malyu nahi.');
+  must_(LPH_KIND.indexOf(kind) >= 0, 'Photo no prakar barabar nathi.');
+  var full = dataUrlParts_(p.dataUrl);
+  must_(full.b64.length < 4000000, 'Photo bahu moto chhe.');
+  must_(String(p.thumbUrl || '').length < 45000, 'Thumbnail bahu motu chhe.');
+  var bytes = Utilities.base64Decode(full.b64), hash = md5hex_(bytes);
+  var have = all_('LICENSES_PHOTOS').filter(function (r) { return r.LID === id && String(r.LPID).charAt(0) !== '~'; });
+  for (var i = 0; i < have.length; i++) if (have[i].Hash === hash) return { duplicate: true, pid: have[i].LPID };
+  must_(have.length < 10, 'Ek license ma vadhu ma vadhu 10 photo.');
+  var folder = DriveApp.getFolderById(prop_('PHOTOS_FOLDER'));
+  var file = folder.createFile(Utilities.newBlob(bytes, full.mime, id + '_' + Date.now() + (full.mime === 'image/png' ? '.png' : '.jpg')));
+  var pid = nextId_('LPH');
+  add_('LICENSES_PHOTOS', { LPID: pid, LID: id, Kind: kind, FileID: file.getId(), Hash: hash, Thumb: str_(p.thumbUrl), CreatedBy: ctx.name, CreatedAt: now_() });
+  audit_(ctx, 'LICENSE_PHOTO_ADD', 'LICENSES', id, kind);
+  return { pid: pid };
+}
+function Lic_photoFull_(ctx, p) {
+  var t = idx_('LICENSES_PHOTOS', 'LPID')[str_(p.pid)]; must_(t, 'Photo malyo nahi.');
+  var b = DriveApp.getFileById(t.FileID).getBlob();
+  return 'data:' + b.getContentType() + ';base64,' + Utilities.base64Encode(b.getBytes());
+}
+function Lic_photoDel_(ctx, p) {   // soft delete only: the row is hidden, the Drive file is kept
+  var t = idx_('LICENSES_PHOTOS', 'LPID')[str_(p.pid)]; must_(t, 'Photo malyo nahi.');
+  var id = t.LPID; t.LPID = '~' + id; save_('LICENSES_PHOTOS', t); audit_(ctx, 'LICENSE_PHOTO_DEL', 'LICENSES', t.LID, id);
+  return { ok: true };
+}
