@@ -125,13 +125,22 @@ function api_sheets(action, payload, opt) {
   } else pr.then(() => APIC.clear(), () => APIC.clear());
   return pr;
 }
+/* Speed report: remembers how long each action took on this device (last 300 calls) so slow screens can be found */
+function speedLog(a, total, server) {
+  try {
+    const L = JSON.parse(localStorage.getItem('ccSpeed') || '[]'); L.push([a, total, Number(server) || 0, Date.now()]);
+    localStorage.setItem('ccSpeed', JSON.stringify(L.slice(-300)));
+  } catch (e) { }
+}
 function api_(action, payload, opt, tries) {
   if (opt.rid) payload._rid = opt.rid;
   if (opt.loader && !tries) busy(true);
+  const t0 = Date.now();
   return remote.run(S.token, action, payload).then(r => {
     /* server lock busy = nothing was executed -> safe to retry by itself (up to 3 times) */
     if (r && !r.ok && /Server is busy/i.test(r.error || '') && (tries || 0) < 3) return new Promise(res => setTimeout(res, 3000)).then(() => api_(action, payload, opt, (tries || 0) + 1));
     if (opt.loader) busy(false);
+    speedLog(action, Date.now() - t0, r && r.ms);
     if (r && r.ok) return r.data;
     if (r && r.code === 'AUTH') { ui.onLogout(true); throw new Error(r.error); }
     throw new Error((r && r.error) || 'Unknown error');

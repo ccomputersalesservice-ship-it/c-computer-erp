@@ -5,6 +5,16 @@ import { api, S, LI, LT, rid, toast, work } from '../lib/core.js';
 import { PageHead, Skel, Section, Grid, openDialog } from '../lib/ui.jsx';
 import { go } from '../lib/nav.js';
 
+function SpeedReport() {
+  let L = []; try { L = JSON.parse(localStorage.getItem('ccSpeed') || '[]'); } catch (e) { }
+  const m = {}; L.forEach(x => { const o = m[x[0]] = m[x[0]] || { a: x[0], n: 0, t: 0, s: 0, mx: 0 }; o.n++; o.t += x[1]; o.s += x[2]; o.mx = Math.max(o.mx, x[1]); });
+  const rows = Object.values(m).map(o => ({ a: o.a, n: o.n, avg: Math.round(o.t / o.n), srv: Math.round(o.s / o.n), mx: o.mx })).sort((x, y) => y.avg - x.avg).slice(0, 15);
+  return <Section title="Speed report (slowest first, this device)"><Typography variant="caption" color="text.secondary">Total = tap thi jawab sudhi. Server = Google andar ketlo time. Total ma thi Server kadho = internet/Google no raasto.</Typography>
+    {!rows.length ? <Typography sx={{ mt: 1 }}>Haju data nathi. ERP vapro, pachhi aave jovo.</Typography> :
+      <Box component="table" sx={{ width: '100%', mt: 1, fontSize: 13, borderCollapse: 'collapse', '& td,& th': { p: '4px 6px', textAlign: 'left', borderBottom: '1px solid #e5e7eb' } }}><thead><tr><th>Kaam</th><th>Vaar</th><th>Total ms</th><th>Server ms</th><th>Max ms</th></tr></thead>
+        <tbody>{rows.map(r => <tr key={r.a}><td>{r.a}</td><td>{r.n}</td><td><b>{r.avg}</b></td><td>{r.srv}</td><td>{r.mx}</td></tr>)}</tbody></Box>}
+    <Button size="small" sx={{ mt: 1 }} onClick={() => { try { localStorage.removeItem('ccSpeed'); } catch (e) { } toast('Saaf karyu'); }}>Report saaf karo</Button></Section>;
+}
 export default function Settings() {
   const [s, setS] = useState(null), [bi, setBi] = useState(null), [n, setN] = useState(0), [op, setOp] = useState(''), [ok, setOk] = useState(false);
   useEffect(() => { Promise.all([api('settings.get', {}), api('backup.info', {})]).then(([a, b]) => { setS(a); setBi(b); }, e => toast(e.message, 'bad')); }, [n]);
@@ -29,6 +39,7 @@ export default function Settings() {
         <Stack direction={{ xs: 'column', sm: 'row' }} gap={2}>{F('FAST_MIN_30D', 'Fast: sold in 30 days at least', { type: 'number' })}{F('SLOW_MAX_90D', 'Slow: sold in 90 days at most', { type: 'number' })}{F('DEAD_DAYS', 'Dead after (days)', { type: 'number' })}</Stack>
         <Button variant="contained" onClick={() => work(async () => { const v = {}; ['SHOP_NAME', 'SHOP_PHONE', 'SHOP_ADDRESS', 'CATEGORIES', 'STAFF_ORDER_STATUSES', 'STAFF_CAN_ADD_PRODUCT', 'DEFAULT_LABEL', 'DEFAULT_LANG', 'FAST_MIN_30D', 'SLOW_MAX_90D', 'DEAD_DAYS'].forEach(k => { v[k] = s[k] == null ? '' : String(s[k]); }); await api('settings.save', { values: v }, { rid: rid() }); toast('Saved', 'ok'); S.boot = await api('bootstrap'); })}>{LT('save')}</Button>
       </Stack></Section>
+      <SpeedReport />
       <Stack gap={2}>
         <Section title={LT('backup')}>
           <Typography>Daily automatic backup: <b>{bi.daily ? 'ON' : 'OFF'}</b>{bi.daily ? '' : ' (turn on from the Google Sheet menu: C COMPUTER ERP → Turn on daily backup)'}</Typography>
