@@ -70,7 +70,12 @@ export const busy = on => ui.busy(on);
 
 /* ---------- server calls ---------- */
 function runRemote(token, action, payload) {
-  return fetch(API_URL, { method: 'POST', redirect: 'follow', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ t: token, a: action, p: payload }) }).then(r => r.json());
+  const body = JSON.stringify({ t: token, a: action, p: payload }), go = ms => {
+    const ac = typeof AbortController !== 'undefined' && ms ? new AbortController() : null, tm = ac ? setTimeout(() => ac.abort(), ms) : 0;
+    return fetch(API_URL, { method: 'POST', redirect: 'follow', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body, signal: ac ? ac.signal : undefined }).then(r => r.json()).finally(() => clearTimeout(tm));
+  };
+  /* reads that hang (slow Google backend) are cancelled after 25 s and tried again once; saves are never cancelled */
+  return API_READ.test(action) ? go(25000).catch(() => go(40000)) : go(0);
 }
 export const remote = { run: runRemote };   // tests may replace this
 
