@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Box, Button, MenuItem, Stack, TextField, Typography, Tab, Tabs, Chip, Paper, Checkbox, FormControlLabel, Link } from '@mui/material';
 import AddIcon from '@mui/icons-material/Add';
-import { api, S, inr, isAdmin, rid, toast, work, CRM_STAFF_URL, barcodeSvg, esc, LOGO } from '../lib/core.js';
+import { api, S, inr, isAdmin, rid, toast, work, CRM_STAFF_URL, barcodeSvg, esc, LOGO, debounce } from '../lib/core.js';
 import { doPrint } from './Print.jsx';
 import { PageHead, Skel, Pager, DataTable, openDialog } from '../lib/ui.jsx';
 import { useList, useFilter, useDebounced } from '../lib/hooks.js';
@@ -128,9 +128,17 @@ function JobView({ j, v, adm, due }) {
 }
 function NewJob({ v }) {
   const [, setN] = useState(0); const set = (k, x) => { v[k] = x; setN(n => n + 1); };
+  const [sug, setSug] = useState([]);
+  const run = React.useRef(debounce(async q => { try { const r = await api('cust.search', { q }, { loader: false }); setSug((r || []).slice(0, 6)); } catch (e) { setSug([]); } }, 250)).current;
+  const onName = x => { set('name', x); if (x.trim().length >= 2) run(x.trim()); else setSug([]); };
+  const onPhone = async x => {
+    set('phone', x); const m = x.replace(/\D/g, '').slice(-10);
+    if (m.length === 10) { try { const r = await api('cust.search', { q: m }, { loader: false }); const c = (r || []).find(y => String(y.mobile || y.Mobile || '').replace(/\D/g, '').slice(-10) === m); if (c && !String(v.name || '').trim()) { set('name', c.name || c.Name || ''); toast('Juno customer: ' + (c.name || c.Name), 'ok'); } } catch (e) { } }
+  };
   const devs = ['Laptop', 'Desktop', 'Monitor', 'Printer', 'UPS', 'On-Site Service', 'Other'], brands = ['HP', 'Dell', 'Lenovo', 'Acer', 'ASUS', 'Apple', 'MSI', 'LG', 'Samsung', 'Epson', 'Canon', 'Brother', 'Other'], accs = ['Charger', 'Adapter', 'Bag', 'Mouse', 'Keyboard', 'Power Cable', 'Other'];
   return <Stack gap={1.5} sx={{ pt: 1 }}>
-    <Stack direction="row" gap={1.5}><TextField fullWidth autoFocus label="Customer naam *" value={v.name} onChange={e => set('name', e.target.value)} /><TextField fullWidth label="Mobile *" inputProps={{ inputMode: 'numeric', maxLength: 14 }} value={v.phone} onChange={e => set('phone', e.target.value)} /></Stack>
+    <Box><Stack direction="row" gap={1.5}><TextField fullWidth autoFocus label="Customer naam *" autoComplete="off" value={v.name} onChange={e => onName(e.target.value)} /><TextField fullWidth label="Mobile *" autoComplete="off" inputProps={{ inputMode: 'numeric', maxLength: 14 }} value={v.phone} onChange={e => onPhone(e.target.value)} /></Stack>
+      {sug.length > 0 && <Paper variant="outlined" sx={{ mt: .5, maxHeight: 220, overflow: 'auto' }}>{sug.map((x, i) => <Stack key={i} direction="row" justifyContent="space-between" onClick={() => { v.name = x.name || x.Name || ''; v.phone = String(x.mobile || x.Mobile || '').replace(/\D/g, '').slice(-10); setSug([]); setN(n => n + 1); }} sx={{ px: 1.2, py: .8, cursor: 'pointer', borderBottom: '1px solid #eee', '&:hover': { bgcolor: '#f1f5f9' } }}><b>{x.name || x.Name}</b><span>{x.mobile || x.Mobile}</span></Stack>)}</Paper>}</Box>
     <Stack direction="row" gap={1.5}><TextField select fullWidth label="Device *" value={v.device} onChange={e => set('device', e.target.value)}>{devs.map(x => <MenuItem key={x} value={x}>{x}</MenuItem>)}</TextField><TextField select fullWidth label="Brand" value={v.brand} onChange={e => set('brand', e.target.value)}><MenuItem value="">&nbsp;</MenuItem>{brands.map(x => <MenuItem key={x} value={x}>{x}</MenuItem>)}</TextField></Stack>
     <TextField multiline minRows={2} label="Problem *" placeholder="e.g. chalu nathi thatu" value={v.issue} onChange={e => set('issue', e.target.value)} />
     <Box><Typography variant="subtitle2">Sathe aavelu</Typography>{accs.map(x => <FormControlLabel key={x} control={<Checkbox checked={v.acc.includes(x)} onChange={e => set('acc', e.target.checked ? v.acc.concat([x]) : v.acc.filter(y => y !== x))} />} label={x} />)}</Box>
