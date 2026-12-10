@@ -27,7 +27,13 @@ const dlgStore = createStore([]);
 let dlgSeq = 0;
 
 ui.toast = (msg, type) => toastStore.set({ msg: String(msg || ''), type: type || '', k: Date.now() });
-ui.busy = on => busyStore.set(n => Math.max(0, n + (on ? 1 : -1)));
+let busyTm = 0;
+ui.busy = on => {
+  busyStore.set(n => Math.max(0, n + (on ? 1 : -1)));
+  /* safety: if the screen stays locked for 60 s (a request got stuck), unlock it so the person can retry */
+  clearTimeout(busyTm);
+  if (busyStore.get() > 0) busyTm = setTimeout(() => { if (busyStore.get() > 0) { busyStore.set(0); ui.toast('Server dhimu che. Screen khuli gai che, pachhi try karo (save thayu hoy to list ma jovo).', 'bad'); } }, 60000);
+};
 
 /* openDialog(title, render(close) => node, { actions: close => node, maxWidth, sticky, onClose }) -> { close } */
 export function openDialog(title, render, o) {
