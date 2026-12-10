@@ -20,7 +20,7 @@ function Tor_save_(ctx, p) {
   var od = str_(p.orderDate) || today_(), td = str_(p.targetDate);
   must_(/^\d{4}-\d{2}-\d{2}$/.test(od), 'Order tarikh barabar nathi.');
   must_(!td || /^\d{4}-\d{2}-\d{2}$/.test(td), 'Target tarikh barabar nathi.');
-  var cfg = (p.config || []).slice(0, 25).map(function (c) { return { c: str_(c.c).slice(0, 40), m: str_(c.m).slice(0, 120), s: str_(c.s).slice(0, 60) }; }).filter(function (c) { return c.c || c.m || c.s; });
+  var cfg = (p.config || []).slice(0, 25).map(function (c) { return { c: str_(c.c).slice(0, 40), m: str_(c.m).slice(0, 120), q: Math.min(Math.max(Math.floor(Number(c.q)) || 1, 1), 999), s: str_(c.s).slice(0, 60) }; }).filter(function (c) { return c.c || c.m || c.s; });
   var o = { Customer: name, Mobile: mo, Type: ty, Details: str_(p.details).slice(0, 1500), AssignedTo: str_(p.assigned).slice(0, 60), OrderDate: od, TargetDate: td, Status: st, Serial: str_(p.serial).slice(0, 80), Config: JSON.stringify(cfg), Notes: str_(p.notes).slice(0, 1500), UpdatedAt: now_() };
   if (str_(p.id)) {
     var t = idx_('TEAM_ORDERS', 'TOID')[str_(p.id)]; must_(t, 'Order malyo nahi.');

@@ -41,10 +41,11 @@ function OrderForm({ v, meta }) {
       {cfg.map((r, i) => <Stack key={i} direction="row" gap={1} sx={{ mb: 1 }}>
         <TextField size="small" label="Part" sx={{ width: 120 }} value={r.c} onChange={e => setRow(i, 'c', e.target.value)} />
         <TextField size="small" label="Model / details" sx={{ flex: 1 }} value={r.m} onChange={e => setRow(i, 'm', e.target.value)} />
+        <TextField size="small" label="Qty" type="number" inputProps={{ min: 1, max: 999 }} sx={{ width: 72 }} value={r.q === undefined || r.q === '' ? 1 : r.q} onChange={e => setRow(i, 'q', e.target.value)} />
         <TextField size="small" label="Serial" sx={{ width: 150 }} value={r.s} onChange={e => setRow(i, 's', e.target.value)} />
         <IconButton size="small" color="error" onClick={() => { cfg.splice(i, 1); bump(n => n + 1); }}>✕</IconButton>
       </Stack>)}
-      <Button size="small" variant="outlined" onClick={() => { cfg.push({ c: '', m: '', s: '' }); bump(n => n + 1); }}>+ Part umero</Button>
+      <Button size="small" variant="outlined" onClick={() => { cfg.push({ c: '', m: '', q: 1, s: '' }); bump(n => n + 1); }}>+ Part umero</Button>
     </Box>}
     <TextField fullWidth multiline minRows={2} label="Notes" value={v.notes} onChange={e => set('notes', e.target.value)} />
   </Stack>;
@@ -52,7 +53,7 @@ function OrderForm({ v, meta }) {
 
 function openForm(o, meta) {
   const v = o ? { id: o.id, customer: o.customer, mobile: o.mobile, type: o.type, assigned: o.assigned, details: o.details, orderDate: o.orderDate || today(), targetDate: o.targetDate, status: o.status, serial: o.serial, notes: o.notes, config: o.config.map(x => ({ ...x })) }
-    : { id: '', customer: '', mobile: '', type: 'PC Build', assigned: meta.staff.find(x => x === meOf()) || meta.staff[0] || '', details: '', orderDate: today(), targetDate: '', status: 'Pending', serial: '', notes: '', config: PARTS.map(c => ({ c, m: '', s: '' })) };
+    : { id: '', customer: '', mobile: '', type: 'PC Build', assigned: meta.staff.find(x => x === meOf()) || meta.staff[0] || '', details: '', orderDate: today(), targetDate: '', status: 'Pending', serial: '', notes: '', config: PARTS.map(c => ({ c, m: '', q: 1, s: '' })) };
   const _r = rid();
   openDialog(o ? 'Order fer-far · ' + o.id : 'Navo Order', () => <OrderForm v={v} meta={meta} />, {
     maxWidth: 'md', actions: close => <><Button color="inherit" onClick={close}>Cancel</Button>
@@ -84,8 +85,8 @@ function openView(o, meta) {
         {o.details && <Paper variant="outlined" sx={{ p: 1.2, mb: 1.5, whiteSpace: 'pre-wrap', bgcolor: '#f8fafc' }}>{o.details}</Paper>}
         {o.serial && <Typography variant="body2" sx={{ mb: 1 }}>Serial (PC / Product): <b>{o.serial}</b></Typography>}
         {cfg.length > 0 && <Box component="table" sx={{ width: '100%', borderCollapse: 'collapse', '& td,& th': { border: '1px solid #d3dcee', p: '6px 8px', fontSize: 13, textAlign: 'left' }, '& th': { background: NAVY, color: '#fff' } }}>
-          <thead><tr><th>Component</th><th>Model / Details</th><th>Serial Number</th></tr></thead>
-          <tbody>{cfg.map((c, i) => <tr key={i}><td><b>{c.c}</b></td><td>{c.m}</td><td>{c.s || '—'}</td></tr>)}</tbody></Box>}
+          <thead><tr><th>Component</th><th>Model / Details</th><th>Qty</th><th>Serial Number</th></tr></thead>
+          <tbody>{cfg.map((c, i) => <tr key={i}><td><b>{c.c}</b></td><td>{c.m}</td><td>{c.q || 1}</td><td>{c.s || '—'}</td></tr>)}</tbody></Box>}
       </>}
       {tab === 1 && <Paper variant="outlined" sx={{ p: 1.2, whiteSpace: 'pre-wrap', minHeight: 60 }}>{o.notes || 'Koi notes nathi.'}</Paper>}
       <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1.5 }}>Banavyu: {o.by} · {o.at}</Typography>
