@@ -20,7 +20,7 @@ export function NotifBell() {
   const [d, setD] = useState({ unread: 0, rows: [] }), [an, setAn] = useState(null);
   const load = () => api('wt.notes', {}, { fresh: true, loader: false }).then(setD, () => { });
   useEffect(() => {
-    api('wt.notes', {}, { fresh: true, loader: false }).then(r => {
+    const first = setTimeout(() => api('wt.notes', {}, { fresh: true, loader: false }).then(r => {
       setD(r);
       let seen = ''; try { seen = sessionStorage.getItem('ccWtLogin') || ''; } catch (e) { }
       const fresh = r.rows.filter(x => !x.read);
@@ -29,9 +29,9 @@ export function NotifBell() {
         openDialog('🔔 Tamara navi notification (' + fresh.length + ')', () => <Stack gap={1}>{fresh.slice(0, 8).map(x => <Paper key={x.id} variant="outlined" sx={{ p: 1 }}><Typography sx={{ fontWeight: 700 }}>{x.text}</Typography><Typography variant="caption" color="text.secondary">{x.at}</Typography></Paper>)}</Stack>,
           { maxWidth: 'xs', actions: close => <><Button onClick={() => { api('wt.read', { all: true }).then(() => load()); close(); }}>Vanchyu</Button><Button variant="contained" onClick={() => { close(); go('worktasks'); }}>Task kholo</Button></> });
       } else try { sessionStorage.setItem('ccWtLogin', '1'); } catch (e) { }
-    }, () => { });
-    const t = setInterval(() => { if (!document.hidden) load(); }, 180000);
-    return () => clearInterval(t);
+    }, () => { }), 6000);   /* wait 6 s so the first screen loads first */
+    const t = setInterval(() => { if (!document.hidden) load(); }, 300000);
+    return () => { clearTimeout(first); clearInterval(t); };
   }, []);
   const mark = () => api('wt.read', { all: true }).then(load, () => { });
   return <>
