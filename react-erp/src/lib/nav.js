@@ -2,7 +2,7 @@
 import { S, store, isAdmin, isAcct, CRM_URL } from './core.js';
 
 export const ADMIN_ONLY = ['lickeys', 'aisales', 'aipur', 'dbtest', 'users', 'settings', 'pcmp', 'fixed'];
-export const ROUTE_KEYS = ['dash', 'aisales', 'aipur', 'products', 'purchase', 'sales', 'stock', 'serial', 'customers', 'reports', 'audit', 'build', 'brec', 'chal', 'replace', 'print', 'users', 'settings', 'scan', 'crm', 'service', 'quotes', 'quote', 'cash', 'pcmp', 'pos', 'fixed', 'dbtest', 'tasks', 'orders'];
+export const ROUTE_KEYS = ['dash', 'aisales', 'aipur', 'products', 'purchase', 'sales', 'stock', 'serial', 'customers', 'reports', 'audit', 'build', 'brec', 'chal', 'replace', 'print', 'users', 'settings', 'scan', 'crm', 'service', 'quotes', 'quote', 'cash', 'pcmp', 'pos', 'fixed', 'dbtest', 'tasks', 'orders', 'lickeys'];
 /* Which menus each staff member sees (by name). Admin sees everything. */
 export const STAFF_MENUS = { USTAV: ['tasks', 'orders', 'quotes', 'service', 'replace', 'sales', 'build', 'brec', 'serial', 'products'], NAKUL: ['tasks', 'orders', 'quotes', 'service', 'replace', 'cash', 'purchase', 'sales', 'stock'] };
 export const ACCT_MENUS = ['tasks', 'orders', 'products', 'purchase', 'pos', 'sales', 'quotes', 'stock', 'serial', 'build', 'brec', 'replace', 'service', 'cash', 'customers', 'print'];
