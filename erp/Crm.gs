@@ -26,7 +26,7 @@ function crmJobOut_(r, admin) {
 function Crm_jobs_(ctx, p) {
   var admin = ctx.role === 'ADMIN', q = str_(p.q).toLowerCase(), st = str_(p.status);
   var size = Math.min(Math.max(num_(p.size) || 25, 5), 100), page = Math.max(num_(p.page) || 1, 1);
-  var all = crmRows_('Jobs').filter(function (r) { return r.id && !(String(r.deleted) && String(r.deleted) !== '0'); });
+  var all = crmJobsCached_();
   var counts = {};
   all.forEach(function (r) { var s = String(r.status || ''); counts[s] = (counts[s] || 0) + 1; });
   var rows = all.filter(function (r) {
@@ -70,6 +70,7 @@ function Crm_jobNew_(ctx, p) {
       acc: str_(p.acc).slice(0, 200), devpin: str_(p.devpin).slice(0, 40), st_by: ctx.name, st_at: crmNowTag_(), log: '[]' };
     var row = h.map(function (k) { return o[k] === undefined ? '' : o[k]; });
     sh.getRange(sh.getLastRow() + 1, 1, 1, h.length).setValues([row]);
+    cacheDropBig_('CRMJ');
     audit_(ctx, 'SERVICE_JOB_NEW', 'SERVICE', sid, name + ' / ' + dev);
     return { id: id, sid: sid };
   });
@@ -99,7 +100,19 @@ function Crm_jobUpdate_(ctx, p) {
     set('log', JSON.stringify(log));
     sh.getRange(r + 1, 1, 1, h.length).setValues([row]);
     if (pay) cashAppend_([cashRow_(ctx, 'in', 'Collection', String(g('name')), pay, mode, String(g('sid')), today_())]);
+    cacheDropBig_('CRMJ');
     audit_(ctx, 'SERVICE_JOB_UPDATE', 'SERVICE', String(g('sid')), (st || '') + (pay ? ' pay ' + pay + ' ' + mode : ''));
     return { id: id, status: String(g('status')), total: num_(g('total')), paid: num_(g('paid')) };
   });
+}
+
+
+/* Speed: the Service list is kept in a 45-second memory copy (slim fields only). Any new job / update from the ERP clears it at once. Data in the sheet is never changed by this. */
+function crmJobsCached_() {
+  var c = cacheGetBig_('CRMJ'); if (c) return c;
+  var all = crmRows_('Jobs').filter(function (r) { return r.id && !(String(r.deleted) && String(r.deleted) !== '0'); }).map(function (r) {
+    return { id: r.id, sid: r.sid, date: crmDate_(r.date), time: r.time, name: r.name, phone: r.phone, device: r.device, brand: r.brand, issue: r.issue, status: r.status, urgent: r.urgent, onsite: r.onsite, by: r.by, acc: r.acc, devpin: r.devpin, total: r.total, paid: r.paid };
+  });
+  cachePutBig_('CRMJ', all, 45);
+  return all;
 }
