@@ -195,9 +195,9 @@ function SavedCfg({ mr }) {
   return <TplPick list={list} mr={mr} fin={t => { if (t) { QPEND = t; mr.m && mr.m.close(); go('quote', { newq: 1 }); } }} useLabel="Use" />;
 }
 function openCustHist(name, mobile) {
-  openDialog('Customer Profile', () => <CustHist name={name} mobile={mobile} />, { maxWidth: 'md' });
+  openDialog('Customer Profile', close => <CustHist name={name} mobile={mobile} close={close} />, { maxWidth: 'md' });
 }
-function CustHist({ name, mobile }) {
+function CustHist({ name, mobile, close }) {
   const [r, setR] = useState(null);
   useEffect(() => { api('quote.list', { q: mobile || name, status: '', page: 1 }).then(setR, e => toast(e.message, 'bad')); }, []);
   if (!r) return <Loading />;
@@ -210,7 +210,7 @@ function CustHist({ name, mobile }) {
       <Box sx={{ textAlign: 'center', px: 2 }}><Typography variant="caption">Total Value</Typography><Typography fontWeight={900} sx={{ fontSize: 22, color: '#15803d' }}>{inr(tot)}</Typography></Box>
     </Stack>
     <Typography fontWeight={800} sx={{ mb: .8 }}>Quotation History</Typography>
-    <DataTable rows={rows} empty="Koi quotation nathi" onRow={x => openQuote(x.id)} cols={[{ h: 'QT No.', k: x => <b>{x.id}</b> }, { h: 'Date', k: x => dtm(x.date) }, { h: 'Amount', k: x => inr(x.total), align: 'right' }, { h: 'Status', k: x => <QPill s={x.status} /> }]} />
+    <DataTable rows={rows} empty="Koi quotation nathi" onRow={x => { if (close) close(); openQuote(x.id); }} cols={[{ h: 'QT No.', k: x => <b>{x.id}</b> }, { h: 'Date', k: x => dtm(x.date) }, { h: 'Amount', k: x => inr(x.total), align: 'right' }, { h: 'Status', k: x => <QPill s={x.status} /> }]} />
   </Box>;
 }
 
