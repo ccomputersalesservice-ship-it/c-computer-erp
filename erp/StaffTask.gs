@@ -85,7 +85,8 @@ function Wt_status_(ctx, p) {
   if (st === 'Completed') { t.DoneAt = n; if (!t.AcceptedAt) t.AcceptedAt = n; if (!t.StartedAt) t.StartedAt = n; }
   var rm = str_(p.remark).slice(0, 500); if (rm) { t.Remark = rm; add_('WORK_COMMENTS', { WCID: nextId_('WCM'), WTID: t.WTID, By: ctx.name, Text: rm, CreatedAt: n }); }
   save_('WORK_TASKS', t);
-  if (st === 'Completed') wtNote_('ADMIN', t.WTID, 'done', t.Staff + ' e task puru karyu: ' + t.Title, '');
+  if (st === 'Completed' && ctx.role === 'ADMIN') wtNote_(t.Staff, t.WTID, 'done', 'Admin e task puru mark karyu: ' + t.Title, '');
+  else if (st === 'Completed') wtNote_('ADMIN', t.WTID, 'done', t.Staff + ' e task puru karyu: ' + t.Title, '');
   else if (st === 'Accepted' || st === 'In Progress') wtNote_('ADMIN', t.WTID, 'info', t.Staff + ': ' + st + ' - ' + t.Title, '');
   audit_(ctx, 'WORKTASK_STATUS', 'WORK_TASKS', t.WTID, st);
   return { ok: true };

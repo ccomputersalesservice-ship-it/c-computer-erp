@@ -80,7 +80,7 @@ function TaskView({ id, adm, close }) {
       {!adm && t.status === 'Assigned' && <Button variant="contained" onClick={() => st('Accepted')}>✔ Accept</Button>}
       {!adm && (t.status === 'Assigned' || t.status === 'Accepted' || t.status === 'On Hold') && <Button variant="contained" color="warning" onClick={() => st('In Progress')}>▶ Start</Button>}
       {!adm && t.status === 'In Progress' && <Button variant="outlined" onClick={() => st('On Hold')}>⏸ Hold</Button>}
-      {!adm && <Button variant="contained" color="success" onClick={() => st('Completed')}>✅ Complete</Button>}
+      <Button variant="contained" color="success" onClick={() => st('Completed')}>✅ Complete{adm ? ' (Admin)' : ''}</Button>
     </Stack>}
   </Stack>;
 }
@@ -165,6 +165,7 @@ export default function WorkTasks() {
           <thead><tr><th>Task ID</th><th>Task Title</th><th>Assigned Staff</th><th>Priority</th><th>Created</th><th>Due</th><th>Status</th><th>Action</th></tr></thead>
           <tbody>{list.map(r => <tr key={r.id}><td style={{ fontSize: 12 }}>{r.id}</td><td><b>{r.title}</b></td><td>{r.staff}</td><td><Pill s={r.prio} map={PC} /></td><td>{(r.at || '').slice(0, 10)}</td><td style={{ color: r.overdue ? '#b91c1c' : undefined, fontWeight: r.overdue ? 800 : 400 }}>{fdt(r.due)}</td><td><Pill s={eff(r)} /></td>
             <td style={{ whiteSpace: 'nowrap' }}><IconButton size="small" title="View / Track" onClick={() => openTask(r, true)}>👁</IconButton><IconButton size="small" title="Edit" onClick={() => taskForm(d, r)}>✏️</IconButton><IconButton size="small" title="Reassign" onClick={() => reassign(d, r)}>🔁</IconButton>
+              <IconButton size="small" title="Complete (puru karyu)" disabled={r.status === 'Cancelled' || r.status === 'Completed'} onClick={() => confirmBox('Task PURU thayu mark karvu? ' + r.title).then(ok => { if (ok) act(r, 'Completed'); })}>✅</IconButton>
               <IconButton size="small" title="Cancel" disabled={r.status === 'Cancelled' || r.status === 'Completed'} onClick={() => confirmBox('Task cancel karvu? ' + r.title).then(ok => { if (ok) work(async () => { await api('wt.cancel', { id: r.id }, { rid: rid() }); toast('Cancel thayu'); RELOAD(); }); })}>🚫</IconButton>
               <IconButton size="small" title="Delete" onClick={() => confirmBox('Task delete karvu? ' + r.title).then(ok => { if (ok) work(async () => { await api('wt.del', { id: r.id }, { rid: rid() }); toast('Delete thayu'); RELOAD(); }); })}>🗑</IconButton></td></tr>)}</tbody></Box></Paper>
           : <Stack gap={1}>{list.map(r => <Paper key={r.id} variant="outlined" sx={{ p: 1.4, borderRadius: 3, borderLeft: '5px solid ' + (r.overdue ? '#dc2626' : (PC[r.prio] || ['', '#999'])[1]) }}>
