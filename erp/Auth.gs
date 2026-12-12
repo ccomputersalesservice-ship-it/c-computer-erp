@@ -33,28 +33,56 @@ function session_(token) {
   return { uid: u.uid, name: u.name, role: u.role, loginId: u.loginId };
 }
 
+function loginFail_(u, bad, dk) {
+  u.FailCount = num_(u.FailCount) + 1;
+  var msg = bad;
+  var c = CacheService.getScriptCache(); if (dk !== 'DF_none') c.put(dk, String(+(c.get(dk) || 0) + 1), 900);   // this device: 5 wrong tries = blocked 15 min
+  if (u.FailCount >= MAX_FAILS) {
+    u.FailCount = 0;
+    u.LockUntil = Utilities.formatDate(new Date(Date.now() + LOCK_MIN * 60000), tz_(), 'yyyy-MM-dd HH:mm:ss');
+    msg = 'Too many wrong attempts. Login locked for ' + LOCK_MIN + ' minutes.';
+  }
+  loginWrite_(8000, function () { save_('USERS', u); audit_({ uid: u.UserID, name: u.Name }, 'LOGIN_FAIL', 'USER', u.UserID, ''); });   // keep the failure count even though we now throw
+  throw userErr_(msg);
+}
+
 function Auth_login_(ctx, p) {
   var loginId = str_(p.loginId).toLowerCase(), pin = str_(p.pin);
   must_(loginId && pin, 'Enter Login ID and PIN.');
+  var cache = CacheService.getScriptCache(), dk = devKey_(p) ? 'DF_' + devKey_(p) : 'DF_none';   // no device id (old app copy) = shared harmless bucket is avoided below
+  must_(rlOk_('RLG', +prop_('RL_GLOBAL') || 60, 60), 'Bahu vadhare login try thai che. 1 minute ruki ne try karo.');
+  must_(rlOk_('RLU_' + loginId, +prop_('RL_USER') || 10, 60), 'Bahu vadhare try thai. 1 minute ruki ne try karo.');
+  must_(dk === 'DF_none' || +(cache.get(dk) || 0) < MAX_FAILS, 'Aa device par ghani galat try thai. 15 minute pachhi try karo.');
+  var code = str_(p.code).replace(/\s/g, '');
+  if (!code) must_(capOk_(p.cap), 'Captcha ("Hu robot nathi") tick karo.');
   var u = findUserByLogin_(loginId);
   var bad = 'Wrong Login ID or PIN.';
-  if (!u || u.Active !== 'YES') { hashPin_(pin, 'x'); throw userErr_(bad); }
+  if (!u || u.Active !== 'YES') { hashPin_(pin, 'x'); if (dk !== 'DF_none') cache.put(dk, String(+(cache.get(dk) || 0) + 1), 900); throw userErr_(bad); }
   if (u.LockUntil && String(u.LockUntil) > now_()) throw userErr_('Too many wrong attempts. Try again after ' + String(u.LockUntil).slice(11, 16) + '.');
-  if (hashPin_(pin, u.Salt) !== u.PinHash) {
-    u.FailCount = num_(u.FailCount) + 1;
-    var msg = bad;
-    if (u.FailCount >= MAX_FAILS) {
-      u.FailCount = 0;
-      u.LockUntil = Utilities.formatDate(new Date(Date.now() + LOCK_MIN * 60000), tz_(), 'yyyy-MM-dd HH:mm:ss');
-      msg = 'Too many wrong attempts. Login locked for ' + LOCK_MIN + ' minutes.';
+  if (hashPin_(pin, u.Salt) !== u.PinHash) loginFail_(u, bad, dk);
+  if (twoFaOn_()) {
+    var sec = tSecrets_()[u.UserID];
+    if (sec) {
+      if (!code) return { need2fa: 'code' };
+      var ctr = totpCheck_(sec, code);
+      if (!ctr || cache.get('TU_' + u.UserID + '_' + ctr)) loginFail_(u, 'Authenticator code barabar nathi.', dk);
+      cache.put('TU_' + u.UserID + '_' + ctr, '1', 120);
+    } else {
+      var pend = cache.get('T2_' + u.UserID);
+      if (!pend) { pend = totpNewSecret_(); cache.put('T2_' + u.UserID, pend, 900); }
+      if (!code) return { need2fa: 'setup', secret: pend, uri: 'otpauth://totp/C%20COMPUTER:' + encodeURIComponent(u.LoginID) + '?secret=' + pend + '&issuer=C%20COMPUTER' };
+      var c2 = totpCheck_(pend, code);
+      if (!c2) loginFail_(u, 'Code barabar nathi. Phone no time automatic (Date & time) rakho.', dk);
+      var m = tSecrets_(); m[u.UserID] = pend; tSave_(m); cache.remove('T2_' + u.UserID);
+      cache.put('TU_' + u.UserID + '_' + c2, '1', 120);
+      audit_({ uid: u.UserID, name: u.Name }, '2FA_ENABLED', 'USER', u.UserID, '');
     }
-    loginWrite_(8000, function () { save_('USERS', u); audit_({ uid: u.UserID, name: u.Name }, 'LOGIN_FAIL', 'USER', u.UserID, ''); });   // keep the failure count even though we now throw
-    throw userErr_(msg);
   }
+  cache.remove(dk);
   u.FailCount = 0; u.LockUntil = ''; u.LastLogin = now_();
   loginWrite_(3000, function () { save_('USERS', u); audit_({ uid: u.UserID, name: u.Name }, 'LOGIN', 'USER', u.UserID, ''); });   // if another job is busy, skip the log line instead of making the user wait
   var tok = Utilities.getUuid().replace(/-/g, '') + Utilities.getUuid().replace(/-/g, '');
-  CacheService.getScriptCache().put('S_' + tok, JSON.stringify({ uid: u.UserID }), SESSION_SEC);
+  cache.put('S_' + tok, JSON.stringify({ uid: u.UserID }), SESSION_SEC);
   return { token: tok, user: { id: u.UserID, name: u.Name, role: u.Role, loginId: u.LoginID } };
 }
 

@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Box, Button, MenuItem, Stack, TextField, Tab, Tabs, Chip, Checkbox, FormControlLabel } from '@mui/material';
 import AddIcon from '@mui/icons-material/Add';
 import { api, S, LI, LT, rid, toast, work } from '../lib/core.js';
-import { PageHead, Skel, DataTable, openDialog } from '../lib/ui.jsx';
+import { PageHead, Skel, DataTable, openDialog, confirmBox } from '../lib/ui.jsx';
 
 export default function Users({ params }) {
   const [tab, setTab] = useState(params.tab || 'users'), [r, setR] = useState(null), [lq, setLq] = useState(params.lq || ''), [n, setN] = useState(0);
@@ -23,6 +23,7 @@ function UserForm({ u, v }) {
     <Stack direction={{ xs: 'column', sm: 'row' }} gap={2}><TextField fullWidth label="Login ID *" value={v.loginId} inputProps={{ autoCapitalize: 'off' }} onChange={e => set('loginId', e.target.value)} /><TextField fullWidth label={LT('name') + ' *'} value={v.name} onChange={e => set('name', e.target.value)} /></Stack>
     <Stack direction={{ xs: 'column', sm: 'row' }} gap={2}><TextField select fullWidth label="Role" value={v.role} onChange={e => set('role', e.target.value)}><MenuItem value="STAFF">Sales Staff (no prices)</MenuItem><MenuItem value="ACCOUNTS">Accounts (adds prices)</MenuItem><MenuItem value="ADMIN">Admin / Owner</MenuItem></TextField>
       <TextField fullWidth type="password" label={u ? 'New PIN (leave blank to keep)' : 'PIN (4-8 digits) *'} inputProps={{ inputMode: 'numeric', maxLength: 8, autoComplete: 'new-password' }} value={v.pin} onChange={e => set('pin', e.target.value)} /></Stack>
+    {u && <Button variant="outlined" size="small" onClick={() => work(async () => { if (!await confirmBox('Aa user no Google Authenticator reset karvo? Te next login par fari setup karse.')) return; await api('sec.reset2fa', { uid: u.id }, { rid: rid() }); toast('2FA reset thayu ✓', 'ok'); })}>🔐 2FA reset (phone badlyo / khovayo)</Button>}
     {u && <FormControlLabel control={<Checkbox checked={v.active} onChange={e => set('active', e.target.checked)} />} label={'Login enabled'} />}
     {u && u.role !== 'ADMIN' && <Box sx={{ p: 1.5, borderRadius: 2, bgcolor: '#f8fafc', border: '1px solid #e5e7eb' }}>
       <b>Office time</b> <small style={{ color: '#6b7280' }}>(aa time bahar login nahi thay. Khali rakho to koi limit nahi)</small>

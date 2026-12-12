@@ -38,14 +38,22 @@ const LBG = ['login1.jpg?v=1', 'login2.jpg?v=1', 'login3.jpg?v=1', 'login4.jpg?v
 function Login({ msg, onIn }) {
   const [ll, setLl] = useState(store.lget('lgl') || (S.lang === 'gu' ? 'gu' : 'en'));
   const T = LGT[ll] || LGT.en, remId = store.lget('rem_id') || '';
+  const [step, setStep] = useState(null), [code, setCode] = useState(''), [capKey, setCapKey] = useState(''), capBox = useRef(null), capTok = useRef(''), capId = useRef(null);
   const [id, setId] = useState(remId), [pin, setPin] = useState(''), [show, setShow] = useState(false), [rem, setRem] = useState(!!remId), [bg, setBg] = useState(0), [wait, setWait] = useState(false);
   const bgs = window.innerWidth <= 820 ? [LBG[0]] : LBG;
   useEffect(() => { if (bgs.length < 2) return; const t = setInterval(() => { if (!document.hidden) setBg(i => (i + 1) % bgs.length); }, 5000); return () => clearInterval(t); }, []);
+  useEffect(() => { remote.run(null, 'sec.cfg', {}).then(r => { if (r && r.ok && r.data.cap) setCapKey(r.data.cap); }, () => { }); }, []);
+  useEffect(() => {
+    if (!capKey || step) return;
+    const draw = () => { if (capBox.current && window.grecaptcha && window.grecaptcha.render && capId.current === null) { capBox.current.innerHTML = ''; capId.current = window.grecaptcha.render(capBox.current, { sitekey: capKey, callback: t => { capTok.current = t; }, 'expired-callback': () => { capTok.current = ''; } }); } };
+    if (window.grecaptcha && window.grecaptcha.render) draw(); else { window.__ccCap = () => draw(); const sc = document.createElement('script'); sc.src = 'https://www.google.com/recaptcha/api.js?onload=__ccCap&render=explicit'; sc.async = true; document.head.appendChild(sc); }
+  }, [capKey, step]);
   const submit = async e => {
     e.preventDefault(); if (wait) return; setWait(true);
     try {
-      const r = await fetchLogin(id, pin);
-      if (!r || !r.ok) { setPin(''); toast((r && r.error) || 'Login failed', 'bad'); return; }
+      const r = await fetchLogin(id, pin, step ? code : '', capTok.current);
+      if (r && r.ok && r.data && r.data.need2fa) { setStep(r.data); setCode(''); return; }
+      if (!r || !r.ok) { if (!step) setPin(''); setCode(''); capId.current = null; capTok.current = ''; toast((r && r.error) || 'Login failed', 'bad'); return; }
       store.lset('rem_id', rem ? id.trim() : '');
       S.token = r.data.token; S.user = r.data.user; store.lset('uname', r.data.user.name || r.data.user.loginId || ''); store.set('tok', S.token); store.lset('tok2', JSON.stringify({ t: S.token, at: Date.now(), seen: Date.now() }));
       onIn();
@@ -65,6 +73,17 @@ function Login({ msg, onIn }) {
       <TextField fullWidth required margin="dense" placeholder={T.id} value={id} onChange={e => setId(e.target.value)} autoComplete="username" autoFocus InputProps={{ startAdornment: <InputAdornment position="start"><PersonIcon /></InputAdornment> }} />
       <TextField fullWidth required margin="dense" placeholder={T.pin} value={pin} onChange={e => setPin(e.target.value)} type={show ? 'text' : 'password'} autoComplete="current-password" inputProps={{ inputMode: 'numeric', maxLength: 8 }}
         InputProps={{ startAdornment: <InputAdornment position="start"><LockIcon /></InputAdornment>, endAdornment: <IconButton onClick={() => setShow(!show)} aria-label="Show / hide PIN">{show ? <VisibilityOffIcon /> : <VisibilityIcon />}</IconButton> }} />
+      {capKey && !step && <Box ref={capBox} sx={{ my: 1, display: 'flex', justifyContent: 'center' }} />}
+      {step && <Box sx={{ mt: 1, p: 1.5, borderRadius: 2, bgcolor: '#eef2fb' }}>
+        {step.need2fa === 'setup' ? <>
+          <Typography fontWeight={800} sx={{ fontSize: 14 }}>Suraksha mate Google Authenticator setup (ek var)</Typography>
+          <Typography variant="body2" sx={{ mt: .5 }}>1. Phone ma <b>Google Authenticator</b> app kholo → <b>+</b> → <b>Enter a setup key</b>.<br />2. Account: C COMPUTER · Key niche ni lakho (time based):</Typography>
+          <Typography sx={{ fontFamily: 'monospace', fontSize: 20, fontWeight: 900, letterSpacing: 2, my: .8, wordBreak: 'break-all', userSelect: 'all' }}>{String(step.secret).replace(/(.{4})/g, '$1 ').trim()}</Typography>
+          <Typography variant="body2"><Link href={step.uri}>Phone par 1 tap ma Authenticator ma umero</Link><br />3. App je 6 ank no code batave te niche lakho.</Typography>
+        </> : <Typography fontWeight={800} sx={{ fontSize: 14 }}>Google Authenticator no 6 ank no code lakho</Typography>}
+        <TextField fullWidth required margin="dense" autoFocus placeholder="6 ank no code" value={code} onChange={e => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))} inputProps={{ inputMode: 'numeric', maxLength: 6, autoComplete: 'one-time-code' }} />
+        <Link component="button" type="button" variant="body2" onClick={() => { setStep(null); setCode(''); setPin(''); capId.current = null; }}>← Pachha</Link>
+      </Box>}
       <Stack direction="row" justifyContent="space-between" alignItems="center"><FormControlLabel control={<Checkbox checked={rem} onChange={e => setRem(e.target.checked)} size="small" />} label={<Typography variant="body2">{T.rem}</Typography>} />
         <Link component="button" type="button" variant="body2" onClick={() => openDialog('Forgot Password?', () => <Typography>{T.fgm}</Typography>, { maxWidth: 'xs' })}>{T.fg}</Link></Stack>
       <Button fullWidth type="submit" size="large" variant="contained" disabled={wait} endIcon={wait ? <CircularProgress size={18} color="inherit" /> : <ArrowForwardIcon />} sx={{ mt: 1, py: 1.4, borderRadius: 9, fontWeight: 800 }}>{wait ? 'Please wait…' : T.go}</Button>
@@ -74,7 +93,8 @@ function Login({ msg, onIn }) {
     </Paper>
   </Box>;
 }
-function fetchLogin(loginId, pin) { return remote.run(null, 'login', { loginId, pin }); }
+const devId = () => { let d = store.lget('dev'); if (!d) { d = Math.random().toString(36).slice(2) + Date.now().toString(36); store.lset('dev', d); } return d; };
+function fetchLogin(loginId, pin, code, cap) { return remote.run(null, 'login', { loginId, pin, code: code || undefined, cap: cap || undefined, dev: devId() }); }
 
 /* ---------------- splash ---------------- */
 function Splash({ name, text }) {

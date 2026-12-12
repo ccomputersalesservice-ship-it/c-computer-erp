@@ -130,6 +130,9 @@ var ACCT_OK = { 'prod.rename': 1, 'stock.trkitem': 1, 'stock.serialize': 1, 'sto
 function routes_() {
   return {
     'login':          { r: 'PUBLIC', f: Auth_login_ },
+    'sec.cfg':        { r: 'PUBLIC', f: Sec_cfg_ },
+    'sec.status':     { r: 'ADMIN', f: Sec_status_ },
+    'sec.reset2fa':   { r: 'ADMIN', w: true, f: Sec_reset2fa_ },
     'logout':         { r: 'USER',   f: Auth_logout_ },
     'bootstrap':      { r: 'USER',   f: Auth_bootstrap_ },
     'changePin':      { r: 'USER',   w: true, f: Auth_changePin_ },
