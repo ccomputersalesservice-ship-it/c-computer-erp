@@ -251,3 +251,14 @@ export async function custSearchDb(q0) {
   return out;
 }
 DBL['cust.search'] = ['ccDbCs', custSearchDb];
+
+/* ---------- whole product list and whole serial list, for reading a full sales bill at once ---------- */
+export async function prodAllDb() {
+  const [pm, sr] = await Promise.all([allRows('erp_product_master', 'productid,name,brand,model,sku,barcode,trackingtype,active,sellprice'), allRows('erp_stock_register', 'productid,available')]);
+  const sm = {}; sr.forEach(s => { sm[s.productid] = s; });
+  return pm.filter(x => x.productid && x.active === 'YES').map(x => ({ id: x.productid, name: x.name, brand: x.brand, model: x.model, price: +x.sellprice || 0, avail: sm[x.productid] ? +sm[x.productid].available || 0 : 0, track: x.trackingtype }));
+}
+export async function serialAllDb() {
+  const rows = await allRows('erp_serial_register', 'itemid,mfrserial,barcode,productid,status,orderid,buildid');
+  return rows.filter(x => x.itemid && x.status !== 'Deleted').map(it => ({ itemId: it.itemid, serial: it.mfrserial, barcode: it.barcode, productId: it.productid, status: it.status, orderId: it.orderid, buildId: it.buildid }));
+}

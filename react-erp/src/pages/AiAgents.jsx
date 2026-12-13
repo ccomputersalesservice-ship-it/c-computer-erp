@@ -8,6 +8,9 @@ import { go } from '../lib/nav.js';
 import { POS } from './POS.jsx';
 import { openImport } from './PurImport.jsx';
 import { openPurchase } from './Purchase.jsx';
+import { hisabParse, billMatch } from '../lib/hisab.js';
+import { supaOn, prodAllDb, serialAllDb } from '../lib/supa.js';
+import { piPdfPages } from '../docs/pdfparse.js';
 
 /* ---------- small helpers ---------- */
 const SR = () => window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -27,6 +30,22 @@ export async function aiFindProducts(p) {
   if (p.max) rows = rows.filter(x => x.price > 0 && x.price <= p.max);
   rows.sort((a, b) => (b.avail > 0) - (a.avail > 0) || b.price - a.price);
   return rows.slice(0, 15);
+}
+/* bill lines -> ERP product + the exact stock piece for every serial (whole lists from the database, one read) */
+async function matchLines(lines) {
+  let prods = null, sers = [];
+  try { if (supaOn()) [prods, sers] = await Promise.all([prodAllDb(), serialAllDb()]); } catch (e) { prods = null; sers = []; }
+  if (!prods) {
+    const pm = {}, sm = {};
+    await Promise.all(lines.map(async l => {
+      const nm = String(l.name || ''), qs = [nm.split(/\s+/).slice(0, 4).join(' ')].concat((nm.toUpperCase().match(/[A-Z]*\d[A-Z0-9\-]{2,}/g) || []).slice(0, 2));
+      for (const q of qs) { try { (await aiFindProducts({ q })).forEach(p => { pm[p.id] = p; }); } catch (e) { } }
+      const codes = l.serials || (l.serial ? String(l.serial).split(/[,;]\s*/) : []);
+      await Promise.all(codes.map(async c => { try { const r = await api('scan', { code: c }, { loader: false }); if (r.kind === 'ITEM' && r.item) sm[r.item.itemId] = r.item; } catch (e) { } }));
+    }));
+    prods = Object.values(pm); sers = Object.values(sm);
+  }
+  return billMatch(lines, prods, sers);
 }
 function addToPos(x) {
   const ex = POS.cart.find(l => l.id === x.id);
@@ -105,6 +124,21 @@ function Shell({ title, sub, params, onAsk, onPhoto, children, hint }) {
   </Box>;
 }
 
+/* what happened to each serial of a bill line: found in stock, nearly the same, already sold, or not in the ERP */
+function SerialInfo({ r, onChange }) {
+  const codes = r.serial ? r.serial.split(/,\s*/).filter(Boolean) : []; if (!codes.length || !r.items) return null;
+  const pp = r.m.find(y => y.id === r.pick); if (pp && pp.track === 'QTY') return null; /* this product keeps no serials in the ERP */
+  const ok = r.items.filter(z => z.item.status === 'Available' && z.item.productId === r.pick && !z.no), near = r.items.filter(z => z.approx && z.item.status === 'Available'),
+    sold = r.items.filter(z => z.item.status !== 'Available'), other = r.items.filter(z => z.item.status === 'Available' && z.item.productId !== r.pick);
+  return <Box sx={{ mt: .3 }}>
+    <Typography variant="caption" sx={{ display: 'block', fontWeight: 700, color: ok.length === codes.length ? '#15803d' : '#b45309' }}>🔎 {ok.length} / {codes.length} serial stock ma malya{r.miss && r.miss.length ? ' · ' + r.miss.length + ' serial ERP ma nathi (purchase entry baki hashe)' : ''}</Typography>
+    {near.map((z, k) => <Chip key={'n' + k} size="small" color={z.no ? 'default' : 'warning'} sx={{ mt: .3, mr: .5, height: 'auto', '& .MuiChip-label': { whiteSpace: 'normal', py: .2 } }} onClick={() => { z.no = !z.no; onChange(); }}
+      label={(z.no ? '✖ Nahi umeru: ' : '⚠ Thodo alag, barabar? ') + 'bill ' + z.code + ' = stock ' + z.item.serial + (z.no ? '' : ' (khotu hoy to dabavo)')} />)}
+    {sold.map((z, k) => <Typography key={'s' + k} variant="caption" color="error" sx={{ display: 'block' }}>❌ {z.code}: aa piece pehla thi {z.item.status}{z.item.orderId ? ' (' + z.item.orderId + ')' : ''}</Typography>)}
+    {other.map((z, k) => <Typography key={'o' + k} variant="caption" color="error" sx={{ display: 'block' }}>❌ {z.code}: stock ma biju product chhe, pasand karelu nahi</Typography>)}
+  </Box>;
+}
+
 /* ---------- AI Sales Agent page ---------- */
 export function AiSalesPage({ params }) {
   const [res, setRes] = useState(null), [cart, setCart] = useState(POS.cart.length), [info, setInfo] = useState(null);
@@ -114,49 +148,84 @@ export function AiSalesPage({ params }) {
     setRes(await aiFindProducts({ q: p.q || (p.max ? 'laptop' : ''), max: p.max }));
   };
   const [scan, setScan] = useState(null), [scanBusy, setScanBusy] = useState(false), [pct, setPct] = useState(0), [stage, setStage] = useState('');
-  const tick = useRef(0);
+  const tick = useRef(0), [secs, setSecs] = useState(0);
+  useEffect(() => { if (!scanBusy) return; setSecs(0); const t = setInterval(() => setSecs(v => v + 1), 1000); return () => clearInterval(t); }, [scanBusy]);
   const goTo = (to, ms) => { clearInterval(tick.current); tick.current = setInterval(() => setPct(v => v >= to ? v : Math.min(to, v + Math.max(0.3, (to - v) / (ms / 400)))), 400); };
   useEffect(() => () => clearInterval(tick.current), []);
   const add = (x, n) => { for (let i = 0; i < (n || 1); i++) addToPos(x); setCart(POS.cart.length); toast(x.name + ' added'); };
   const photo = async f => {
+    const t0 = Date.now(), secs0 = () => Math.max(1, Math.round((Date.now() - t0) / 1000));
     setScanBusy(true); setScan(null); setPct(2); setStage('File taiyar karu chhu');
     if (/pdf$/i.test(f.type) || /\.pdf$/i.test(f.name || '')) {
-      /* PDF bill: turn its first 2 pages into one picture in the browser, then read it like a photo */
+      /* Bill PDF from Hisab or other billing software has real text: read it directly, no AI (a few seconds) */
+      setStage('PDF vanchu chhu'); goTo(40, 2000);
+      let bill = null; try { bill = hisabParse(await piPdfPages(f)); } catch (e) { bill = null; }
+      if (bill && bill.lines.length) {
+        setPct(45); setStage('Items ane serial stock ma shodhu chhu'); goTo(95, 4000);
+        try { const rows = await matchLines(bill.lines); setScan({ cust: bill.customer, rows, bill, src: 'pdf', secs: secs0() }); }
+        catch (e) { toast(e.message || 'Error', 'bad'); }
+        clearInterval(tick.current); setPct(100); setScanBusy(false); return;
+      }
+      /* scanned PDF (no text): turn its first 2 pages into one picture in the browser, then read it like a photo */
       setStage('PDF ne photo ma badlu chhu'); goTo(20, 4000);
       try { const { pdfToImageBlob } = await import('../docs/pdfparse.js'); const b = await pdfToImageBlob(f, 2, 1300); f = new File([b], 'bill.jpg', { type: 'image/jpeg' }); }
       catch (e) { setScanBusy(false); return toast('PDF khulyo nahi: ' + (e.message || '') + ' Screenshot lai ne try karo.', 'bad'); }
     }
     try {
-      let url; try { url = await shrinkImage(f, 1600, 0.8); } catch (e) { setScanBusy(false); return toast('Aa photo type (HEIC?) khulto nathi. Phone camera ma "Most compatible / JPG" rakho athva screenshot lo.', 'bad'); }
+      let url; try { url = await shrinkImage(f, 1400, 0.75); } catch (e) { setScanBusy(false); return toast('Aa photo type (HEIC?) khulto nathi. Phone camera ma "Most compatible / JPG" rakho athva screenshot lo.', 'bad'); }
       setPct(v => Math.max(v, 22)); setStage('AI bill vanche che'); goTo(85, 20000);
       const r = await api('chal.scan', { images: [url] }, { loader: false }), fl = r.fields || {};
       clearInterval(tick.current); setPct(85); setStage('Items stock ma shodhu chhu');
       const lines = (fl.lines || []).filter(l => String(l.desc || l.model || '').trim());
       if (!lines.length) { setScanBusy(false); return toast('Photo mathi item vanchaya nahi. Saaf, sidhu photo lo.', 'bad'); }
-      const rows = [];
-      for (const l of lines) {
-        const name = [l.desc, l.brand, l.model].filter(Boolean).join(' ').replace(/\s+/g, ' ').trim();
-        let m = []; try { m = await aiFindProducts({ q: name.split(' ').slice(0, 4).join(' ') }); } catch (e) { m = []; }
-        if (!m.length && l.model) { try { m = await aiFindProducts({ q: String(l.model) }); } catch (e) { m = []; } }
-        setPct(85 + Math.round(14 * (rows.length + 1) / lines.length));
-        rows.push({ name, qty: Math.max(1, +l.qty || 1), serial: l.serial || '', m: m.slice(0, 5), pick: m[0] ? m[0].id : '' });
-      }
-      setScan({ cust: (fl.customer || {}), rows });
+      goTo(98, 4000);
+      const rows = await matchLines(lines.map(l => ({ name: [l.desc, l.brand, l.model].filter(Boolean).join(' ').replace(/\s+/g, ' ').trim(), qty: +l.qty || 1, rate: +l.rate || 0, serial: String(l.serial || '') })));
+      setScan({ cust: (fl.customer || {}), rows, src: 'photo', secs: secs0() });
     } catch (e) { toast(e.message || 'Error', 'bad'); }
     clearInterval(tick.current); setPct(100); setScanBusy(false);
   };
-  const addAll = () => { let n = 0; scan.rows.forEach(r => { const x = r.m.find(y => y.id === r.pick); if (x && x.avail > 0) { add(x, r.qty); n++; } }); if (scan.cust && scan.cust.name) POS.cust = { name: scan.cust.name, mobile: String(scan.cust.mobile || ''), address: scan.cust.address || '' }; toast(n + ' item POS ma add thaya', n ? 'ok' : 'bad'); };
+  const addAll = async () => {
+    let n = 0, pcs = 0;
+    const line = (x, price, it, qty) => ({ id: x.id, item: it ? it.itemId : '', serial: it ? it.serial || '' : '', name: x.name, brand: x.brand, model: x.model, qty: qty || 1, price, disc: 0, track: x.track, av: x.avail, cost: undefined });
+    scan.rows.forEach(r => {
+      const x = r.m.find(y => y.id === r.pick); if (!x) return;
+      const price = r.rate > 0 ? Math.round(r.rate * 100) / 100 : x.price;
+      POS.price[x.id] = Object.assign({}, POS.price[x.id] || {}, { productId: x.id, sellPrice: price });
+      const its = (r.items || []).filter(z => !z.no && z.item.status === 'Available' && z.item.productId === x.id && !POS.cart.some(l => l.item === z.item.itemId));
+      its.forEach(z => POS.cart.push(line(x, price, z.item)));
+      const left = Math.min(r.qty - its.length, Math.max(0, x.avail - its.length));
+      if (left > 0) POS.cart.push(line(x, price, null, left));
+      if (its.length || left > 0) { n++; pcs += its.length + left; }
+    });
+    if (scan.bill && scan.bill.gst) POS.gst = true;
+    const c = scan.cust || {};
+    if (c.name) {
+      let hit = null; try { const r = await api('cust.search', { q: c.name }, { loader: false }); const l = Array.isArray(r) ? r : (r.rows || r.list || []); hit = l.find(y => String(y.name || y.Name || '').trim().toLowerCase() === c.name.trim().toLowerCase()) || null; } catch (e) { hit = null; }
+      POS.cust = hit ? { name: hit.name || hit.Name, mobile: String(hit.mobile || hit.Mobile || ''), address: hit.address || hit.Address || c.address || '', id: hit.id || hit.CustomerID } : { name: c.name, mobile: String(c.mobile || ''), address: c.address || '' };
+    }
+    setCart(POS.cart.length);
+    toast(n + ' item (' + pcs + ' piece) POS ma add thaya' + (POS.cust && !POS.cust.mobile ? '. Customer no mobile POS ma nakho.' : ''), n ? 'ok' : 'bad');
+    if (n) go('pos');
+  };
   return <Shell title="AI Sales Agent" sub="Customer Need → Product Suggestion → Quotation → Sales Bill" params={params} onAsk={ask}
     hint="Jem ke: Dell 5420 nu bill banav · ₹25,000 sudhina Laptop · tamari bhasha ma bolo" onPhoto={photo}>
+    {!scan && <Alert severity="success" icon={false} sx={{ mb: 1, alignItems: 'center', '& .MuiAlert-message': { width: '100%' } }}>
+      <Stack direction="row" gap={1} alignItems="center" justifyContent="space-between" flexWrap="wrap">
+        <span><b>⚡ Sauthi jaldi sale entry:</b> POS kholo, gun thi darek piece no serial scan karo, customer no mobile nakho, Save. Photo ni jarur nathi.</span>
+        <Button variant="contained" color="success" onClick={() => go('pos')} sx={{ minHeight: 40, textTransform: 'none', fontWeight: 800 }}>🛒 POS kholo</Button>
+      </Stack>
+    </Alert>}
     {scanBusy && <Alert severity="info" icon={false} sx={{ mb: 1, '& .MuiAlert-message': { width: '100%' } }}>
-      <Stack direction="row" justifyContent="space-between" sx={{ mb: .5 }}><b>📷 {stage}...</b><span><b>{Math.round(pct)}% thayu</b> · {100 - Math.round(pct)}% baki</span></Stack>
+      <Stack direction="row" justifyContent="space-between" sx={{ mb: .5 }}><b>📷 {stage}... ({secs} sec)</b><span><b>{Math.round(pct)}% thayu</b> · {100 - Math.round(pct)}% baki</span></Stack>
       <LinearProgress variant="determinate" value={pct} sx={{ height: 10, borderRadius: 5 }} />
+      <Typography variant="caption" sx={{ display: 'block', mt: .5 }}>Photo vanchvanu kaam free AI Google na server par kare chhe, etle 15-30 second lage. Dukan ma saame vechta maal mate POS ma gun thi scan karo, e tarat thay chhe.</Typography>
     </Alert>}
     {scan && <Paper sx={{ p: 1.5, mb: 2, border: '2px solid #16a34a' }}>
-      <Typography fontWeight={800} sx={{ mb: .5 }}>📷 Photo mathi vanchyu{scan.cust && scan.cust.name ? ' · Customer: ' + scan.cust.name + (scan.cust.mobile ? ' · ' + scan.cust.mobile : '') : ''}</Typography>
+      <Typography fontWeight={800} sx={{ mb: .5 }}>{scan.src === 'pdf' ? '📄 PDF mathi sidhu vanchyu, AI vagar' : '📷 Photo mathi vanchyu'}{scan.secs ? ' (' + scan.secs + ' sec)' : ''}{scan.bill && scan.bill.invoiceNo ? ' · Bill ' + scan.bill.invoiceNo + (scan.bill.date ? ', ' + scan.bill.date : '') : ''}{scan.cust && scan.cust.name ? ' · Customer: ' + scan.cust.name + (scan.cust.mobile ? ' · ' + scan.cust.mobile : '') : ''}</Typography>
+      {scan.bill && <Typography variant="body2" sx={{ mb: .5 }}>{scan.bill.lines.length} item, {scan.bill.lines.reduce((a, l) => a + (+l.qty || 0), 0)} piece · Bill total {inr(scan.bill.lines.reduce((a, l) => a + (+l.total || 0), 0))}{scan.bill.gst ? ' (GST sathe)' : ''}{scan.bill.customer && scan.bill.customer.gstin ? ' · GSTIN ' + scan.bill.customer.gstin : ''}</Typography>}
       <Typography variant="caption" color="text.secondary">Darek item nu ERP product barabar chhe ke nahi te check karo. Khotu hoy to dropdown ma biju pasand karo.</Typography>
       <Stack gap={1} sx={{ mt: 1 }}>{scan.rows.map((r, i) => { const x = r.m.find(y => y.id === r.pick); return <Paper key={i} variant="outlined" sx={{ p: 1, display: 'flex', gap: 1, alignItems: 'center', flexWrap: 'wrap' }}>
-        <Box sx={{ flex: 1, minWidth: 160 }}><Typography fontWeight={700} variant="body2">{r.name} × {r.qty}</Typography>{r.serial && <Typography variant="caption">Serial: {r.serial}</Typography>}</Box>
+        <Box sx={{ flex: 1, minWidth: 160 }}><Typography fontWeight={700} variant="body2">{r.name} × {r.qty}{r.rate > 0 ? ' · ' + inr(r.rate) + ' darek' : ''}</Typography>{r.serial && <Typography variant="caption" sx={{ display: 'block' }}>Serial: {r.serial}</Typography>}<SerialInfo r={r} onChange={() => setScan({ ...scan })} /></Box>
         {r.m.length ? <Select size="small" value={r.pick} onChange={e => { r.pick = e.target.value; setScan({ ...scan }); }} sx={{ minWidth: 220, maxWidth: 320 }}>{r.m.map(y => <MenuItem key={y.id} value={y.id}>{y.name.slice(0, 40)} ({y.avail} stock)</MenuItem>)}</Select> : <Chip size="small" color="error" label="ERP ma nathi" />}
         {x && <Chip size="small" color={x.avail >= r.qty ? 'success' : 'error'} label={x.avail >= r.qty ? '✅ Stock ma che (' + x.avail + ')' : '❌ Stock ma nathi - magvo padse'} />}
       </Paper>; })}</Stack>
