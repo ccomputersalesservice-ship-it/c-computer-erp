@@ -156,10 +156,15 @@ async function lastBuyPrice(pid) {
   const r = await supaSelect('erp_purchase_items', { select: 'purchaseid,purchaseprice', filter: { productid: 'eq.' + pid, purchaseprice: 'gt.0' }, order: '_row.desc', limit: 1 });
   const x = r.rows[0]; return (LPC[pid] = x ? { id: x.purchaseid, price: +x.purchaseprice || 0 } : null);
 }
+/* suggest only when every model code of the bill line (B760M, 14700F...) is in the product name/model: H610M must not match B760M */
+function piModelOk(desc, p) {
+  const have = String((p.Name || '') + ' ' + (p.Model || '')).toUpperCase().replace(/[^A-Z0-9]/g, ' ');
+  return String(desc).toUpperCase().replace(/[^A-Z0-9 ]/g, ' ').split(/\s+/).filter(t => /\d/.test(t) && /[A-Z]/.test(t) && !/^\d+(GB|TB|MB|W|MM|M|MTR|TH|ND|RD|ST|PCS|NOS)$/.test(t)).every(t => (' ' + have + ' ').includes(' ' + t + ' ') || have.replace(/ /g, '').includes(t));
+}
 async function piSuggest(d, i, re) {   // suggestion only - owner must confirm
   const l = d.lines[i], tok = l.desc.replace(/[^A-Za-z0-9 ]/g, ' ').split(/\s+/).filter(t => t.length > 1 && !/^(nos|pcs|ssd|hdd)$/i.test(t));
   for (const q of [tok.slice(0, 4).join(' '), tok.slice(1, 4).join(' '), tok.slice(0, 2).join(' ')]) {
-    if (!q) continue; try { const r = await api('prod.quick', { q }, { loader: false }); if (r.length === 1) { l.productId = r[0].ProductID; l.pname = r[0].Name + ' (suggested - confirm)'; l.pcat = r[0].Category || ''; re(); return; } } catch (e) { }
+    if (!q) continue; try { const r = await api('prod.quick', { q }, { loader: false }); if (r.length === 1 && piModelOk(l.desc, r[0])) { l.productId = r[0].ProductID; l.pname = r[0].Name + ' (suggested - confirm)'; l.pcat = r[0].Category || ''; re(); return; } } catch (e) { }
   }
 }
 function PickBody({ l, onPick }) {

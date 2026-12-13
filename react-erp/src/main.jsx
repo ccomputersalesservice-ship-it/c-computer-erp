@@ -26,7 +26,7 @@ import { go as __go } from './lib/nav.js'; window.ccGo = __go;
     if (busy || typeof __BUILD__ === 'undefined') return; busy = true;
     try {
       const v = (await fetch('./version.txt?t=' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.text() : '')).trim();
-      if (/^\d{10,}$/.test(v) && v !== __BUILD__ && !document.querySelector('[role=dialog]')) { let done = ''; try { done = sessionStorage.getItem('ccRl') || ''; } catch (e) { } if (done !== v) { try { sessionStorage.setItem('ccRl', v); } catch (e) { } location.reload(); } }
+      if (/^\d{10,}$/.test(v) && v !== __BUILD__ && !document.querySelector('[role=dialog]')) { let done = ''; try { done = sessionStorage.getItem('ccRl') || ''; } catch (e) { } if (done !== v) { try { sessionStorage.setItem('ccRl', v); } catch (e) { } try { if (window.caches) await caches.delete('cc-erp-shell-v1'); } catch (e) { } location.reload(); } }
     } catch (e) { }
     busy = false;
   }
