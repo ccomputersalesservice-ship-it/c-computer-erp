@@ -225,3 +225,29 @@ dbHook.fn = (action, payload) => {
   return d[1](payload);
 };
 let DBL_DEFAULT_ON = true; const DBL_TEST = { ccDbOg: 1 }; /* Sheets-vs-DB check passed */
+
+/* ---------- Sales entry helpers (read only) ---------- */
+/* Find one serial / sticker / item code in the database. Returns the same shape as Apps Script itemOut_, or null (then ask Apps Script). */
+export async function serialFindDb(code) {
+  if (!supaOn()) return null;
+  const c = String(code || '').trim(); if (!c || !/^[A-Za-z0-9\-_\/.]+$/.test(c)) return null;
+  const C = c.toUpperCase(), Q = v => '"' + v + '"', ors = ['mfrserial.eq.' + Q(c), 'mfrserial.eq.' + Q(C), 'barcode.eq.' + Q(c), 'itemid.eq.' + Q(C)];
+  { const m = C.match(/^CC-ITM-(\d+)$/); if (m) ors.push('itemid.eq.' + Q('CC-ITM-' + String(+m[1]).padStart(5, '0'))); }
+  if (/^90\d{8}$/.test(c)) ors.push('itemid.eq.' + Q('CC-ITM-' + String(+c.slice(2)).padStart(5, '0')));
+  const r = await supaSelect(isAdmin() ? 'erp_serial_register' : VIEW.erp_serial_register, { select: 'itemid,mfrserial,barcode,productid,status,orderid,buildid', limit: 5, filter: { or: '(' + ors.join(',') + ')' } });
+  const rows = (r.rows || []).filter(x => x.itemid && x.status !== 'Deleted');
+  if (!rows.length) return null;
+  const it = rows.find(x => x.status === 'Available') || rows[0];
+  return { itemId: it.itemid, serial: it.mfrserial, barcode: it.barcode, productId: it.productid, status: it.status, orderId: it.orderid, buildId: it.buildid };
+}
+/* Customer by mobile / name from the database (fast). Empty result -> caller asks Apps Script. */
+export async function custSearchDb(q0) {
+  if (!supaOn()) throw new Error('sheets');
+  const q = String(q0 || '').trim().toLowerCase(), d = q.replace(/\D/g, ''); if (q.length < 2) return [];
+  const cu = await allRows('erp_customers', 'customerid,name,mobile,address,createdat');
+  const out = [];
+  for (let i = 0; i < cu.length && out.length < 10; i++) { const c = cu[i]; if (!c.customerid) continue; if ((d.length >= 3 && String(c.mobile || '').indexOf(d) >= 0) || String(c.name || '').toLowerCase().indexOf(q) >= 0) out.push({ id: c.customerid, name: c.name, mobile: c.mobile, address: c.address || '', createdAt: c.createdat }); }
+  if (!out.length) throw new Error('sheets');
+  return out;
+}
+DBL['cust.search'] = ['ccDbCs', custSearchDb];
