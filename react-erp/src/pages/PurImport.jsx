@@ -244,6 +244,7 @@ function PendBody({ close }) {
     <b>{x.vendor}</b> · {x.invoiceNo}<br /><Chip size="small" label={`${x.date || '-'} · ${x.total ? inr(x.total) : ''}`} />
     <Stack direction="row" justifyContent="flex-end" gap={1} sx={{ mt: 1 }}>
       <Button size="small" color="error" onClick={() => work(async () => { if (!(await confirmBox('Aa bill delete karvu? (' + x.vendor + ' ' + x.invoiceNo + ')'))) return; await api('purimp.reject', { id: x.id, reason: 'Pending list mathi delete karyu' }); toast('Delete thayu', 'ok'); await draw(); })}>🗑 Delete</Button>
+      <Button size="small" variant="outlined" onClick={() => work(async () => { await piReread(x.id, x.invoiceNo); close(); })}>🔄 Fari vancho</Button>
       <Button size="small" variant="contained" onClick={() => work(async () => { close(); await piOpenPending(x.id); })}>Open</Button></Stack></Paper>)}</Stack>;
 }
 export function pendingBills() { openDialog('Pending bills (Save for later)', close => <PendBody close={close} />, { maxWidth: 'sm', actions: close => <Button onClick={close}>Close</Button> }); }
@@ -257,6 +258,15 @@ async function piFromServer(q) {
   const pages = await piPdfPages(blob), drafts = piParsePages(pages).filter(d => d.lines.length || d.invoiceNo);
   if (!drafts.length) throw new Error('Could not read text from this PDF (maybe a scanned photo). Use "New purchase" for this bill.');
   piReview({ drafts, i: 0, hash: await piSha(blob), mailId: q.mailId, name: 'mail.pdf' });
+}
+/* read the saved PDF of a pending bill again with the latest reader (same pending entry is updated, nothing new is made) */
+async function piReread(id, inv) {
+  const url = await api('purimp.pdf', { impId: id }, { loader: true }), blob = await (await fetch(url)).blob();
+  const all = piParsePages(await piPdfPages(blob)).filter(d => d.lines.length || d.invoiceNo);
+  const nz = v => String(v || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  const d = all.find(z => nz(z.invoiceNo) === nz(inv)) || all[0];
+  if (!d) throw new Error('Aa PDF mathi lakhan vanchai nathi. "Open" kari hath thi sudharo.');
+  piReview({ drafts: [d], i: 0, id, firstId: id, hash: '' });
 }
 export async function piOpenPending(id) {
   const x = await api('purimp.get', { id }, { loader: true });
