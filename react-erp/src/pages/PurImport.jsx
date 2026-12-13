@@ -97,6 +97,7 @@ function piReview(PI) {
         const need = d.lines.filter(l => !l.productId);
         if (need.length) { st.red = true; st.redraw(); throw new Error('Choose a product (Choose or + New) for the red lines (' + need.length + ' left).'); }
         const id = await saveDraft(true);
+        piMapSave(d);
         const r = await api('purimp.approve', { id, receiveNow: st.recv, lines: d.lines.map(l => ({ productId: l.productId, qty: l.qty, rate: l.rate, serials: String(l._ser || '').split(/[\s,;]+/).filter(Boolean) })) }, { rid: PI.rid || (PI.rid = rid()) });
         toast('Saved as ' + r.purchaseId, 'ok'); try { localStorage.removeItem('ccPiOpen'); } catch (e) { } close(); piBadge();
         const cont = () => { if (PI.i + 1 < PI.drafts.length) { PI.i++; PI.id = null; PI.rid = null; piReview(PI); } else if (S.route === 'purchase') refresh(); };
@@ -134,7 +135,7 @@ function LineCard({ l, red, re }) {
   const lp = l.productId && l._lp && l._lp.price > 0 && +l.rate > 0 ? l._lp : null, diff = lp ? (+l.rate - lp.price) / lp.price : 0;
   const onPaste = ev => { const it = [...((ev.clipboardData || {}).items || [])].find(x => /^image\//.test(x.type)); if (it) { ev.preventDefault(); phSave(it.getAsFile()); } else if (ev.target && ev.target.dataset && ev.target.dataset.pz) toast('Clipboard ma photo nathi. Google ma photo par right-click → Copy image karo.', 'bad'); };
   return <Paper variant="outlined" onPaste={onPaste} sx={{ p: 1.5, border: red ? '2px solid #dc2626' : (noPh ? '2px solid #f59e0b' : undefined) }}>
-    <b>{l.productId ? String(l.pname || l.desc).replace(/ \(suggested - confirm\)$/, '') : l.desc}</b>{l.productId && l.pcat && <Chip size="small" color="primary" variant="outlined" label={l.pcat} sx={{ ml: 1 }} />}{l.productId && <small style={{ color: '#6b7280' }}> &nbsp;(bill ma: {l.desc})</small>}<br /><Chip size="small" label={`HSN ${l.hsn || '-'} · GST ${l.gst ? l.gst + '%' : '-'}`} />
+    <b>{l.productId ? String(l.pname || l.desc).replace(/ \((suggested - confirm|chhelle bill mujab)\)$/, '') : l.desc}</b>{l.productId && l.pcat && <Chip size="small" color="primary" variant="outlined" label={l.pcat} sx={{ ml: 1 }} />}{l.productId && <small style={{ color: '#6b7280' }}> &nbsp;(bill ma: {l.desc})</small>}<br /><Chip size="small" label={`HSN ${l.hsn || '-'} · GST ${l.gst ? l.gst + '%' : '-'}`} />
     {lp && Math.abs(diff) >= 0.1 && <Alert severity="warning" sx={{ mt: 1, fontWeight: 700 }}>⚠ Bhav ma moto farak: chhelli vaar {inr(lp.price)} ma lidhu hatu ({lp.id}), aa bill ma {inr(+l.rate)} - {Math.round(Math.abs(diff) * 100)}% {diff > 0 ? 'vadhare' : 'ochhu'}. Bill barabar chhe ke nahi jovo.</Alert>}
     <Stack direction={{ xs: 'column', sm: 'row' }} gap={1.5} sx={{ mt: 1 }}><TextField type="number" label="Qty" value={l.qty} onChange={e => set('qty', +e.target.value || 0)} /><TextField type="number" label="Price each (without GST)" inputProps={{ step: 0.01 }} value={l.rate} onChange={e => set('rate', +e.target.value || 0)} /></Stack>
     <Stack direction="row" alignItems="center" gap={1} sx={{ mt: 1 }}><Typography sx={{ flex: 1 }}>Product in my stock *: {l.productId ? <>✓ <b>{l.pname || l.productId}</b></> : <i>not chosen</i>}</Typography>
@@ -161,8 +162,13 @@ function piModelOk(desc, p) {
   const have = String((p.Name || '') + ' ' + (p.Model || '')).toUpperCase().replace(/[^A-Z0-9]/g, ' ');
   return String(desc).toUpperCase().replace(/[^A-Z0-9 ]/g, ' ').split(/\s+/).filter(t => /\d/.test(t) && /[A-Z]/.test(t) && !/^\d+(GB|TB|MB|W|MM|M|MTR|TH|ND|RD|ST|PCS|NOS)$/.test(t)).every(t => (' ' + have + ' ').includes(' ' + t + ' ') || have.replace(/ /g, '').includes(t));
 }
+/* remember: this supplier's bill item name -> the stock product the owner chose (this browser only). Used next time as a suggestion. */
+const PMK = 'ccPiMap', pmKey = (d, desc) => String(d.gstin || d.vendor || '').toUpperCase().replace(/[^A-Z0-9]/g, '') + '|' + String(desc || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+function piMapGet() { try { return JSON.parse(localStorage.getItem(PMK) || '{}') || {}; } catch (e) { return {}; } }
+function piMapSave(d) { try { const m = piMapGet(); d.lines.forEach(l => { if (l.productId && l.desc) m[pmKey(d, l.desc)] = { id: l.productId, n: String(l.pname || l.productId).replace(/ \((suggested - confirm|chhelle bill mujab)\)$/, ''), c: l.pcat || '' }; }); localStorage.setItem(PMK, JSON.stringify(m)); } catch (e) { } }
 async function piSuggest(d, i, re) {   // suggestion only - owner must confirm
-  const l = d.lines[i], tok = l.desc.replace(/[^A-Za-z0-9 ]/g, ' ').split(/\s+/).filter(t => t.length > 1 && !/^(nos|pcs|ssd|hdd)$/i.test(t));
+  const l = d.lines[i], mm = piMapGet()[pmKey(d, l.desc)];
+  if (mm && mm.id) { l.productId = mm.id; l.pname = mm.n + ' (chhelle bill mujab)'; l.pcat = mm.c; re(); return; }, tok = l.desc.replace(/[^A-Za-z0-9 ]/g, ' ').split(/\s+/).filter(t => t.length > 1 && !/^(nos|pcs|ssd|hdd)$/i.test(t));
   for (const q of [tok.slice(0, 4).join(' '), tok.slice(1, 4).join(' '), tok.slice(0, 2).join(' ')]) {
     if (!q) continue; try { const r = await api('prod.quick', { q }, { loader: false }); if (r.length === 1 && piModelOk(l.desc, r[0])) { l.productId = r[0].ProductID; l.pname = r[0].Name + ' (suggested - confirm)'; l.pcat = r[0].Category || ''; re(); return; } } catch (e) { }
   }
