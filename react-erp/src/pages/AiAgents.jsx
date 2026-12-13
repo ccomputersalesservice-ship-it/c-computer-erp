@@ -116,8 +116,12 @@ export function AiSalesPage({ params }) {
   const [scan, setScan] = useState(null), [scanBusy, setScanBusy] = useState(false);
   const add = (x, n) => { for (let i = 0; i < (n || 1); i++) addToPos(x); setCart(POS.cart.length); toast(x.name + ' added'); };
   const photo = async f => {
-    if (/pdf$/i.test(f.type) || /\.pdf$/i.test(f.name || '')) return toast('PDF nahi chale. Bill no photo (JPG / PNG) athva screenshot lo.', 'bad');
     setScanBusy(true); setScan(null);
+    if (/pdf$/i.test(f.type) || /\.pdf$/i.test(f.name || '')) {
+      /* PDF bill: turn its first 2 pages into one picture in the browser, then read it like a photo */
+      try { const { pdfToImageBlob } = await import('../docs/pdfparse.js'); const b = await pdfToImageBlob(f, 2, 1300); f = new File([b], 'bill.jpg', { type: 'image/jpeg' }); }
+      catch (e) { setScanBusy(false); return toast('PDF khulyo nahi: ' + (e.message || '') + ' Screenshot lai ne try karo.', 'bad'); }
+    }
     try {
       let url; try { url = await shrinkImage(f, 1600, 0.8); } catch (e) { setScanBusy(false); return toast('Aa photo type (HEIC?) khulto nathi. Phone camera ma "Most compatible / JPG" rakho athva screenshot lo.', 'bad'); }
       const r = await api('chal.scan', { images: [url] }, { loader: false }), fl = r.fields || {};
