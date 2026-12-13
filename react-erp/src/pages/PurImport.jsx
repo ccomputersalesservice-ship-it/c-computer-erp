@@ -168,7 +168,8 @@ function piMapGet() { try { return JSON.parse(localStorage.getItem(PMK) || '{}')
 function piMapSave(d) { try { const m = piMapGet(); d.lines.forEach(l => { if (l.productId && l.desc) m[pmKey(d, l.desc)] = { id: l.productId, n: String(l.pname || l.productId).replace(/ \((suggested - confirm|chhelle bill mujab)\)$/, ''), c: l.pcat || '' }; }); localStorage.setItem(PMK, JSON.stringify(m)); } catch (e) { } }
 async function piSuggest(d, i, re) {   // suggestion only - owner must confirm
   const l = d.lines[i], mm = piMapGet()[pmKey(d, l.desc)];
-  if (mm && mm.id) { l.productId = mm.id; l.pname = mm.n + ' (chhelle bill mujab)'; l.pcat = mm.c; re(); return; }, tok = l.desc.replace(/[^A-Za-z0-9 ]/g, ' ').split(/\s+/).filter(t => t.length > 1 && !/^(nos|pcs|ssd|hdd)$/i.test(t));
+  if (mm && mm.id) { l.productId = mm.id; l.pname = mm.n + ' (chhelle bill mujab)'; l.pcat = mm.c; re(); return; }
+  const tok = l.desc.replace(/[^A-Za-z0-9 ]/g, ' ').split(/\s+/).filter(t => t.length > 1 && !/^(nos|pcs|ssd|hdd)$/i.test(t));
   for (const q of [tok.slice(0, 4).join(' '), tok.slice(1, 4).join(' '), tok.slice(0, 2).join(' ')]) {
     if (!q) continue; try { const r = await api('prod.quick', { q }, { loader: false }); if (r.length === 1 && piModelOk(l.desc, r[0])) { l.productId = r[0].ProductID; l.pname = r[0].Name + ' (suggested - confirm)'; l.pcat = r[0].Category || ''; re(); return; } } catch (e) { }
   }
