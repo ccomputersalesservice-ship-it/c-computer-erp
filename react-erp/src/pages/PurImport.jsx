@@ -5,6 +5,7 @@ import { api, S, inr, isAdmin, LT, rid, toast, work, pickFile, debounce, loadThu
 import { openDialog, promptBox, confirmBox, Skel, Note, openScanner } from '../lib/ui.jsx';
 import { refresh, go } from '../lib/nav.js';
 import { findDupBill, dupText } from '../lib/dupbill.js';
+import { supaSelect } from '../lib/supa.js';
 import { uploadPhoto } from './Products.jsx';
 import { printItemsNow } from './Print.jsx';
 import { makeOwnSerials, splitSerials as piSplit } from './Purchase.jsx';
@@ -18,6 +19,7 @@ export function PurImportButtons() {
   useEffect(() => { try { const v = (localStorage.getItem('ccPiOpen') || '').split('|'); localStorage.removeItem('ccPiOpen'); if (v[0] && Date.now() - +v[1] < 15000) piOpenPending(v[0]).catch(() => { }); } catch (e) { } }, []);
   useEffect(() => { badge.subs.add(setN); piBadge(); return () => badge.subs.delete(setN); }, []);
   return <>
+    <Button variant="outlined" onClick={mailBills}>📧 Gmail bills</Button>
     <Badge badgeContent={n} color="error"><Button variant="outlined" onClick={pendingBills}>📋 Pending bills</Button></Badge>
     <Button variant="contained" color="success" onClick={openImport}>📄 Import bill (PDF / photo)</Button>
   </>;
@@ -128,9 +130,12 @@ function LineCard({ l, red, re }) {
   const paste = async cb => { try { for (const it of await navigator.clipboard.read()) { const ty = it.types.find(x => /^image\//.test(x)); if (ty) return cb(new File([await it.getType(ty)], 'p.png', { type: ty })); } toast('Copy karelu photo nathi. Google ma photo par right-click → Copy image.', 'bad'); } catch (e) { toast('Paste mate "Allow" aapo', 'bad'); } };
   useEffect(() => { if (l.productId && l._pend && !l._ph) { const f = l._pend; l._pend = null; l._pendU = ''; (async () => { try { await uploadPhoto(l.productId, f); l._ph = 1; l._upU = URL.createObjectURL(f); } catch (e) { toast(e.message, 'bad'); } re(); })(); return; } if (!l.productId || l._chk === l.productId) return; l._chk = l.productId; loadThumbs([l.productId]).then(() => { if (S.thumbs[l.productId]) { if (!l._ph) { l._ph = 1; l._old = 1; } } re(); }, () => { }); }, [l.productId, l._pend]);
   const noPh = l.productId && !l._ph;
+  useEffect(() => { if (!l.productId || l._lpFor === l.productId) return; l._lpFor = l.productId; l._lp = null; lastBuyPrice(l.productId).then(x => { if (l._lpFor === l.productId) { l._lp = x; re(); } }, () => { }); }, [l.productId]);
+  const lp = l.productId && l._lp && l._lp.price > 0 && +l.rate > 0 ? l._lp : null, diff = lp ? (+l.rate - lp.price) / lp.price : 0;
   const onPaste = ev => { const it = [...((ev.clipboardData || {}).items || [])].find(x => /^image\//.test(x.type)); if (it) { ev.preventDefault(); phSave(it.getAsFile()); } else if (ev.target && ev.target.dataset && ev.target.dataset.pz) toast('Clipboard ma photo nathi. Google ma photo par right-click → Copy image karo.', 'bad'); };
   return <Paper variant="outlined" onPaste={onPaste} sx={{ p: 1.5, border: red ? '2px solid #dc2626' : (noPh ? '2px solid #f59e0b' : undefined) }}>
     <b>{l.productId ? String(l.pname || l.desc).replace(/ \(suggested - confirm\)$/, '') : l.desc}</b>{l.productId && l.pcat && <Chip size="small" color="primary" variant="outlined" label={l.pcat} sx={{ ml: 1 }} />}{l.productId && <small style={{ color: '#6b7280' }}> &nbsp;(bill ma: {l.desc})</small>}<br /><Chip size="small" label={`HSN ${l.hsn || '-'} · GST ${l.gst ? l.gst + '%' : '-'}`} />
+    {lp && Math.abs(diff) >= 0.1 && <Alert severity="warning" sx={{ mt: 1, fontWeight: 700 }}>⚠ Bhav ma moto farak: chhelli vaar {inr(lp.price)} ma lidhu hatu ({lp.id}), aa bill ma {inr(+l.rate)} - {Math.round(Math.abs(diff) * 100)}% {diff > 0 ? 'vadhare' : 'ochhu'}. Bill barabar chhe ke nahi jovo.</Alert>}
     <Stack direction={{ xs: 'column', sm: 'row' }} gap={1.5} sx={{ mt: 1 }}><TextField type="number" label="Qty" value={l.qty} onChange={e => set('qty', +e.target.value || 0)} /><TextField type="number" label="Price each (without GST)" inputProps={{ step: 0.01 }} value={l.rate} onChange={e => set('rate', +e.target.value || 0)} /></Stack>
     <Stack direction="row" alignItems="center" gap={1} sx={{ mt: 1 }}><Typography sx={{ flex: 1 }}>Product in my stock *: {l.productId ? <>✓ <b>{l.pname || l.productId}</b></> : <i>not chosen</i>}</Typography>
       {l.productId && (isAdmin() || /nakul/i.test((S.user && S.user.name) || '')) && <Button size="small" variant="outlined" onClick={async () => { const cur = String(l.pname || '').replace(/ \(suggested - confirm\)$/, ''); const nm = await promptBox('Product nu navu naam', 'Name', cur); if (!nm || nm.trim() === cur) return; work(async () => { const r = await api('prod.rename', { productId: l.productId, name: nm }, { rid: rid() }); l.pname = r.name; toast('Naam badlayu', 'ok'); re(); }); }}>✏️ Name</Button>}
@@ -143,6 +148,13 @@ function LineCard({ l, red, re }) {
     <Button size="small" sx={{ mt: 1 }} onClick={() => openScanner(c => { const cur = String(l._ser || '').trim(); set('_ser', (cur ? cur + '\n' : '') + c); toast('Serial umeryo: ' + c, 'ok'); }, 'Scan serial / barcode')}>📷 Serial scan karo</Button>
     <TextField fullWidth multiline minRows={2} sx={{ mt: 1 }} label={<>Serial numbers (one per line){l.serialCand && l.serialCand.length ? <span style={{ color: '#b45309' }}> ⚠ read from bill - please confirm</span> : null}</>} value={l._ser} onChange={e => set('_ser', e.target.value)} />
   </Paper>;
+}
+/* last purchase price of this product (without GST), for the "big price difference" warning. Read only. */
+const LPC = {};
+async function lastBuyPrice(pid) {
+  if (LPC[pid] !== undefined) return LPC[pid];
+  const r = await supaSelect('erp_purchase_items', { select: 'purchaseid,purchaseprice', filter: { productid: 'eq.' + pid, purchaseprice: 'gt.0' }, order: '_row.desc', limit: 1 });
+  const x = r.rows[0]; return (LPC[pid] = x ? { id: x.purchaseid, price: +x.purchaseprice || 0 } : null);
 }
 async function piSuggest(d, i, re) {   // suggestion only - owner must confirm
   const l = d.lines[i], tok = l.desc.replace(/[^A-Za-z0-9 ]/g, ' ').split(/\s+/).filter(t => t.length > 1 && !/^(nos|pcs|ssd|hdd)$/i.test(t));
@@ -203,7 +215,7 @@ function MailBody({ close }) {
   const draw = () => api('purimp.inbox', {}, { loader: false }).then(setR, e => setErr(e.message));
   useEffect(() => { draw(); }, []);
   MailBody.reload = draw;
-  if (err) return <Alert severity="error">{err}</Alert>;
+  if (err) return /Gmail is not allowed/i.test(err) ? <Alert severity="warning">ERP ne haju Gmail vanchvani permission nathi. Ek vaar Google ma "Allow" karvu padse - Claude ne puchho, steps aapse. Tyan sudhi bill PDF download kari "📄 Import bill" thi umero.</Alert> : <Alert severity="error">{err}</Alert>;
   if (!r) return <Skel />;
   return <Stack gap={1}>
     <Alert severity="info">Mail is checked by itself every 1 hour. Only PDF bills are taken. No mail is changed or deleted.</Alert>
@@ -215,7 +227,7 @@ function MailBody({ close }) {
   </Stack>;
 }
 
-/* ---------- saved-for-later bills (mail bills are switched off for now) ---------- */
+/* ---------- saved-for-later bills ---------- */
 function PendBody({ close }) {
   const [r, setR] = useState(null), [err, setErr] = useState('');
   const draw = () => api('purimp.inbox', {}, { loader: false }).then(x => { setR(x); piBadge(); }, e => setErr(e.message));

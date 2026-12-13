@@ -12,7 +12,16 @@ function piDate(s) {
   if (mo < 1 || mo > 12 || d < 1 || d > 31) return '';
   return y + '-' + String(mo).padStart(2, '0') + '-' + String(d).padStart(2, '0');
 }
-const piQtyUnit = t => { const re = /(\d+(?:\.\d+)?)\s*(Nos|No|Pcs|Pc|Unit|Units|Set|Sets|Pkt|Box|Mtr|Mtrs|Meter|Kg|Ltr|Pair|Roll|Rolls|Bdl|Ea|Each)\b/gi; let m, last = null; while ((m = re.exec(t))) last = m; return last; };
+const piQtyUnit = t => {   // Tally prints the unit after the rate too ('3 PCS 26,000.00 PCS 78,000.00'): pick the qty where qty x a rate on the row = the amount
+  const re = /(?<![\d,.])(\d+(?:\.\d+)?)\s*(Nos|No|Pcs|Pc|Unit|Units|Set|Sets|Pkt|Box|Mtr|Mtrs|Meter|Kg|Ltr|Pair|Roll|Rolls|Bdl|Ea|Each)\b/gi; let m; const all = [];
+  while ((m = re.exec(t))) all.push(m);
+  if (!all.length) return null;
+  const dec = (t.match(PI_NUM) || []).map(piN), amt = dec.length ? dec[dec.length - 1] : 0;
+  if (amt) { const ok = all.find(q => { const n = piN(q[1]); return n > 0 && dec.slice(0, -1).some(r => Math.abs(n * r - amt) <= Math.max(1, amt * 0.012)); }); if (ok) return ok; }
+  const whole = all.filter(q => !/[.,]\d*$/.test(q[1]) || /\.0+$/.test(q[1]));
+  return whole.length ? whole[whole.length - 1] : all[all.length - 1];
+};
+const PI_GST = ['0.25', '3', '5', '12', '18', '28'];
 const PI_SKIP_VENDOR = /^(irn\b|ack\b|e-?invoice|tax\s*invoice|invoice|original|duplicate|triplicate|bill of supply|gstin|e-?way|page|\(?(original|duplicate)|cash|credit)/i;
 /** lines: array of text lines of ONE invoice page. Returns a draft. Never invents data. */
 export function piParseLines(lines) {
@@ -25,7 +34,7 @@ export function piParseLines(lines) {
   // Tally style: labels on one row ("Invoice No.  Dated"), values on the next row ("KSIT/5841/26-27  25-Nov-26")
   if (!o.invoiceNo || !o.invoiceDate) {
     const hi2 = L.findIndex(t => /Invoice\s*(No|Number)\.?\s+Dated?\b/i.test(t));
-    if (hi2 >= 0 && L[hi2 + 1]) { const nx = L[hi2 + 1], dm = nx.match(new RegExp(DATE_RE, 'i')); if (dm && !o.invoiceDate) o.invoiceDate = piDate(dm[1]); const nm = nx.match(/(?:^|\s)([A-Z0-9][A-Z0-9\/\-\._]{2,30})(?=\s+\d{1,2}[- ][A-Za-z]{3}|\s+\d{1,2}[-\/.]\d{1,2}[-\/.]\d{2,4}|\s*$)/i); if (nm && !o.invoiceNo && !LBL.test(nm[1])) o.invoiceNo = nm[1]; }
+    if (hi2 >= 0 && L[hi2 + 1]) { const nx = [L[hi2 + 1], L[hi2 + 2] || ''].find(x => new RegExp(DATE_RE, 'i').test(x) && /\d{3}/.test(x)) || L[hi2 + 1]; if (!o.invoiceDate) { const dre = new RegExp(DATE_RE, 'gi'); let dm; while ((dm = dre.exec(nx))) { const v = piDate(dm[1]); if (v) { o.invoiceDate = v; break; } } } const nm = nx.match(/(?:^|\s)([A-Z0-9][A-Z0-9\/\-\._]{2,30})(?=\s+\d{1,2}[- ][A-Za-z]{3}|\s+\d{1,2}[-\/.]\d{1,2}[-\/.]\d{2,4}|\s*$)/i); if (nm && !o.invoiceNo && !LBL.test(nm[1])) o.invoiceNo = nm[1]; }
   }
   if (!o.invoiceDate) { const dm = T.match(new RegExp('\\bdt\\.?\\s*' + DATE_RE, 'i')); if (dm) o.invoiceDate = piDate(dm[1]); }
   m = T.match(/(?:Order|PO|P\.O\.)\s*(?:No|Number)\.?\s*[:\-]?\s*([A-Z0-9][A-Z0-9\/\-]{2,25})/i); if (m && !LBL.test(m[1])) o.orderNo = m[1];
@@ -44,11 +53,33 @@ export function piParseLines(lines) {
   if (!vf) for (let i = 0; i < Math.min(L.length, 8); i++) { const t = clean(L[i]).replace(/\s+(CIN|PAN|GSTIN|Date|Voucher|Invoice|Original)\b.*$/i, '').trim(); if (t.length >= 6 && t.length <= 60 && /\b(PVT|LTD|LIMITED|LLP|TRADERS|ENTERPRISES?|INFOTECH|INFOWARE|SYSTEMS?|SOLUTIONS?|COMPUTERS?|TECHNOLOGIES|ELECTRONICS)\b/i.test(t) && !me.test(t) && !/head\s*office|bill\s*to|ship\s*to/i.test(t)) { vf = t; break; } }
   if (!vf) for (let i = 0; i < Math.min(L.length, 12); i++) { const t = clean(L[i]).replace(/\s+(Invoice\s*(No|Number)\.?|Dated?|Delivery Note|Mode\/Terms.*|Voucher No.*)(\s+(Dated?|Delivery Note.*))?$/i, '').trim(); if (PI_SKIP_VENDOR.test(t) || /\bCIN\b|PAN\s*No|GSTIN|head\s*office/i.test(t) || /invoice|voucher|shree|shri|jay |jai |namah|ganesh|printed on|user\s*:/i.test(t) || /^[\d\W]+$/.test(t) || /^[0-9a-f]{16,}/i.test(t) || t.length < 4) continue; vf = t.replace(/\s*\(.*$/, ''); break; }
   o.vendor = clean(vf);
+  // Earth Syscom style (ERP, not Tally): '1 CODE NAME HSN NOS qty rate total disc taxable cgst% amt sgst% amt igst% amt tax', serials in a separate 'Item Code  Serial No.' table
+  const ER = /^(\d{1,3})\s+([A-Z0-9][A-Z0-9\-\/]{3,20})\s+(.+?)\s+(\d{6,8})\s+([A-Za-z]{2,5})\s+(\d+(?:\.\d+)?)\s+([\d,]+\.\d\d)\s+([\d,]+\.\d\d)\s+([\d,]+\.\d\d)\s+([\d,]+\.\d\d)\s+(\d{1,2}(?:\.\d+)?)\s+([\d,]+\.\d\d)\s+(\d{1,2}(?:\.\d+)?)\s+([\d,]+\.\d\d)\s+(\d{1,2}(?:\.\d+)?)\s+([\d,]+\.\d\d)/;
+  let ET = null;
+  if (L.some(t => ER.test(t))) {
+    ET = { c: 0, s: 0, i: 0, sub: 0 }; let cur = null;
+    L.forEach(t => {
+      const m = t.match(ER);
+      if (m) { const qty = piN(m[6]), tax = piN(m[10]); cur = { sr: m[1], code: m[2], desc: (m[2] + ' ' + m[3]).replace(/[^\x20-\x7E]/g, ' '), hsn: m[4], gst: String(piN(m[11]) + piN(m[13]) + piN(m[15])), qty, rate: qty ? Math.round(tax / qty * 100) / 100 : 0, listRate: piN(m[7]), amount: tax, serialCand: [], productId: '', has: true }; o.lines.push(cur); ET.c += piN(m[12]); ET.s += piN(m[14]); ET.i += piN(m[16]); ET.sub += tax; return; }
+      if (!cur) return;
+      if (/^(cdc|total|round|invoice value|no\.|remarks|terms|discount)/i.test(t) || /\d[\d,]*\.\d\d/.test(t)) { cur = null; return; }
+      if (/[A-Za-z]{2}/.test(t)) cur.desc += ' ' + t.replace(/[^\x20-\x7E]/g, ' ');
+    });
+    const si = L.findIndex(t => /Item\s*Code\s+Serial\s*No/i.test(t));
+    if (si >= 0) for (let i = si + 1; i < L.length; i++) {
+      const t = L[i]; if (/^(remarks|terms|for\s|customer)/i.test(t)) break;
+      const m = t.match(/^(\d{1,3})\s+([A-Z0-9][A-Z0-9\-\/]{3,20})\s+(.+)$/); if (!m) continue;
+      const ln = o.lines.find(l => l.code === m[2]) || o.lines.find(l => l.sr === m[1]); if (!ln) continue;
+      m[3].split(/[\s,;]+/).filter(x => /^[A-Z0-9][A-Z0-9\-\/]{4,24}$/i.test(x) && /\d/.test(x)).forEach(x => ln.serialCand.push(x));
+    }
+    o.lines.forEach(l => { delete l.code; });
+  }
   // find table
   let hi = L.findIndex(t => /(description|particulars|item|product\s*name)/i.test(t) && /(qty|quantity)/i.test(t));
   if (hi < 0) hi = L.findIndex(t => /(description|particulars)/i.test(t));
-  let end = L.findIndex((t, i) => i > hi && /^(sub\s*total|total\b|grand\s*total|amount in words|taxable|add\s*:|less\s*:)/i.test(t));
-  if (hi < 0) warn.push('Item table not found - please add the items by hand.');
+  let end = L.findIndex((t, i) => i > hi && (/^(sub\s*total|total\b|grand\s*total|amount in words|amount chargeable|taxable|add\s*:|less\s*:|(c|s|i)gst\b|output\s*(c|s|i)gst|round\s*off|continued to page|subject to|this is a computer)/i.test(t) || /^[\d,]+\.\d\d$/.test(t)));
+  if (o.lines.length) { }
+  else if (hi < 0) warn.push('Item table not found - please add the items by hand.');
   else {
     if (end < 0) end = L.length;
     let cur = null;
@@ -58,7 +89,7 @@ export function piParseLines(lines) {
       const qm = piQtyUnit(t);   // LAST qty+unit on the row (a name like '1.5 MTR CAT-6' must not be read as the quantity)
       const hl = (t.match(/\b(\d{4,8})\b/g) || []).filter(h => h !== c.sr), hs = hl.find(h => h.length >= 6) || hl[0] || '';
       if (hs && !c.hsn) c.hsn = hs;
-      const g = (t.match(/(\d{1,2}(?:\.\d+)?)\s*%/) || [])[1]; if (g) c.gst = g;
+      const g = (t.match(/(\d{1,2}(?:\.\d+)?)\s*%/g) || []).map(x => String(parseFloat(x))).find(x => PI_GST.includes(x)); if (g) c.gst = g;
       const dec = (t.match(PI_NUM) || []).map(piN), qty = piN(qm[1]), amount = dec.length ? dec[dec.length - 1] : 0;
       let pre = t.slice(0, Math.min(...[hs ? t.indexOf(hs) : 1e9, t.indexOf(qm[0]), (t.search(/\d{1,2}(?:\.\d+)?\s*%/) + 1 || 1e9) - 1].filter(x => x >= 0)));
       if (c.desc === '' || c.has === false) { pre = pre.replace(/^\d{1,3}\s+/, c.desc === '' ? '' : '$&'); }
@@ -77,8 +108,10 @@ export function piParseLines(lines) {
       else if (cur && cur.has && (t.match(/\b\d{4}[A-Z0-9]{6,10}\b/g) || []).filter(x => /[A-Z]/.test(x)).length >= 1 && !/\s\d{1,3}(,\d{3})*\.\d\d\s*$/.test('') && (t.match(/\b\d{4}[A-Z0-9]{6,10}\b/g) || []).filter(x => /[A-Z]/.test(x)).length * 12 >= t.replace(/\s/g, '').length * 0.5) { (t.match(/\b\d{4}[A-Z0-9]{6,10}\b/g) || []).filter(x => /[A-Z]/.test(x)).forEach(x => { if (!cur.serialCand.includes(x)) cur.serialCand.push(x); }); }
       else if (cur) {
         const stk = t.split(/[\s,;]+/).filter(Boolean);
-        if (stk.length >= 1 && cur.has && stk.every(x => SER.test(x) && /\d/.test(x) && /[A-Z]/i.test(x)) && /,/.test(t + ',')) stk.forEach(x => cur.serialCand.push(x));
+        if (cur.has && /^[A-Z0-9][\w\-\/ ]{1,30}:\s*[A-Z0-9][A-Z0-9\-\/]{5,24}$/i.test(t) && /\d/.test(t.split(':').pop())) cur.serialCand.push(t.split(':').pop().trim());
+        else if (stk.length >= 1 && cur.has && stk.every(x => SER.test(x) && /\d/.test(x) && /[A-Z]/i.test(x)) && /,/.test(t + ',')) stk.forEach(x => cur.serialCand.push(x));
         else if (SER.test(t) && /\d/.test(t) && !/\s/.test(t)) cur.serialCand.push(t);
+        else if (cur.has && Math.round(cur.qty) === 1 && !cur.serialCand.length && /^[A-Z0-9][A-Z0-9\-\/]{3,20}(\s*[, ]\s*[A-Z0-9\-\/]{3,20}){1,2}$/.test(t) && /[A-Z]/.test(t) && /\d/.test(t)) cur.serialCand.push(t.replace(/\s*,\s*|\s+/g, ' '));
         else if (t.split(' ').length >= 2 && t.split(' ').every(x => SER.test(x) && /\d/.test(x) && /[A-Z]/i.test(x))) t.split(' ').forEach(x => cur.serialCand.push(x));
         else if (/^(round\s*off|roundoff|rounding)/i.test(t)) { }
         else if (cur.has && /^\d{3,7}$/.test(t) && cur.serialCand.length < Math.max(1, Math.round(cur.qty))) cur.serialCand.push(t);
@@ -126,13 +159,21 @@ export function piParseLines(lines) {
   // totals (never use Previous Balance / Outstanding)
   const last = re => { const x = L.find(t => re.test(t) && /\d/.test(t) && !/(previous|outstanding|balance)/i.test(t)); if (!x) return 0; const d = x.match(PI_NUM); return d ? piN(d[d.length - 1]) : (piN((x.match(/\d[\d,]*/g) || []).pop())); };
   o.subtotal = last(/^sub\s*total/i); o.sgst = last(/\bSGST\b/i); o.cgst = last(/\bCGST\b/i); o.igst = last(/\bIGST\b/i);
-  o.grandTotal = last(/(grand\s*total|net\s*amount|total\s*amount|invoice\s*total)/i);
+  o.grandTotal = last(/(grand\s*total|net\s*amount|total\s*amount|invoice\s*total|final\s*amount)/i);
   if (!o.grandTotal) { const gm2 = T.match(/Grand\s*Total\s*[:\-]*\s*(\d[\d,]*\.\d\d)/i); if (gm2) o.grandTotal = piN(gm2[1]); }
+  const dl = L.find(t => /discount/i.test(t) && /\(-\)\s*[\d,]+\.\d\d/.test(t)), disc = dl ? piN(dl.match(/\(-\)\s*([\d,]+\.\d\d)/)[1]) : 0;
+  if (disc && o.subtotal && o.grandTotal && Math.abs(o.subtotal - disc + o.sgst + o.cgst + o.igst - o.grandTotal) <= 2 && o.lines.length) {
+    const f = (o.subtotal - disc) / o.subtotal;
+    o.lines.forEach(l => { l.amount = Math.round(l.amount * f * 100) / 100; l.rate = l.qty ? Math.round(l.amount / l.qty * 100) / 100 : l.rate; });
+    o.subtotal = Math.round((o.subtotal - disc) * 100) / 100; o.discount = disc;
+    warn.push('Bill par ' + disc.toFixed(2) + ' discount chhe - item na bhav discount pachhi na mukya chhe.');
+  }
+  if (ET) { if (!o.cgst && !o.sgst && !o.igst) { o.cgst = Math.round(ET.c * 100) / 100; o.sgst = Math.round(ET.s * 100) / 100; o.igst = Math.round(ET.i * 100) / 100; } if (!o.subtotal) o.subtotal = Math.round(ET.sub * 100) / 100; }
   o.lines.forEach(l => { l.serialCand = (l.serialCand || []).map(x => String(x).replace(/[.,;:]+$/, '')); });
   const sum = o.lines.reduce((a, l) => a + l.amount, 0);
   if (!o.subtotal && sum) { const sl = L.find(t => /^[\d,]+\.\d{1,2}$/.test(t) && Math.abs(piN(t) - sum) <= 1); if (sl) o.subtotal = piN(sl); }
   if (!o.subtotal && sum && o.grandTotal && Math.abs(sum + o.sgst + o.cgst + o.igst - o.grandTotal) <= 2) o.subtotal = Math.round(sum * 100) / 100;
-  if (!o.grandTotal) { const gl = L.find(t => /^total\b/i.test(t) && /\b(pcs|nos|no|unit|units|set|sets)\b/i.test(t)); const gn = gl ? (gl.match(PI_NUM) || []) : []; if (gn.length) o.grandTotal = piN(gn[gn.length - 1]); }
+  if (!o.grandTotal) { const gi = L.findIndex(t => /^total\b/i.test(t) && /\b(pcs|nos|no|unit|units|set|sets)\b/i.test(t)), gl = gi >= 0 ? L[gi].replace(/(?<![\d,.])\d+(?:\.\d+)?\s*(Nos|No|Pcs|Pc|Unit|Units|Set|Sets)\b/gi, ' ') : ''; let gn = gl.match(PI_NUM) || []; if (!gn.length && gi >= 0 && /^\W{0,3}\s*[\d,]+\.\d\d$/.test(L[gi + 1] || '')) gn = L[gi + 1].match(PI_NUM); if (gn.length) o.grandTotal = piN(gn[gn.length - 1]); }
   if (!o.grandTotal && o.subtotal && (o.sgst + o.cgst + o.igst)) o.grandTotal = Math.round((o.subtotal + o.sgst + o.cgst + o.igst) * 100) / 100;
   if (!o.subtotal && sum && o.grandTotal && Math.abs(sum + o.sgst + o.cgst + o.igst - o.grandTotal) <= 2) o.subtotal = Math.round(sum * 100) / 100;
   if (!o.invoiceNo) warn.push('Invoice number not found - please type it.');
@@ -155,8 +196,20 @@ export function piVendorMap() { try { return JSON.parse(localStorage.getItem('cc
 export function piVendorSave(g, v) { if (!g || !v || /\bCIN\b|PAN\s*No|GSTIN/i.test(v)) return; try { const m = piVendorMap(); m[g] = v; localStorage.setItem('ccPiVendors', JSON.stringify(m)); } catch (e) { } }
 /** pages: array of line-arrays. Same invoice number on several pages (Original / Transporter copy) = ONE invoice. */
 export function piParsePages(pages) {
-  const out = [], seen = {};
+  // Tally prints a long bill on 2+ pages: page 1 ends 'continued to page number 2', page 2 says '(Page 2)' and holds the tax + total.
+  // Join those into ONE page first, so the items, CGST/SGST and the total are read together.
+  const HDR = t => /(description|particulars|item|product\s*name)/i.test(t) && /(qty|quantity)/i.test(t);
+  const joined = [];
   pages.forEach(pl => {
+    const prev = joined[joined.length - 1], top = pl.slice(0, 4).join(' ');
+    const cont = prev && (/\(\s*Page\s*[2-9]\d*\s*\)/i.test(top) || prev.some(t => /continued to page/i.test(t))) && !/\(\s*Page\s*1\s*\)/i.test(top);
+    if (!cont) { joined.push(pl.slice()); return; }
+    const ci = prev.findIndex(t => /continued to page/i.test(t)), head = ci >= 0 ? prev.slice(0, ci) : prev;
+    let hi = pl.findIndex(HDR); if (hi < 0) hi = 0; else { hi++; if (/^no\.?$/i.test(String(pl[hi] || '').trim())) hi++; }
+    joined[joined.length - 1] = head.concat(pl.slice(hi));
+  });
+  const out = [], seen = {};
+  joined.forEach(pl => {
     const d = piParseLines(pl), k = piNorm(d.invoiceNo) || ('P' + out.length);
     if (seen[k]) { seen[k].copies++; return; }
     d.copies = 1; seen[k] = d; out.push(d);
