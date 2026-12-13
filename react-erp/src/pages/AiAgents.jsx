@@ -2,7 +2,7 @@
    Reuses the existing ERP: product search (prod.list), the POS cart + its own checks, the bill importer (pur.scan + duplicate check)
    and purchase list. Nothing is saved from here: the owner presses Save on the existing screens. No API keys in this file. ===== */
 import React, { useEffect, useRef, useState } from 'react';
-import { Box, Button, Chip, IconButton, MenuItem, Paper, Select, Stack, TextField, Typography, Alert } from '@mui/material';
+import { Box, Button, Chip, IconButton, MenuItem, Paper, Select, Stack, TextField, Typography, Alert, LinearProgress } from '@mui/material';
 import { api, S, inr, isAdmin, toast, shrinkImage } from '../lib/core.js';
 import { go } from '../lib/nav.js';
 import { POS } from './POS.jsx';
@@ -113,18 +113,24 @@ export function AiSalesPage({ params }) {
     if (!p.q && !p.max) { setRes([]); return; }
     setRes(await aiFindProducts({ q: p.q || (p.max ? 'laptop' : ''), max: p.max }));
   };
-  const [scan, setScan] = useState(null), [scanBusy, setScanBusy] = useState(false);
+  const [scan, setScan] = useState(null), [scanBusy, setScanBusy] = useState(false), [pct, setPct] = useState(0), [stage, setStage] = useState('');
+  const tick = useRef(0);
+  const goTo = (to, ms) => { clearInterval(tick.current); tick.current = setInterval(() => setPct(v => v >= to ? v : Math.min(to, v + Math.max(0.3, (to - v) / (ms / 400)))), 400); };
+  useEffect(() => () => clearInterval(tick.current), []);
   const add = (x, n) => { for (let i = 0; i < (n || 1); i++) addToPos(x); setCart(POS.cart.length); toast(x.name + ' added'); };
   const photo = async f => {
-    setScanBusy(true); setScan(null);
+    setScanBusy(true); setScan(null); setPct(2); setStage('File taiyar karu chhu');
     if (/pdf$/i.test(f.type) || /\.pdf$/i.test(f.name || '')) {
       /* PDF bill: turn its first 2 pages into one picture in the browser, then read it like a photo */
+      setStage('PDF ne photo ma badlu chhu'); goTo(20, 4000);
       try { const { pdfToImageBlob } = await import('../docs/pdfparse.js'); const b = await pdfToImageBlob(f, 2, 1300); f = new File([b], 'bill.jpg', { type: 'image/jpeg' }); }
       catch (e) { setScanBusy(false); return toast('PDF khulyo nahi: ' + (e.message || '') + ' Screenshot lai ne try karo.', 'bad'); }
     }
     try {
       let url; try { url = await shrinkImage(f, 1600, 0.8); } catch (e) { setScanBusy(false); return toast('Aa photo type (HEIC?) khulto nathi. Phone camera ma "Most compatible / JPG" rakho athva screenshot lo.', 'bad'); }
+      setPct(v => Math.max(v, 22)); setStage('AI bill vanche che'); goTo(85, 20000);
       const r = await api('chal.scan', { images: [url] }, { loader: false }), fl = r.fields || {};
+      clearInterval(tick.current); setPct(85); setStage('Items stock ma shodhu chhu');
       const lines = (fl.lines || []).filter(l => String(l.desc || l.model || '').trim());
       if (!lines.length) { setScanBusy(false); return toast('Photo mathi item vanchaya nahi. Saaf, sidhu photo lo.', 'bad'); }
       const rows = [];
@@ -132,16 +138,20 @@ export function AiSalesPage({ params }) {
         const name = [l.desc, l.brand, l.model].filter(Boolean).join(' ').replace(/\s+/g, ' ').trim();
         let m = []; try { m = await aiFindProducts({ q: name.split(' ').slice(0, 4).join(' ') }); } catch (e) { m = []; }
         if (!m.length && l.model) { try { m = await aiFindProducts({ q: String(l.model) }); } catch (e) { m = []; } }
+        setPct(85 + Math.round(14 * (rows.length + 1) / lines.length));
         rows.push({ name, qty: Math.max(1, +l.qty || 1), serial: l.serial || '', m: m.slice(0, 5), pick: m[0] ? m[0].id : '' });
       }
       setScan({ cust: (fl.customer || {}), rows });
     } catch (e) { toast(e.message || 'Error', 'bad'); }
-    setScanBusy(false);
+    clearInterval(tick.current); setPct(100); setScanBusy(false);
   };
   const addAll = () => { let n = 0; scan.rows.forEach(r => { const x = r.m.find(y => y.id === r.pick); if (x && x.avail > 0) { add(x, r.qty); n++; } }); if (scan.cust && scan.cust.name) POS.cust = { name: scan.cust.name, mobile: String(scan.cust.mobile || ''), address: scan.cust.address || '' }; toast(n + ' item POS ma add thaya', n ? 'ok' : 'bad'); };
   return <Shell title="AI Sales Agent" sub="Customer Need → Product Suggestion → Quotation → Sales Bill" params={params} onAsk={ask}
     hint="Jem ke: Dell 5420 nu bill banav · ₹25,000 sudhina Laptop · tamari bhasha ma bolo" onPhoto={photo}>
-    {scanBusy && <Alert severity="info" sx={{ mb: 1 }}>📷 Challan / bill vanchu chhu... 10-20 second lagse.</Alert>}
+    {scanBusy && <Alert severity="info" icon={false} sx={{ mb: 1, '& .MuiAlert-message': { width: '100%' } }}>
+      <Stack direction="row" justifyContent="space-between" sx={{ mb: .5 }}><b>📷 {stage}...</b><span><b>{Math.round(pct)}% thayu</b> · {100 - Math.round(pct)}% baki</span></Stack>
+      <LinearProgress variant="determinate" value={pct} sx={{ height: 10, borderRadius: 5 }} />
+    </Alert>}
     {scan && <Paper sx={{ p: 1.5, mb: 2, border: '2px solid #16a34a' }}>
       <Typography fontWeight={800} sx={{ mb: .5 }}>📷 Photo mathi vanchyu{scan.cust && scan.cust.name ? ' · Customer: ' + scan.cust.name + (scan.cust.mobile ? ' · ' + scan.cust.mobile : '') : ''}</Typography>
       <Typography variant="caption" color="text.secondary">Darek item nu ERP product barabar chhe ke nahi te check karo. Khotu hoy to dropdown ma biju pasand karo.</Typography>
