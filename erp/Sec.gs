@@ -26,7 +26,7 @@ function totpCheck_(secret, code) {
   code = String(code || '').replace(/\s/g, '');
   if (!/^\d{6}$/.test(code)) return 0;
   var c = Math.floor(Date.now() / 30000);
-  for (var d = -1; d <= 1; d++) if (totpCode_(secret, c + d) === code) return c + d;
+  for (var d = -2; d <= 2; d++) if (totpCode_(secret, c + d) === code) return c + d;
   return 0;
 }
 function totpNewSecret_() {
@@ -36,6 +36,7 @@ function totpNewSecret_() {
 }
 function twoFaOn_() { return prop_('TWOFA_OFF') !== '1'; }          // kill switch: Script property TWOFA_OFF = 1 turns 2FA off
 function tSecrets_() { try { return JSON.parse(prop_('TOTP') || '{}'); } catch (e) { return {}; } }
+function tPend_() { try { return JSON.parse(prop_('TOTP_PEND') || '{}'); } catch (e) { return {}; } }
 function tSave_(m) { props_().setProperty('TOTP', JSON.stringify(m)); }
 /* simple counter in the script cache: returns true while under the limit */
 function rlOk_(key, max, sec) {

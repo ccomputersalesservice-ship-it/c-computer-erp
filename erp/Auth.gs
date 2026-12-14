@@ -68,12 +68,12 @@ function Auth_login_(ctx, p) {
       if (!ctr || cache.get('TU_' + u.UserID + '_' + ctr)) loginFail_(u, 'Authenticator code barabar nathi.', dk);
       cache.put('TU_' + u.UserID + '_' + ctr, '1', 120);
     } else {
-      var pend = cache.get('T2_' + u.UserID);
-      if (!pend) { pend = totpNewSecret_(); cache.put('T2_' + u.UserID, pend, 900); }
+      var pm = tPend_(), pend = pm[u.UserID];                          // setup key is kept until it is confirmed (does not expire)
+      if (!pend) { pend = totpNewSecret_(); pm[u.UserID] = pend; props_().setProperty('TOTP_PEND', JSON.stringify(pm)); }
       if (!code) return { need2fa: 'setup', secret: pend, uri: 'otpauth://totp/C%20COMPUTER:' + encodeURIComponent(u.LoginID) + '?secret=' + pend + '&issuer=C%20COMPUTER' };
       var c2 = totpCheck_(pend, code);
       if (!c2) loginFail_(u, 'Code barabar nathi. Phone no time automatic (Date & time) rakho.', dk);
-      var m = tSecrets_(); m[u.UserID] = pend; tSave_(m); cache.remove('T2_' + u.UserID);
+      var m = tSecrets_(); m[u.UserID] = pend; tSave_(m); pm = tPend_(); delete pm[u.UserID]; props_().setProperty('TOTP_PEND', JSON.stringify(pm));
       cache.put('TU_' + u.UserID + '_' + c2, '1', 120);
       audit_({ uid: u.UserID, name: u.Name }, '2FA_ENABLED', 'USER', u.UserID, '');
     }
