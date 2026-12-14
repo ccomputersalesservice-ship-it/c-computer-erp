@@ -1,8 +1,8 @@
 /* navigation: same rules as go() in the live ERP */
 import { S, store, isAdmin, isAcct, CRM_URL } from './core.js';
 
-export const ADMIN_ONLY = ['lickeys', 'aisales', 'aipur', 'dbtest', 'users', 'settings', 'pcmp', 'fixed'];
-export const ROUTE_KEYS = ['dash', 'aisales', 'aipur', 'products', 'purchase', 'sales', 'stock', 'serial', 'customers', 'reports', 'audit', 'build', 'brec', 'chal', 'replace', 'print', 'users', 'settings', 'scan', 'crm', 'service', 'quotes', 'quote', 'cash', 'pcmp', 'pos', 'fixed', 'dbtest', 'tasks', 'orders', 'lickeys', 'worktasks'];
+export const ADMIN_ONLY = ['sheetsales', 'lickeys', 'aisales', 'aipur', 'dbtest', 'users', 'settings', 'pcmp', 'fixed'];
+export const ROUTE_KEYS = ['dash', 'sheetsales', 'aisales', 'aipur', 'products', 'purchase', 'sales', 'stock', 'serial', 'customers', 'reports', 'audit', 'build', 'brec', 'chal', 'replace', 'print', 'users', 'settings', 'scan', 'crm', 'service', 'quotes', 'quote', 'cash', 'pcmp', 'pos', 'fixed', 'dbtest', 'tasks', 'orders', 'lickeys', 'worktasks'];
 /* Which menus each staff member sees (by name). Admin sees everything. */
 export const STAFF_MENUS = { USTAV: ['tasks', 'worktasks', 'orders', 'quotes', 'service', 'replace', 'sales', 'build', 'brec', 'serial', 'products'], NAKUL: ['tasks', 'worktasks', 'orders', 'quotes', 'service', 'replace', 'cash', 'purchase', 'sales', 'stock'] };
 export const ACCT_MENUS = ['tasks', 'worktasks', 'orders', 'products', 'purchase', 'pos', 'sales', 'quotes', 'stock', 'serial', 'build', 'brec', 'replace', 'service', 'cash', 'customers', 'print'];
@@ -15,7 +15,7 @@ export function navItems() {
   const a = isAdmin();
   if (isAcct()) return ACCT_MENUS;
   if (userMenus()) return userMenus();
-  const l = ['dash', 'products', 'purchase', 'pcmp', 'pos', 'sales', 'aisales', 'aipur', 'chal', 'replace', 'quotes', 'stock', 'serial', 'customers', 'orders', 'lickeys', 'build', 'brec', 'audit', 'print', 'reports', 'service', 'cash', 'tasks', 'worktasks', 'fixed', 'crm'];
+  const l = ['dash', 'products', 'purchase', 'pcmp', 'pos', 'sales', 'sheetsales', 'aisales', 'aipur', 'chal', 'replace', 'quotes', 'stock', 'serial', 'customers', 'orders', 'lickeys', 'build', 'brec', 'audit', 'print', 'reports', 'service', 'cash', 'tasks', 'worktasks', 'fixed', 'crm'];
   if (!a) { l.splice(l.indexOf('aisales'), 2); l.splice(l.indexOf('chal'), 1); l.splice(l.indexOf('crm'), 1); l.splice(l.indexOf('lickeys'), 1); }
   if (a) l.push('users', 'settings');
   return l;

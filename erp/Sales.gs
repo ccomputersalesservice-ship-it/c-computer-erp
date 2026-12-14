@@ -216,7 +216,7 @@ function Ord_price_(ctx, p) {
   return { orderId: o.OrderID, total: total };
 }
 
-/* ---------- POS sale -> monthly STAFF SHEET (day tab, CUSTOMER SALES rows 6-25). Only fills an EMPTY row, never overwrites. ---------- */
+/* ---------- POS sale -> monthly STAFF SHEET (day tab, CUSTOMER SALES rows 6-25). Columns are found by their header (row 5), so moving columns is safe. Only fills an EMPTY row, never overwrites. ---------- */
 var SS_MON_ = ['JANUARY', 'FEBRUARY', 'MARCH', 'APRIL', 'MAY', 'JUNE', 'JULY', 'AUGUST', 'SEPTEMBER', 'OCTOBER', 'NOVEMBER', 'DECEMBER'];
 function staffSheetId_(d) {
   var key = 'STAFFSS_' + Utilities.formatDate(d, tz_(), 'yyyyMM'), id = prop_(key);
@@ -225,23 +225,43 @@ function staffSheetId_(d) {
   if (!it.hasNext()) return '';
   id = it.next().getId(); props_().setProperty(key, id); return id;
 }
+function staffSheetCols_(sh) {
+  var h = sh.getRange(5, 1, 1, 15).getDisplayValues()[0], c = {};
+  var rx = { staff: /staff/i, time: /entry\s*time/i, cust: /customer/i, mob: /mobile/i, prod: /product|desc/i, bill: /bill\s*amount/i, cash: /^\s*cash/i, idbi: /idbi/i, hdfc: /hdfc/i, recv: /total\s*rec/i, bal: /balance/i, date: /entry\s*date/i };
+  h.forEach(function (t, i) { Object.keys(rx).forEach(function (k) { if (!c[k] && rx[k].test(t)) c[k] = i + 1; }); });
+  return c;
+}
 function staffSheetPush_(ctx, oid, custName, mobile, desc, s) {
   if (prop_('STAFFSS_OFF') === '1') return 'off';
   var d = new Date(), id = staffSheetId_(d); if (!id) return 'nosheet';
   var sh = SpreadsheetApp.openById(id).getSheetByName(String(d.getDate())); if (!sh) return 'notab';
-  {
-    var notes = sh.getRange(6, 2, 20, 1).getNotes();
-    for (var k = 0; k < 20; k++) if (String(notes[k][0]).indexOf(oid) >= 0) return 'dup';
-    var v = sh.getRange(6, 2, 20, 7).getValues(), row = -1;                 // B:H
-    for (var i = 0; i < 20; i++) if (v[i].every(function (x) { return x === '' || x === null; })) { row = 6 + i; break; }
-    if (row < 0) { audit_(ctx, 'STAFFSHEET_FULL', 'ORDER', oid, 'day ' + d.getDate()); return 'full'; }
-    var pay = String(s.pay || ''), paid = Math.max(0, num_(s.paid)), bill = Math.max(0, num_(s.bill));
-    var cash = '', idbi = '', hdfc = '';
-    if (paid > 0) { if (/IDBI/i.test(pay)) idbi = paid; else if (/HDFC|card|bank/i.test(pay)) hdfc = paid; else if (/cash/i.test(pay)) cash = paid; else cash = paid; }
-    sh.getRange(row, 2, 1, 7).setValues([[custName, mobile ? String(mobile) : '', String(desc).slice(0, 90), bill || '', cash, idbi, hdfc]]);
-    var who = String(ctx.name || '').split(/\s+/)[0]; who = who.charAt(0).toUpperCase() + who.slice(1).toLowerCase();
-    sh.getRange(row, 11, 1, 3).setValues([[Utilities.formatDate(d, tz_(), 'dd-MMM-yyyy'), Utilities.formatDate(d, tz_(), 'hh:mm a'), who]]);
-    sh.getRange(row, 2).setNote('ERP ' + oid + ' · ' + pay);
-    return 'ok';
+  var c = staffSheetCols_(sh);
+  if (!c.cust || !c.bill || !c.prod) return 'nocols';
+  var v = sh.getRange(6, 1, 20, 15).getValues(), n = sh.getRange(6, c.cust, 20, 1).getNotes(), row = -1;
+  for (var k = 0; k < 20; k++) if (String(n[k][0]).indexOf(oid) >= 0) return 'dup';
+  var keys = ['cust', 'mob', 'prod', 'bill', 'cash', 'idbi', 'hdfc'].filter(function (x) { return c[x]; });
+  for (var i = 0; i < 20; i++) if (keys.every(function (x) { var y = v[i][c[x] - 1]; return y === '' || y === null; })) { row = 6 + i; break; }
+  if (row < 0) return 'full';
+  var pay = String(s.pay || ''), paid = Math.max(0, num_(s.paid)), bill = Math.max(0, num_(s.bill)), put = {};
+  put.cust = custName; put.mob = mobile ? String(mobile) : ''; put.prod = String(desc).slice(0, 90); put.bill = bill || '';
+  if (paid > 0) { if (/IDBI/i.test(pay)) put.idbi = paid; else if (/HDFC|card|bank/i.test(pay)) put.hdfc = paid; else put.cash = paid; }
+  var who = String(ctx.name || '').split(/\s+/)[0]; who = who.charAt(0).toUpperCase() + who.slice(1).toLowerCase();
+  put.staff = who; put.time = Utilities.formatDate(d, tz_(), 'hh:mm a'); put.date = Utilities.formatDate(d, tz_(), 'dd-MMM-yyyy');
+  Object.keys(put).forEach(function (k) { if (c[k] && put[k] !== '' && put[k] !== undefined) sh.getRange(row, c[k]).setValue(put[k]); });
+  sh.getRange(row, c.cust).setNote('ERP ' + oid + ' · ' + pay);
+  return 'ok';
+}
+/* Admin: read one day's CUSTOMER SALES from the Staff Sheet (read only) */
+function SheetSales_day_(ctx, p) {
+  var ds = str_(p.date) || today_(); must_(validDate_(ds), 'Date barabar nathi.');
+  var a = ds.split('-'), d = new Date(+a[0], +a[1] - 1, +a[2]), id = staffSheetId_(d);
+  must_(id, SS_MON_[d.getMonth()] + ' STAFF SHEET ' + d.getFullYear() + ' - C Computer naam ni sheet Drive ma nathi.');
+  var sh = SpreadsheetApp.openById(id).getSheetByName(String(d.getDate())); must_(sh, 'Sheet ma "' + d.getDate() + '" tab nathi.');
+  var c = staffSheetCols_(sh), v = sh.getRange(6, 1, 20, 15).getValues(), dv = sh.getRange(6, 1, 20, 15).getDisplayValues(), rows = [];
+  var g = function (r, k) { return c[k] ? v[r][c[k] - 1] : ''; }, gd = function (r, k) { return c[k] ? dv[r][c[k] - 1] : ''; };
+  for (var i = 0; i < 20; i++) {
+    if (!String(g(i, 'cust')).trim() && !num_(g(i, 'bill')) && !String(g(i, 'prod')).trim()) continue;
+    rows.push({ no: i + 1, staff: gd(i, 'staff'), time: gd(i, 'time'), cust: gd(i, 'cust'), mob: gd(i, 'mob'), prod: gd(i, 'prod'), bill: num_(g(i, 'bill')), cash: num_(g(i, 'cash')), idbi: num_(g(i, 'idbi')), hdfc: num_(g(i, 'hdfc')), recv: num_(g(i, 'recv')), bal: num_(g(i, 'bal')) });
   }
+  return { date: ds, url: 'https://docs.google.com/spreadsheets/d/' + id + '/edit#gid=' + sh.getSheetId(), rows: rows };
 }

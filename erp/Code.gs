@@ -265,6 +265,7 @@ function routes_() {
     'ord.list':       { r: 'USER',   f: Ord_list_ },
     'ord.get':        { r: 'USER',   f: Ord_get_ },
     'ord.create':     { r: 'USER',   w: true, f: Ord_create_ },
+    'sheet.sales':    { r: 'ADMIN',  f: SheetSales_day_ },
     'ord.status':     { r: 'USER',   w: true, f: Ord_status_ },
     'ord.delete':     { r: 'ADMIN',  w: true, f: Ord_delete_ },
     'ord.price':      { r: 'ACCT',   w: true, f: Ord_price_ },
