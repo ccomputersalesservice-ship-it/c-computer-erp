@@ -21,12 +21,12 @@ async function posLoad() {
   try { Object.assign(POS.price, JSON.parse(localStorage.getItem(POS_PK()) || '{}').p || {}); } catch (e) { }
   try {
     let viaDb = null;
-    if (supaOn() && localStorage.getItem('ccDbPos') !== '0') { try { const d1 = await prodListDb({ page: 1, size: 50, status: 'active' }), dn = Math.min(Math.ceil(d1.total / 50), 40), dr = []; for (let pg = 2; pg <= dn; pg++) dr.push(prodListDb({ page: pg, size: 50, status: 'active' })); viaDb = d1.rows.concat(...(await Promise.all(dr)).map(r => r.rows)); } catch (e) { viaDb = null; } }
+    if (supaOn() && localStorage.getItem('ccDbPos') !== '0') { try { const d1 = await prodListDb({ page: 1, size: 50, status: 'active' }), dn = Math.min(Math.ceil(d1.total / 50), 40), dr = []; for (let pg = 2; pg <= dn; pg++) dr.push(prodListDb({ page: pg, size: 50, status: 'active' })); viaDb = (d1.rows || []).concat(...(await Promise.all(dr)).map(r => (r && r.rows) || [])); } catch (e) { viaDb = null; } }
     if (viaDb && !viaDb.length) viaDb = null;
     if (viaDb) { POS.prods = viaDb; viaDb.forEach(x => { POS.price[x.ProductID] = Object.assign({}, POS.price[x.ProductID] || {}, { productId: x.ProductID, sellPrice: +x.SellPrice || 0 }); }); } else {
       const r1 = await api('prod.list', { page: 1, size: 50, status: 'active' }), n = Math.min(Math.ceil(r1.total / 50), 40), rest = [];
       for (let pg = 2; pg <= n; pg++) rest.push(api('prod.list', { page: pg, size: 50, status: 'active' }));
-      POS.prods = r1.rows.concat(...(await Promise.all(rest)).map(r => r.rows));
+      POS.prods = (r1.rows || []).concat(...(await Promise.all(rest)).map(r => (r && r.rows) || []));
     }
     DOCS.prods = POS.prods;
   } catch (e) { POS.loading = false; throw e; }
@@ -180,7 +180,7 @@ function POSInner() {
     };
     window.addEventListener('keydown', kd); return () => window.removeEventListener('keydown', kd);
   }, []);
-  if (err) return <Alert severity="error">{err}</Alert>;
+  if (err) return <Alert severity="error" action={<Button color="inherit" size="small" onClick={() => { setErr(''); POS.prods = null; POS.loading = false; posLoad().then(() => setReady(true), e => setErr(e.message)); }}>Fari try karo</Button>}>Product list aavi nahi ({err}). "Fari try karo" dabavo.</Alert>;
   if (!ready) return <><Typography variant="h5" fontWeight={800} sx={{ mb: 2 }}>POS – Quick Order</Typography><Skel /></>;
   const A = { re, add: pid => posAdd(pid, re), newOrder: () => { Object.assign(POS, { free: {}, cart: [], disc: 0, cust: null, pay: 'Cash', paid: undefined, gst: false, step: 'shop' }); re(); } };
   Aref.current = A;
