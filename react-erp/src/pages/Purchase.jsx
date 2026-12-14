@@ -317,10 +317,18 @@ function MultiPickBody({ have, onDone, close }) {
   const [q, setQ] = useState(''), [rows, setRows] = useState([]), [sel, setSel] = useState({}), seq = useRef(0), [load, setLoad] = useState(false);
   const [qd, setQd] = useState('');
   useEffect(() => { const t = setTimeout(() => setQd(q), 250); return () => clearTimeout(t); }, [q]);
-  useEffect(() => { const my = ++seq.current; if (qd.trim().length < 2) { setRows([]); return; } setLoad(true); api('prod.quick', { q: qd.trim() }).then(r => { if (my === seq.current) { setRows(r || []); setLoad(false); } }, () => setLoad(false)); }, [qd]);
+  useEffect(() => { const my = ++seq.current; if (qd.trim().length < 2) { setRows([]); return; } setLoad(true); const tm = setTimeout(() => { if (my === seq.current) setLoad(false); }, 15000); api('prod.quick', { q: qd.trim() }, { loader: false }).then(r => { clearTimeout(tm); if (my === seq.current) { setRows(r || []); setLoad(false); } }, () => { clearTimeout(tm); setLoad(false); }); }, [qd]);
   const tog = p => setSel(s => { const n = { ...s }; if (n[p.ProductID]) delete n[p.ProductID]; else n[p.ProductID] = { p, qty: 1, price: '' }; return n; });
   const upd = (id, k, v) => setSel(s => ({ ...s, [id]: { ...s[id], [k]: v } }));
   const list = Object.values(sel);
+  const cats = (S.boot && S.boot.categories) || ['Other'];
+  const [nw, setNw] = useState(null);
+  const makeNew = () => work(async () => {
+    const name = String(nw.n || '').trim(); if (name.length < 3) throw new Error('Product nu naam lakho (3 akshar thi vadhu).');
+    const r = await api('prod.quickadd', { name, category: nw.c, trackingType: nw.t }, { rid: rid() });
+    const p = { ProductID: r.id, Name: name, Category: nw.c, TrackingType: nw.t, Brand: '', Model: '' };
+    setSel(s0 => ({ ...s0, [p.ProductID]: { p, qty: 1, price: '' } })); setNw(null); setQ(''); toast('Navu product banyu ane tick thayu ✓', 'ok');
+  });
   return <Stack gap={1.5}>
     <TextField autoFocus size="small" placeholder="Product shodho (2 akshar lakho) - ek pachhi ek ghana tick karo" value={q} onChange={e => setQ(e.target.value)} />
     <Box sx={{ maxHeight: 260, overflow: 'auto', border: '1px solid #e5e7eb', borderRadius: 2 }}>
@@ -331,6 +339,16 @@ function MultiPickBody({ have, onDone, close }) {
         <Box sx={{ flex: 1 }}><b>{p.Name}</b><Typography variant="caption" display="block" color="text.secondary">{p.Category} · {p.Brand} {p.Model}{inList ? ' · already list ma' : ''}</Typography></Box>
       </Box>; })}
     </Box>
+    {!nw ? <Button variant="outlined" color="success" onClick={() => setNw({ n: q.trim(), c: cats.includes('Other') ? 'Other' : cats[0], t: 'QTY' })}>➕ List ma nathi? Navu product banavo</Button> :
+      <Paper variant="outlined" sx={{ p: 1.5, borderColor: '#16a34a' }}><Stack gap={1}>
+        <Typography fontWeight={800}>➕ Navu product</Typography>
+        <TextField size="small" label="Product nu naam *" value={nw.n} onChange={e => setNw({ ...nw, n: e.target.value })} />
+        <Stack direction="row" gap={1}>
+          <Select size="small" value={nw.c} onChange={e => setNw({ ...nw, c: e.target.value })} sx={{ flex: 1 }}>{cats.map(c => <MenuItem key={c} value={c}>{c}</MenuItem>)}</Select>
+          <Select size="small" value={nw.t} onChange={e => setNw({ ...nw, t: e.target.value })} sx={{ flex: 1 }}><MenuItem value="QTY">Qty (serial vagar)</MenuItem><MenuItem value="SERIAL">Serial number vadu</MenuItem><MenuItem value="ITEMID">Item ID (sticker)</MenuItem></Select>
+        </Stack>
+        <Stack direction="row" gap={1}><Button variant="contained" color="success" onClick={makeNew}>Banavo ane tick karo</Button><Button onClick={() => setNw(null)}>Cancel</Button></Stack>
+      </Stack></Paper>}
     {list.length > 0 && <Box><Typography fontWeight={800} sx={{ mb: .5 }}>Pasand karela: {list.length}</Typography>
       {list.map(x => <Stack key={x.p.ProductID} direction="row" gap={1} alignItems="center" sx={{ mb: .8 }}>
         <Typography sx={{ flex: 1, fontSize: 14 }}>{x.p.Name}</Typography>
