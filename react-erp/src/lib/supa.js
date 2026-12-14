@@ -49,6 +49,7 @@ export async function prodListDb(p) {
     allRows('erp_stock_register', 'productid,physical,available,reserved,sold,returned,damaged'),
     allRows('erp_product_photos', 'productid,fileid')
   ]);
+  if (!pm.length) throw new Error('DB empty');   // database copy not ready / paused: callers fall back to the Google Sheet
   const sm = {}; sr.forEach(s => { sm[s.productid] = s; });
   const pc = {}; ph.forEach(x => { if (x.fileid) pc[x.productid] = (pc[x.productid] || 0) + 1; });
   const toks = q.split(/\s+/).filter(Boolean);
