@@ -34,7 +34,7 @@ function SalesList() {
       { h: '', k: o => <Thumb id={o.productIds[0]} /> }, { h: 'Order ID', k: o => <><b>{o.orderId}</b><br /><small>{dtm(o.date, o.at)}</small></> },
       { h: LT('customers'), k: o => <>{o.customer}<br /><small>{o.mobile}</small></> }, { h: LT('products'), k: o => <>{o.first}{o.items > 1 && <small> +{o.items - 1}</small>}</> },
       { h: LT('total'), k: o => seesPrice() ? (o.pricePending ? <Chip size="small" color="warning" label="Price pending" /> : inr(o.total)) : (o.pricePending ? <Chip size="small" color="warning" label="Waiting for Accounts" /> : <Chip size="small" color="success" label="Priced" />), align: 'right' },
-      { h: 'Staff', k: o => o.staff }, { h: LT('status'), k: o => <Pill s={o.status} /> }]} /><Pager res={r} onPage={p => set('page', p)} /></>}
+      { h: 'Entry by', k: o => o.staff }, { h: LT('status'), k: o => <Pill s={o.status} /> }]} /><Pager res={r} onPage={p => set('page', p)} /></>}
   </Box>;
 }
 

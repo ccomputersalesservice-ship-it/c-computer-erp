@@ -102,7 +102,7 @@ function StockTab() {
     </>}
   </>;
 }
-export const movesCols = [{ h: LT('date'), k: m => m.dt.slice(0, 16), nw: true }, { h: LT('products'), k: m => <>{m.product}{m.serial ? <><br /><small>{m.serial}</small></> : m.itemId ? <><br /><small>{m.itemId}</small></> : null}</> }, { h: 'Type', k: m => <Chip size="small" label={m.type} /> }, { h: LT('qty'), k: m => nf(m.qty), align: 'right' }, { h: 'Prev → New', k: m => `${m.prev} → ${m.next}`, align: 'right' }, { h: 'Ref', k: m => m.ref }, { h: 'Staff', k: m => m.staff }];
+export const movesCols = [{ h: LT('date'), k: m => m.dt.slice(0, 16), nw: true }, { h: LT('products'), k: m => <>{m.product}{m.serial ? <><br /><small>{m.serial}</small></> : m.itemId ? <><br /><small>{m.itemId}</small></> : null}</> }, { h: 'Type', k: m => <Chip size="small" label={m.type} /> }, { h: LT('qty'), k: m => nf(m.qty), align: 'right' }, { h: 'Prev → New', k: m => `${m.prev} → ${m.next}`, align: 'right' }, { h: 'Ref', k: m => m.ref }, { h: 'Entry by', k: m => m.staff }];
 function MovesTab() {
   const [f, , setMany] = useFilter(sf);
   const [r] = useList('stock.moves', { q: f.mq, type: f.mtype, page: f.mpage });
