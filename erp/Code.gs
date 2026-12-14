@@ -162,6 +162,7 @@ function routes_() {
     'prod.quick':     { r: 'USER',   f: Prod_quick_ },
     'prod.get':       { r: 'USER',   f: Prod_get_ },
     'prod.save':      { r: 'USER',   w: true, f: Prod_save_ },
+    'prod.hide':      { r: 'ADMIN',  w: true, f: Prod_hide_ },
     'prod.quickadd':  { r: 'USER',   w: true, f: Prod_quickadd_ },
     'photo.thumbs':   { r: 'USER',   f: Photo_thumbs_ },
     'photo.full':     { r: 'USER',   f: Photo_full_ },

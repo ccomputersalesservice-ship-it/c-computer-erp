@@ -255,3 +255,17 @@ function Prod_quickadd_(ctx, p) {
   must_(ctx.role === 'ADMIN' || /nakul/i.test(ctx.name || ''), 'Only Admin or Nakul can add products.');
   return Prod_create_(ctx, { name: p.name, category: p.category, trackingType: p.trackingType, reorderLevel: 0, sellPrice: 0, costPrice: 0, description: 'Created from purchase' });
 }
+
+/* Admin: hide a duplicate / unused product (Active = NO). Nothing is deleted; it can be turned back on in Products. Only when it has no stock in hand. */
+function Prod_hide_(ctx, p) {
+  must_(ctx.role === 'ADMIN', 'Only Admin can remove products.');
+  var o = idx_('PRODUCT_MASTER', 'ProductID')[str_(p.id)];
+  must_(o && o.Active === 'YES', 'Product not found.');
+  var s = stockOut_(stockMap_()[o.ProductID]);
+  must_(s.physical <= 0 && s.reserved <= 0, 'Aa product ma stock che (' + s.physical + '). Pehla stock bija product ma lai jao athva 0 karo.');
+  o.Active = 'NO'; o.UpdatedAt = now_();
+  save_('PRODUCT_MASTER', o);
+  audit_(ctx, 'PRODUCT_HIDDEN', 'PRODUCT', o.ProductID, o.Name);
+  after_(function () { cacheDropBig_('PM'); });
+  return { id: o.ProductID };
+}

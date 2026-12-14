@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Box, Button, Checkbox, FormControlLabel, MenuItem, Select, Stack, Tab, Tabs, TextField, Typography, Chip, Alert } from '@mui/material';
 import PrintIcon from '@mui/icons-material/PrintOutlined';
 import { api, S, nf, isAdmin, LI, LT, rid, toast, work, TRK, lastWriteAt } from '../lib/core.js';
-import { PageHead, Skel, Pager, Thumb, DataTable, Stat, Grid, openDialog, Loading, promptBox } from '../lib/ui.jsx';
+import { PageHead, Skel, Pager, Thumb, DataTable, Stat, Grid, openDialog, Loading, promptBox, confirmBox } from '../lib/ui.jsx';
 import { useList, useFilter, useDebounced } from '../lib/hooks.js';
 import { go, refresh } from '../lib/nav.js';
 import { catItems, PhotoWidget } from './Products.jsx';
@@ -97,7 +97,7 @@ function StockTab() {
         { h: '', k: x => <Thumb id={x.ProductID} /> }, { h: LT('products'), k: x => <><b>{x.Name}</b><br /><small>{x.Category}</small></> },
         { h: LT('physical'), k: x => nf(x.stock.physical), align: 'right' },
         { h: LT('available'), k: x => <Chip size="small" color={x.ReorderLevel > 0 && x.stock.available <= x.ReorderLevel ? 'error' : 'success'} label={nf(x.stock.available)} />, align: 'right' },
-        { h: LT('reserved'), k: x => nf(x.stock.reserved), align: 'right' }, { h: LT('sold'), k: x => nf(x.stock.sold), align: 'right' }, { h: LT('returned'), k: x => nf(x.stock.returned), align: 'right' }, { h: LT('damaged'), k: x => nf(x.stock.damaged), align: 'right' }, { h: 'Serial No.', k: x => <SerCell x={x} /> }].concat((isAdmin() || /nakul/i.test((S.user && S.user.name) || '')) ? [{ h: 'Serial', k: x => x.TrackingType === 'QTY' && x.stock.available > 0 ? <Button size="small" variant="outlined" color="warning" onClick={e => { e.stopPropagation(); stockSerialize(x, () => refresh()); }}>🔢 Serial banavo</Button> : null }] : [])} />
+        { h: LT('reserved'), k: x => nf(x.stock.reserved), align: 'right' }, { h: LT('sold'), k: x => nf(x.stock.sold), align: 'right' }, { h: LT('returned'), k: x => nf(x.stock.returned), align: 'right' }, { h: LT('damaged'), k: x => nf(x.stock.damaged), align: 'right' }, { h: 'Serial No.', k: x => <SerCell x={x} /> }].concat(isAdmin() ? [{ h: '', k: x => x.stock.physical <= 0 && x.stock.reserved <= 0 ? <Button size="small" color="error" onClick={e => { e.stopPropagation(); hideProd(x); }}>🗑 Delete</Button> : null }] : []).concat((isAdmin() || /nakul/i.test((S.user && S.user.name) || '')) ? [{ h: 'Serial', k: x => x.TrackingType === 'QTY' && x.stock.available > 0 ? <Button size="small" variant="outlined" color="warning" onClick={e => { e.stopPropagation(); stockSerialize(x, () => refresh()); }}>🔢 Serial banavo</Button> : null }] : [])} />
       <Pager res={r} onPage={p => set('page', p)} />
     </>}
   </>;
@@ -314,4 +314,12 @@ function HisabBody({ st }) {
       {adm && exQty.length > 0 && <Button variant="contained" color="error" onClick={zeroEx}>🧹 Hisab ma nathi te {exQty.length} product no ERP stock 0 karo</Button>}
     </>}
   </Stack>;
+}
+
+/* Admin: remove a duplicate product that has no stock (it is only hidden; can be turned back on in Products) */
+function hideProd(x) {
+  confirmBox('"' + x.Name + '" list mathi kadhvu? (Stock 0 che. Juni entry ane bill safe raheshe, Products ma thi fari chalu kari shakay.)').then(ok => {
+    if (!ok) return;
+    work(async () => { await api('prod.hide', { id: x.ProductID }, { rid: rid() }); if (STK.rows) STK.rows = STK.rows.filter(r => r.ProductID !== x.ProductID); try { localStorage.removeItem('ccStk'); } catch (e) { } toast('Product kadhi nakhyu ✓', 'ok'); refresh(); });
+  });
 }
