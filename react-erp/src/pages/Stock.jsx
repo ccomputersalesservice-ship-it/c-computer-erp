@@ -22,12 +22,37 @@ export default function Stock() {
 }
 /* Whole stock list is loaded ONCE (kept ~60 s, refreshed in background), then search / category / low-stock filter instantly in the browser. */
 const STK = { at: 0, w: -1, rows: null, p: null };
+/* open instantly: last stock list saved on this device is shown at once, fresh list replaces it in the background */
+try { const c = JSON.parse(localStorage.getItem('ccStk') || 'null'); if (c && c.rows) { STK.rows = c.rows; STK.w = lastWriteAt(); STK.at = 0; } } catch (e) { }
+/* available serial numbers per product (for the Serial No. column) */
+const SER = { map: null, p: null, at: 0 };
+try { const c = JSON.parse(localStorage.getItem('ccStkSer') || 'null'); if (c) SER.map = c; } catch (e) { }
+function serLoad() {
+  if (SER.p || (SER.map && Date.now() - SER.at < 60000)) return SER.p || Promise.resolve(SER.map);
+  const f = pg => api('serial.list', { status: 'Available', page: pg, size: 100 }, { loader: false });
+  SER.p = (async () => {
+    const r1 = await f(1), n = Math.min(30, Math.ceil(r1.total / 100));
+    const rest = await Promise.all(Array.from({ length: Math.max(0, n - 1) }, (_, i) => f(i + 2)));
+    const m = {}; [r1].concat(rest).forEach(r => (r.rows || []).forEach(it => { (m[it.productId] = m[it.productId] || []).push(it.serial || it.itemId); }));
+    SER.map = m; SER.at = Date.now(); try { localStorage.setItem('ccStkSer', JSON.stringify(m)); } catch (e) { }
+    return m;
+  })().finally(() => { SER.p = null; });
+  return SER.p;
+}
+function SerCell({ x }) {
+  const l = (SER.map && SER.map[x.ProductID]) || [];
+  if (!l.length) return null;
+  return <Box onClick={e => { e.stopPropagation(); openDialog(x.Name + ' · ' + l.length + ' serial (available)', () => <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: .8 }}>{l.map(sn => <Chip key={sn} label={sn} sx={{ fontFamily: 'monospace', fontWeight: 700 }} />)}</Box>, { maxWidth: 'sm' }); }} sx={{ display: 'flex', flexWrap: 'wrap', gap: .5, maxWidth: 280, cursor: 'pointer' }}>
+    {l.slice(0, 3).map(sn => <Chip key={sn} size="small" label={sn} sx={{ fontFamily: 'monospace', fontSize: 11 }} />)}
+    {l.length > 3 && <Chip size="small" color="primary" label={'+' + (l.length - 3) + ' vadhu'} />}
+  </Box>;
+}
 function stkLoad(force) {
   const fresh = STK.rows && STK.w === lastWriteAt() && Date.now() - STK.at < 60000;
   if (fresh && !force) return Promise.resolve(STK.rows);
   if (STK.p) return STK.p;
   const f = pg => api('stock.list', { q: '', category: '', low: false, page: pg, size: 100 }, { loader: false });
-  STK.p = (async () => { const w = lastWriteAt(); const r1 = await f(1); const n = Math.min(8, Math.ceil(r1.total / 100)); const rest = await Promise.all(Array.from({ length: Math.max(0, n - 1) }, (_, i) => f(i + 2))); let rows = r1.rows; rest.forEach(x => { rows = rows.concat(x.rows); }); STK.rows = rows; STK.at = Date.now(); STK.w = w; return rows; })().finally(() => { STK.p = null; });
+  STK.p = (async () => { const w = lastWriteAt(); const r1 = await f(1); const n = Math.min(8, Math.ceil(r1.total / 100)); const rest = await Promise.all(Array.from({ length: Math.max(0, n - 1) }, (_, i) => f(i + 2))); let rows = r1.rows; rest.forEach(x => { rows = rows.concat(x.rows); }); STK.rows = rows; STK.at = Date.now(); try { localStorage.setItem('ccStk', JSON.stringify({ rows })); } catch (e) { } STK.w = w; return rows; })().finally(() => { STK.p = null; });
   return STK.p;
 }
 function stkFilter(rows, f) {
@@ -51,6 +76,7 @@ function useStockLocal(f) {
     if (stale) stkLoad().then(() => { if (on) setN(x => x + 1); }).catch(e => { if (on) toast(e.message, 'bad'); });
     return () => { on = false; };
   }, [key]);
+  useEffect(() => { let on = true; serLoad().then(() => { if (on) setN(x => x + 1); }).catch(() => { }); return () => { on = false; }; }, []);
   useEffect(() => { const t = setInterval(() => { if (STK.rows && Date.now() - STK.at >= 60000) stkLoad().then(() => setN(x => x + 1)).catch(() => { }); }, 30000); return () => clearInterval(t); }, []);
   return [STK.rows && STK.w === lastWriteAt() ? stkFilter(STK.rows, f) : null];
 }
@@ -71,7 +97,7 @@ function StockTab() {
         { h: '', k: x => <Thumb id={x.ProductID} /> }, { h: LT('products'), k: x => <><b>{x.Name}</b><br /><small>{x.Category}</small></> },
         { h: LT('physical'), k: x => nf(x.stock.physical), align: 'right' },
         { h: LT('available'), k: x => <Chip size="small" color={x.ReorderLevel > 0 && x.stock.available <= x.ReorderLevel ? 'error' : 'success'} label={nf(x.stock.available)} />, align: 'right' },
-        { h: LT('reserved'), k: x => nf(x.stock.reserved), align: 'right' }, { h: LT('sold'), k: x => nf(x.stock.sold), align: 'right' }, { h: LT('returned'), k: x => nf(x.stock.returned), align: 'right' }, { h: LT('damaged'), k: x => nf(x.stock.damaged), align: 'right' }].concat((isAdmin() || /nakul/i.test((S.user && S.user.name) || '')) ? [{ h: 'Serial', k: x => x.TrackingType === 'QTY' && x.stock.available > 0 ? <Button size="small" variant="outlined" color="warning" onClick={e => { e.stopPropagation(); stockSerialize(x, () => refresh()); }}>🔢 Serial banavo</Button> : null }] : [])} />
+        { h: LT('reserved'), k: x => nf(x.stock.reserved), align: 'right' }, { h: LT('sold'), k: x => nf(x.stock.sold), align: 'right' }, { h: LT('returned'), k: x => nf(x.stock.returned), align: 'right' }, { h: LT('damaged'), k: x => nf(x.stock.damaged), align: 'right' }, { h: 'Serial No.', k: x => <SerCell x={x} /> }].concat((isAdmin() || /nakul/i.test((S.user && S.user.name) || '')) ? [{ h: 'Serial', k: x => x.TrackingType === 'QTY' && x.stock.available > 0 ? <Button size="small" variant="outlined" color="warning" onClick={e => { e.stopPropagation(); stockSerialize(x, () => refresh()); }}>🔢 Serial banavo</Button> : null }] : [])} />
       <Pager res={r} onPage={p => set('page', p)} />
     </>}
   </>;
