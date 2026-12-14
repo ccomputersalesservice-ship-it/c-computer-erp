@@ -5,7 +5,7 @@ import { api, inr, todayStr } from '../lib/core.js';
 import { PageHead, Skel, DataTable, Stat, Grid } from '../lib/ui.jsx';
 
 export default function SheetSales() {
-  const [d, setD] = useState(todayStr()), [r, setR] = useState(null), [err, setErr] = useState('');
+  const [d, setD] = useState(todayStr()), [r, setR] = useState(null), [err, setErr] = useState(''), [view, setView] = useState('sheet');
   const load = (fresh) => { setR(null); setErr(''); api('sheet.sales', { date: d }, { loader: false, fresh: !!fresh }).then(setR, e => setErr(e.message)); };
   useEffect(() => { load(); }, [d]);
   const t = { bill: 0, cash: 0, idbi: 0, hdfc: 0, bal: 0 }; (r ? r.rows : []).forEach(x => Object.keys(t).forEach(k => { t[k] += +x[k] || 0; }));
@@ -20,7 +20,15 @@ export default function SheetSales() {
       <Button onClick={() => load(true)}>🔄 Refresh</Button>
       {r && r.url && <Button variant="contained" href={r.url} target="_blank" rel="noopener">Sheet kholo ↗</Button>}
     </Stack>
-    {err ? <Alert severity="error">{err}</Alert> : !r ? <Skel /> : <>
+    <Stack direction="row" gap={1} sx={{ mb: 1.5 }}>
+      <Button variant={view === 'sheet' ? 'contained' : 'outlined'} onClick={() => setView('sheet')}>📗 Mari Sheet (aakhi)</Button>
+      <Button variant={view === 'list' ? 'contained' : 'outlined'} onClick={() => setView('list')}>📋 Sale list + total</Button>
+    </Stack>
+    {view === 'sheet' && r && r.url ? <Box sx={{ border: '1px solid #e5e7eb', borderRadius: 2, overflow: 'hidden', bgcolor: '#fff' }}>
+      <iframe title="staff sheet" src={r.url.replace('/edit#', '/edit?rm=minimal#')} style={{ width: '100%', height: 'calc(100vh - 230px)', minHeight: 520, border: 0 }} />
+      <Typography variant="caption" sx={{ p: 1, display: 'block' }}>Sheet na dekhay to upar "Sheet kholo ↗" dabavo. Ahiya lakhelu sidhu tamari Google Sheet ma save thay che.</Typography>
+    </Box> :
+    err ? <Alert severity="error">{err}</Alert> : !r ? <Skel /> : <>
       <Grid cols={5} sx={{ mb: 2 }}>
         <Stat label="Bill Amount" value={inr(t.bill)} /><Stat label="Cash" value={inr(t.cash)} /><Stat label="IDBI Bank" value={inr(t.idbi)} /><Stat label="HDFC Bank" value={inr(t.hdfc)} /><Stat label="Balance (baki)" value={inr(t.bal)} />
       </Grid>
