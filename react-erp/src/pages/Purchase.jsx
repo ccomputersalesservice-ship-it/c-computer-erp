@@ -315,7 +315,8 @@ async function viewBill(id) {
 /* ---------- choose many products at once for one purchase ---------- */
 function MultiPickBody({ have, onDone, close }) {
   const [q, setQ] = useState(''), [rows, setRows] = useState([]), [sel, setSel] = useState({}), seq = useRef(0), [load, setLoad] = useState(false);
-  const qd = useDebounced(q, 250);
+  const [qd, setQd] = useState('');
+  useEffect(() => { const t = setTimeout(() => setQd(q), 250); return () => clearTimeout(t); }, [q]);
   useEffect(() => { const my = ++seq.current; if (qd.trim().length < 2) { setRows([]); return; } setLoad(true); api('prod.quick', { q: qd.trim() }).then(r => { if (my === seq.current) { setRows(r || []); setLoad(false); } }, () => setLoad(false)); }, [qd]);
   const tog = p => setSel(s => { const n = { ...s }; if (n[p.ProductID]) delete n[p.ProductID]; else n[p.ProductID] = { p, qty: 1, price: '' }; return n; });
   const upd = (id, k, v) => setSel(s => ({ ...s, [id]: { ...s[id], [k]: v } }));
