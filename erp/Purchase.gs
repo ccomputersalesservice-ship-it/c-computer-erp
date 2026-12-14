@@ -177,3 +177,29 @@ function Pur_edit_(ctx, p) {
   audit_(ctx, 'PURCHASE_EDITED', 'PURCHASE', h.PurchaseID, vendor + ' / ' + bill);
   return { purchaseId: h.PurchaseID };
 }
+
+/* Add more products to an existing purchase (bill edit). New lines only; old lines and stock are not touched. */
+function Pur_addLines_(ctx, p) {
+  must_(ctx.role === 'ADMIN' || /nakul/i.test(ctx.name || ''), 'Only Admin or Nakul can edit a purchase.');
+  var h = idx_('PURCHASES', 'PurchaseID')[str_(p.id)];
+  must_(h && h.Status !== 'Deleted' && h.Status !== 'Cancelled', 'Purchase not found.');
+  var lines = p.lines || [], pmap = idx_('PRODUCT_MASTER', 'ProductID'), checked = [];
+  must_(lines.length >= 1 && lines.length <= 50, 'Add 1 to 50 products.');
+  lines.forEach(function (l, i) {
+    var prod = pmap[str_(l.productId)], n = i + 1;
+    must_(prod && prod.Active === 'YES', 'Line ' + n + ': choose a product.');
+    var q = Math.floor(num_(l.qty)), price = num_(l.price);
+    must_(q >= 1 && q <= 100000, prod.Name + ': quantity must be 1 or more.');
+    must_(price > 0 && price < 100000000, prod.Name + ': enter purchase price.');
+    checked.push({ prod: prod, q: q, price: price, serials: l.serials || [] });
+  });
+  var ids = nextIds_('PRL', checked.length), items = [];
+  checked.forEach(function (c, i) {
+    items = items.concat(receiveGoods_(ctx, c.prod, c.q, c.serials, h.PurchaseID, 'PURCHASE_IN', 'Bill ' + h.BillNo));
+    add_('PURCHASE_ITEMS', { LineID: ids[i], PurchaseID: h.PurchaseID, ProductID: c.prod.ProductID, QtyOrdered: c.q, QtyReceived: c.q, PurchasePrice: c.price, ReceivedAt: now_() });
+    c.prod.CostPrice = c.price; save_('PRODUCT_MASTER', c.prod);
+  });
+  h.Status = purchaseStatus_(all_('PURCHASE_ITEMS').filter(function (x) { return x.PurchaseID === h.PurchaseID; })); save_('PURCHASES', h);
+  audit_(ctx, 'PURCHASE_LINES_ADDED', 'PURCHASE', h.PurchaseID, checked.length + ' new line(s)');
+  return { purchaseId: h.PurchaseID, items: items.map(function (x) { var pr = pmap[x.productId]; x.productName = pr.Name; x.model = pr.Model; return x; }) };
+}

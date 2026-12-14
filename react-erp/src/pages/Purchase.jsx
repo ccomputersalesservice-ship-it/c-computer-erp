@@ -244,7 +244,7 @@ async function delPurchase(p, after) {
   work(async () => { await api('pur.delete', { id: p.purchaseId }, { rid: rid() }); toast('Purchase delete thayu', 'ok'); purGone.add(p.purchaseId); if (after) after(); if (S.route === 'purchase') refresh(); });
 }
 function editPurchase(p, closeParent) {
-  const v = { vendor: p.vendor, billNo: p.billNo, date: String(p.date || '').slice(0, 10), note: p.note || '', ln: p.lines.map(l => ({ lineId: l.lineId, pid: l.productId, name: l.name, name0: l.name, price: '', p0: l.price })) };
+  const v = { vendor: p.vendor, billNo: p.billNo, date: String(p.date || '').slice(0, 10), note: p.note || '', ln: p.lines.map(l => ({ lineId: l.lineId, pid: l.productId, name: l.name, name0: l.name, price: '', p0: l.price })), add: [] };
   const adm = isAdmin();
   const Body = () => { const [, setN] = useState(0); const set = (k, x) => { v[k] = x; setN(n => n + 1); }; const setL = (i, k, x) => { v.ln[i][k] = x; setN(n => n + 1); };
     return <Stack gap={2} sx={{ pt: 1 }}><TextField label="Vendor *" value={v.vendor} onChange={e => set('vendor', e.target.value)} /><TextField label="Bill No. *" value={v.billNo} onChange={e => set('billNo', e.target.value)} /><TextField type="date" label="Date" InputLabelProps={{ shrink: true }} value={v.date} onChange={e => set('date', e.target.value)} /><TextField label="Note" value={v.note} onChange={e => set('note', e.target.value)} />
@@ -253,9 +253,24 @@ function editPurchase(p, closeParent) {
         <TextField label="Product nu naam" value={l.name} onChange={e => setL(i, 'name', e.target.value)} />
         <TextField type="number" label={adm ? 'Purchase price (hal: ' + l.p0 + ')' : 'Navo purchase price (khali = badlavu nahi)'} value={l.price} onChange={e => setL(i, 'price', e.target.value)} />
       </Stack></Paper>)}
-      <Typography variant="caption" color="text.secondary">Naam ane price badlay. Stock / Qty badlata nathi. Price khali rakho to junu j rahese.</Typography></Stack>; };
+      <Typography variant="caption" color="text.secondary">Naam ane price badlay. Stock / Qty badlata nathi. Price khali rakho to junu j rahese.</Typography>
+      <Typography fontWeight={800} sx={{ mt: 1 }}>➕ Aa bill ma navi product umero</Typography>
+      {v.add.map((x, i) => <Paper key={x.p.ProductID} variant="outlined" sx={{ p: 1.5, borderColor: '#16a34a' }}><Stack gap={1}>
+        <Stack direction="row" alignItems="center"><Typography fontWeight={700} sx={{ flex: 1 }}>{x.p.Name}</Typography><IconButton size="small" onClick={() => { v.add.splice(i, 1); setN(n => n + 1); }}><CloseIcon fontSize="small" /></IconButton></Stack>
+        <Stack direction="row" gap={1}><TextField size="small" type="number" label="Qty" value={x.qty} onChange={e => { x.qty = Math.max(1, +e.target.value || 1); setN(n => n + 1); }} sx={{ width: 90 }} />
+          <TextField size="small" type="number" label="Purchase price *" value={x.price} onChange={e => { x.price = e.target.value; setN(n => n + 1); }} sx={{ flex: 1 }} /></Stack>
+        {x.p.TrackingType !== 'QTY' && <TextField size="small" multiline minRows={2} label={x.p.TrackingType === 'SERIAL' ? 'Serial number (' + x.qty + ', dareke navi line ma) *' : 'Serial (marji, khali rakho to auto)'} value={x.ser} onChange={e => { x.ser = e.target.value; setN(n => n + 1); }} />}
+      </Stack></Paper>)}
+      <Button variant="outlined" color="success" onClick={() => openMultiPick(v.ln.map(l => l.pid).concat(v.add.map(x => x.p.ProductID)), sel => { sel.forEach(x => v.add.push({ p: x.p, qty: x.qty, price: x.price, ser: '' })); setN(n => n + 1); })}>☑ Product pasand karo (ek ke ghana)</Button>
+      {v.add.length > 0 && <Typography variant="caption" color="#15803d">Save dabavta aa {v.add.length} product stock ma aavi jase.</Typography>}
+    </Stack>; };
   openDialog('Bill edit: ' + p.purchaseId, () => <Body />, { maxWidth: 'sm', actions: close => <><Button color="inherit" onClick={close}>Cancel</Button><Button variant="contained" onClick={() => work(async () => {
     await api('pur.edit', { id: p.purchaseId, vendor: v.vendor, billNo: v.billNo, date: v.date, note: v.note, lines: v.ln.filter(l => +l.price > 0).map(l => ({ lineId: l.lineId, price: +l.price })) }, { rid: rid() });
+    if (v.add.length) {
+      for (const x of v.add) if (!(+x.price > 0)) throw new Error(x.p.Name + ': purchase price lakho.');
+      const ra = await api('pur.addlines', { id: p.purchaseId, lines: v.add.map(x => ({ productId: x.p.ProductID, qty: +x.qty, price: +x.price, serials: splitSerials(x.ser) })) }, { rid: rid() });
+      if (ra.items && ra.items.length) toast(ra.items.length + ' navi item stock ma umeri. Sticker print Purchase mathi karo.', 'ok');
+    }
     for (const l of v.ln) if (l.name.trim() && l.name.trim() !== l.name0) { await api('prod.rename', { productId: l.pid, name: l.name.trim() }, { rid: rid() }); S.thumbs = {}; }
     toast('Bill badlayu', 'ok'); close(); closeParent(); if (S.route === 'purchase') refresh(); setTimeout(() => openPurchase(p.purchaseId), 300);
   })}>Save</Button></> });
