@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Box, Button, MenuItem, Select, Stack, TextField, Typography, Card, CardContent, IconButton, Chip, Alert, Paper } from '@mui/material';
+import { Autocomplete, Box, Button, MenuItem, Select, Stack, TextField, Typography, Card, CardContent, IconButton, Chip, Alert, Paper } from '@mui/material';
 import AddIcon from '@mui/icons-material/Add';
 import CloseIcon from '@mui/icons-material/Close';
 import CameraAltIcon from '@mui/icons-material/CameraAlt';
@@ -166,7 +166,7 @@ function PurchaseForm({ params }) {
   return <Box>
     <PageHead title={LI('newpurchase')}><Button variant="outlined" onClick={() => go('purchase')}>{LT('cancel')}</Button></PageHead>
     <Card><CardContent><Stack gap={2}>
-      <Stack direction={{ xs: 'column', sm: 'row' }} gap={2}><TextField fullWidth label={LT('vendor') + ' *'} value={head.vendor} onChange={e => H('vendor', e.target.value)} autoComplete="off" /><TextField fullWidth label={LT('billno') + ' *'} value={head.billNo} onChange={e => H('billNo', e.target.value)} /><TextField fullWidth type="date" label={LT('date')} InputLabelProps={{ shrink: true }} value={head.date} onChange={e => H('date', e.target.value)} /></Stack>
+      <Stack direction={{ xs: 'column', sm: 'row' }} gap={2}><VendorBox value={head.vendor} onChange={v => H('vendor', v)} /><TextField fullWidth label={LT('billno') + ' *'} value={head.billNo} onChange={e => H('billNo', e.target.value)} /><TextField fullWidth type="date" label={LT('date')} InputLabelProps={{ shrink: true }} value={head.date} onChange={e => H('date', e.target.value)} /></Stack>
       <Typography variant="subtitle2">Bill - photo or PDF (you can choose many together)</Typography>
       <Stack direction="row" gap={1} flexWrap="wrap">
         <Button variant="contained" size="large" startIcon={<ImageIcon />} onClick={async () => { const fs = await pickFiles(false); if (fs.length) work(() => scanBills(fs)); }}>Choose bill files (photo / PDF) - auto fill</Button>
@@ -326,3 +326,33 @@ function MultiPickBody({ have, onDone, close }) {
   </Stack>;
 }
 function openMultiPick(have, onDone) { openDialog('☑ Ghana product ek sathe', close => <MultiPickBody have={have} onDone={onDone} close={close} />, { maxWidth: 'sm' }); }
+
+/* ---------- vendor name: suggestions from earlier purchases (kept on this device, refreshed in background) ---------- */
+let VEND_MEM = null;
+async function loadVendors() {
+  if (VEND_MEM) return VEND_MEM;
+  let c = []; try { c = JSON.parse(localStorage.getItem('ccVendors') || '[]'); } catch (e) { }
+  VEND_MEM = c;
+  (async () => {
+    const seen = {}; c.forEach(v => { seen[v.toUpperCase()] = v; });
+    try {
+      for (let pg = 1; pg <= 8; pg++) {
+        const r = await api('pur.list', { page: pg, size: 50 }, { loader: false });
+        (r.rows || []).forEach(x => { const v = String(x.vendor || '').trim(); if (v && !seen[v.toUpperCase()]) seen[v.toUpperCase()] = v; });
+        if (pg * 50 >= r.total) break;
+      }
+      VEND_MEM = Object.values(seen).sort((a, b) => a.localeCompare(b));
+      try { localStorage.setItem('ccVendors', JSON.stringify(VEND_MEM)); } catch (e) { }
+    } catch (e) { }
+  })();
+  return VEND_MEM;
+}
+function VendorBox({ value, onChange }) {
+  const [opts, setOpts] = useState(VEND_MEM || []);
+  useEffect(() => { loadVendors().then(setOpts); const t = setTimeout(() => setOpts(VEND_MEM || []), 4000); return () => clearTimeout(t); }, []);
+  return <Autocomplete freeSolo fullWidth options={opts} value={value} inputValue={value}
+    onInputChange={(e, v) => onChange(v || '')} onChange={(e, v) => onChange(v || '')}
+    filterOptions={(o, st) => { const q = st.inputValue.trim().toUpperCase(); if (!q) return o.slice(0, 30); return o.filter(x => x.toUpperCase().includes(q)).slice(0, 30); }}
+    onOpen={() => setOpts(VEND_MEM || opts)}
+    renderInput={pp => <TextField {...pp} label={LT('vendor') + ' *'} autoComplete="off" />} />;
+}
