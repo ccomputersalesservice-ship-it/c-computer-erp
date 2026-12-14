@@ -269,6 +269,15 @@ async function piFromServer(q) {
 /* read the saved PDF of a pending bill again with the latest reader (same pending entry is updated, nothing new is made) */
 async function piReread(id, inv) {
   const url = await api('purimp.pdf', { impId: id }, { loader: true }), blob = await (await fetch(url)).blob();
+  const head = new Uint8Array(await blob.slice(0, 5).arrayBuffer()), isPdf = String.fromCharCode(...head) === '%PDF-';
+  if (!isPdf) {   /* the saved bill is a photo, not a PDF: read it with the photo reader */
+    const typ = head[0] === 0x89 ? 'image/png' : 'image/jpeg', f = new File([blob], 'bill.' + (typ === 'image/png' ? 'png' : 'jpg'), { type: typ });
+    const r = await api('pur.scan', { dataUrl: await shrinkImage(f, 1600, 0.8) }, { loader: true });
+    const lines = (r.lines || []).map(l => ({ desc: l.name, hsn: '', gst: '', qty: l.qty, rate: l.price, amount: Math.round(l.qty * l.price * 100) / 100, serialCand: [], _ser: (l.serials || []).join('\n'), productId: l.productId, pname: l.name, _tried: 1 }))
+      .concat((r.pending || []).map(u => ({ desc: u.text, hsn: '', gst: '', qty: u.qty, rate: u.price, amount: Math.round(u.qty * u.price * 100) / 100, serialCand: [], _ser: (u.serials || []).join('\n'), productId: '' })));
+    if (!lines.length) throw new Error('Aa bill photo che ane AI vanchi na shakyu. "Open" dabavi hath thi sudharo.');
+    return piReview({ drafts: [{ vendor: r.vendor || '', gstin: '', invoiceNo: r.billNo || inv || '', invoiceDate: r.date || '', terms: '', orderNo: '', subtotal: 0, sgst: 0, cgst: 0, igst: 0, grandTotal: 0, copies: 1, lines, warnings: ['Photo bill chhe - badhi vigat check karo.'] }], i: 0, id, firstId: id, hash: '' });
+  }
   const all = piParsePages(await piPdfPages(blob)).filter(d => d.lines.length || d.invoiceNo);
   const nz = v => String(v || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
   const d = all.find(z => nz(z.invoiceNo) === nz(inv)) || all[0];

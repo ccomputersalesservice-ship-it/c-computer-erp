@@ -102,6 +102,7 @@ function Ord_create_(ctx, p) {
     if (status === 'Reserved') reserveLine_(ctx, ln, c.prod, oid, c.it);
   });
   audit_(ctx, 'ORDER_CREATED', 'ORDER', oid, cust.Name + ' ' + status);
+  if (p.sheet && p.sheet.bill !== undefined) { var sd = clean.map(function (c) { return c.prod.Name + (c.qty > 1 ? ' x' + c.qty : ''); }).join(', '), cn = cust.Name, cm = cust.Mobile, sv = p.sheet; after_(function () { staffSheetPush_(ctx, oid, cn, cm, sd, sv); }); }
   return { orderId: oid, status: status, total: ctx.role === 'ADMIN' ? total : undefined };
 }
 
@@ -213,4 +214,34 @@ function Ord_price_(ctx, p) {
   o.Total = total; o.UpdatedAt = now_(); save_('SALES_ORDERS', o);
   audit_(ctx, 'ORDER_PRICED', 'ORDER', o.OrderID, 'total ' + total);
   return { orderId: o.OrderID, total: total };
+}
+
+/* ---------- POS sale -> monthly STAFF SHEET (day tab, CUSTOMER SALES rows 6-25). Only fills an EMPTY row, never overwrites. ---------- */
+var SS_MON_ = ['JANUARY', 'FEBRUARY', 'MARCH', 'APRIL', 'MAY', 'JUNE', 'JULY', 'AUGUST', 'SEPTEMBER', 'OCTOBER', 'NOVEMBER', 'DECEMBER'];
+function staffSheetId_(d) {
+  var key = 'STAFFSS_' + Utilities.formatDate(d, tz_(), 'yyyyMM'), id = prop_(key);
+  if (id) return id;
+  var name = SS_MON_[d.getMonth()] + ' STAFF SHEET ' + d.getFullYear() + ' - C Computer', it = DriveApp.getFilesByName(name);
+  if (!it.hasNext()) return '';
+  id = it.next().getId(); props_().setProperty(key, id); return id;
+}
+function staffSheetPush_(ctx, oid, custName, mobile, desc, s) {
+  if (prop_('STAFFSS_OFF') === '1') return 'off';
+  var d = new Date(), id = staffSheetId_(d); if (!id) return 'nosheet';
+  var sh = SpreadsheetApp.openById(id).getSheetByName(String(d.getDate())); if (!sh) return 'notab';
+  {
+    var notes = sh.getRange(6, 2, 20, 1).getNotes();
+    for (var k = 0; k < 20; k++) if (String(notes[k][0]).indexOf(oid) >= 0) return 'dup';
+    var v = sh.getRange(6, 2, 20, 7).getValues(), row = -1;                 // B:H
+    for (var i = 0; i < 20; i++) if (v[i].every(function (x) { return x === '' || x === null; })) { row = 6 + i; break; }
+    if (row < 0) { audit_(ctx, 'STAFFSHEET_FULL', 'ORDER', oid, 'day ' + d.getDate()); return 'full'; }
+    var pay = String(s.pay || ''), paid = Math.max(0, num_(s.paid)), bill = Math.max(0, num_(s.bill));
+    var cash = '', idbi = '', hdfc = '';
+    if (paid > 0) { if (/IDBI/i.test(pay)) idbi = paid; else if (/HDFC|card|bank/i.test(pay)) hdfc = paid; else if (/cash/i.test(pay)) cash = paid; else cash = paid; }
+    sh.getRange(row, 2, 1, 7).setValues([[custName, mobile ? String(mobile) : '', String(desc).slice(0, 90), bill || '', cash, idbi, hdfc]]);
+    var who = String(ctx.name || '').split(/\s+/)[0]; who = who.charAt(0).toUpperCase() + who.slice(1).toLowerCase();
+    sh.getRange(row, 11, 1, 3).setValues([[Utilities.formatDate(d, tz_(), 'dd-MMM-yyyy'), Utilities.formatDate(d, tz_(), 'hh:mm a'), who]]);
+    sh.getRange(row, 2).setNote('ERP ' + oid + ' · ' + pay);
+    return 'ok';
+  }
 }
