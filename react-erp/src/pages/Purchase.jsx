@@ -180,7 +180,7 @@ function PurchaseForm({ params }) {
     </Stack></CardContent></Card>
     <Card sx={{ mt: 2 }}><CardContent>
       <Typography variant="h6" fontWeight={800} sx={{ mb: 1 }}>{LT('products')}</Typography>
-      <Stack direction={{ xs: 'column', sm: 'row' }} gap={1} alignItems={{ sm: 'center' }}><ProductPicker placeholder="Search product or scan barcode to add" onPick={addLine} />{canEditProd() && <Button variant="outlined" onClick={() => newManual()}>➕ Navu product (photo sathe)</Button>}</Stack>
+      <Stack direction={{ xs: 'column', sm: 'row' }} gap={1} alignItems={{ sm: 'center' }}><ProductPicker placeholder="Search product or scan barcode to add" onPick={addLine} /><Button variant="contained" color="secondary" onClick={() => openMultiPick(linesRef.current.map(l => l.productId), sel => sel.forEach(x => addLine(x.p, null, { qty: x.qty, price: x.price })))}>☑ Ghana product ek sathe</Button>{canEditProd() && <Button variant="outlined" onClick={() => newManual()}>➕ Navu product (photo sathe)</Button>}</Stack>
       <Box sx={{ mt: 2 }}>{lines.length ? lines.map((l, i) => <Paper key={l.productId} variant="outlined" sx={{ p: 1.5, mb: 1.2 }}>
         <Stack direction="row" gap={1.5} alignItems="center"><Thumb id={l.productId} /><Box sx={{ flex: 1 }}><b>{l.name}</b><br /><Chip size="small" label={lineTrkNote(l.tr)} /></Box>{canEditProd() && <Button size="small" onClick={() => work(() => openEditProd(l, setLines))}>✏️ Name / Photo</Button>}<IconButton color="error" onClick={() => setLines(ls => ls.filter((x, j) => j !== i))}><CloseIcon /></IconButton></Stack>
         <Stack direction={{ xs: 'column', sm: 'row' }} gap={1.5} sx={{ mt: 1.5 }}>
@@ -296,3 +296,33 @@ async function viewBill(id) {
   let us; try { us = await api('pur.bill', { id }, { loader: true }); } catch (e) { return toast(e.message, 'bad'); }
   openDialog('Bill', () => <>{us.map((u, i) => /^data:application\/pdf/.test(u) ? <Box key={i}><Button variant="contained" href={u} download="bill.pdf" target="_blank" sx={{ mb: 1 }}>📄 Open / download PDF bill</Button><iframe title="bill" src={u} style={{ width: '100%', height: '60vh', border: 0 }} /></Box> : <img key={i} src={u} alt="" style={{ width: '100%', marginBottom: 10 }} />)}</>);
 }
+
+/* ---------- choose many products at once for one purchase ---------- */
+function MultiPickBody({ have, onDone, close }) {
+  const [q, setQ] = useState(''), [rows, setRows] = useState([]), [sel, setSel] = useState({}), seq = useRef(0), [load, setLoad] = useState(false);
+  const qd = useDebounced(q, 250);
+  useEffect(() => { const my = ++seq.current; if (qd.trim().length < 2) { setRows([]); return; } setLoad(true); api('prod.quick', { q: qd.trim() }).then(r => { if (my === seq.current) { setRows(r || []); setLoad(false); } }, () => setLoad(false)); }, [qd]);
+  const tog = p => setSel(s => { const n = { ...s }; if (n[p.ProductID]) delete n[p.ProductID]; else n[p.ProductID] = { p, qty: 1, price: '' }; return n; });
+  const upd = (id, k, v) => setSel(s => ({ ...s, [id]: { ...s[id], [k]: v } }));
+  const list = Object.values(sel);
+  return <Stack gap={1.5}>
+    <TextField autoFocus size="small" placeholder="Product shodho (2 akshar lakho) - ek pachhi ek ghana tick karo" value={q} onChange={e => setQ(e.target.value)} />
+    <Box sx={{ maxHeight: 260, overflow: 'auto', border: '1px solid #e5e7eb', borderRadius: 2 }}>
+      {load && <Typography sx={{ p: 1 }} variant="body2">Shodhu chhu...</Typography>}
+      {!load && q.trim().length >= 2 && !rows.length && <Typography sx={{ p: 1 }} variant="body2">Koi product nathi malyu</Typography>}
+      {rows.map(p => { const inList = have.includes(p.ProductID); return <Box key={p.ProductID} onClick={() => !inList && tog(p)} sx={{ display: 'flex', alignItems: 'center', gap: 1, p: 1, cursor: inList ? 'default' : 'pointer', opacity: inList ? .5 : 1, borderBottom: '1px solid #f1f5f9', bgcolor: sel[p.ProductID] ? '#e0f2fe' : 'transparent' }}>
+        <input type="checkbox" readOnly checked={!!sel[p.ProductID] || inList} disabled={inList} style={{ width: 18, height: 18 }} />
+        <Box sx={{ flex: 1 }}><b>{p.Name}</b><Typography variant="caption" display="block" color="text.secondary">{p.Category} · {p.Brand} {p.Model}{inList ? ' · already list ma' : ''}</Typography></Box>
+      </Box>; })}
+    </Box>
+    {list.length > 0 && <Box><Typography fontWeight={800} sx={{ mb: .5 }}>Pasand karela: {list.length}</Typography>
+      {list.map(x => <Stack key={x.p.ProductID} direction="row" gap={1} alignItems="center" sx={{ mb: .8 }}>
+        <Typography sx={{ flex: 1, fontSize: 14 }}>{x.p.Name}</Typography>
+        <TextField size="small" type="number" label="Qty" value={x.qty} onChange={e => upd(x.p.ProductID, 'qty', Math.max(1, +e.target.value || 1))} sx={{ width: 80 }} />
+        {isAdmin() && <TextField size="small" type="number" label="Price" value={x.price} onChange={e => upd(x.p.ProductID, 'price', e.target.value)} sx={{ width: 110 }} />}
+        <IconButton size="small" onClick={() => tog(x.p)}><CloseIcon fontSize="small" /></IconButton>
+      </Stack>)}</Box>}
+    <Button variant="contained" size="large" disabled={!list.length} onClick={() => { onDone(list); close(); toast(list.length + ' product list ma umeraya', 'ok'); }}>✓ {list.length} product purchase ma umero</Button>
+  </Stack>;
+}
+function openMultiPick(have, onDone) { openDialog('☑ Ghana product ek sathe', close => <MultiPickBody have={have} onDone={onDone} close={close} />, { maxWidth: 'sm' }); }
