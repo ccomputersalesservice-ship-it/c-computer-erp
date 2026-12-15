@@ -96,6 +96,7 @@ var TL=document.getElementById('tcl'),TS=null;try{TS=JSON.parse(localStorage.get
 (TS||TCD).forEach(function(t){var li=document.createElement('li');li.textContent=t;TL.appendChild(li)});
 TL.addEventListener('blur',function(){try{localStorage.setItem('ccInvTerms',JSON.stringify([].map.call(TL.querySelectorAll('li'),function(l){return l.textContent.trim()}).filter(Boolean)))}catch(e){}});
 calc();
+document.querySelectorAll('.pm .ck').forEach(function(c){if(c.querySelector('i').textContent){var pa=document.createElement('span');pa.className='pa';pa.contentEditable='true';pa.title='Amount lakho';pa.textContent='₹ ';c.appendChild(pa);}});
 <\/script></body></html>`;
 }
 /* Make an A4 PDF from a printable page and send it on WhatsApp (phone: share sheet with PDF; laptop: download + open chat) */
