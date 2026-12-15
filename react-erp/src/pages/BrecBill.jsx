@@ -1,0 +1,78 @@
+/* Build Record -> Customer bill (WITHOUT stock).
+   AI reads each part photo (brand / model / serial), the owner checks the lines, then an A4 bill opens to print / PDF.
+   Nothing is saved and stock is not touched. The shop (stock) bill is the separate "Sales Entry banavo" -> POS flow. */
+import React, { useEffect, useState } from 'react';
+import { Alert, Box, Button, Stack, TextField, Typography, Paper } from '@mui/material';
+import { api, toast } from '../lib/core.js';
+import { openDialog } from '../lib/ui.jsx';
+import { printInvoice } from '../docs/invoice.jsx';
+
+const SKIP = /^(challan|hisab bill)$/i;
+const wait = ms => new Promise(z => setTimeout(z, ms));
+async function aiRead(partId) {
+  for (let t = 0; t < 3; t++) {
+    try { return await api('brec.ai', { partId }, { loader: false }); }
+    catch (e) { const m = String(e && e.message || e); if (t === 2 || !/limit|503|429|busy|overload/i.test(m)) throw e; await wait(4000 * (t + 1)); }
+  }
+}
+
+export function openBrecBill(b) {
+  /* one line per active part; if a part has no photo, use the photo of its old (replaced) part with the same name */
+  const rows = b.parts.filter(x => !SKIP.test(String(x.part || '').trim())).map(x => {
+    const old = !x.thumb ? (b.history || []).filter(h => h.part === x.part && h.thumb).pop() : null;
+    return { part: x.part, brand: x.brand || '', model: x.spec || '', serial: '', price: '', photoId: x.thumb ? x.partId : old ? old.partId : '', thumb: x.thumb || (old && old.thumb) || '', state: 'wait', msg: '' };
+  });
+  let rerender = () => { };
+  const Body = () => {
+    const [, setN] = useState(0); rerender = () => setN(n => n + 1);
+    useEffect(() => {
+      let dead = false;
+      const q = rows.filter(r => r.photoId);
+      rows.filter(r => !r.photoId).forEach(r => { r.state = 'done'; r.msg = 'Photo nathi - hath thi lakho'; });
+      const worker = async () => {
+        for (;;) {
+          const r = q.shift(); if (!r || dead) return;
+          r.state = 'read'; rerender();
+          try {
+            const a = await aiRead(r.photoId);
+            if (a) { if (a.brand) r.brand = a.brand; const m = [a.model, a.spec].filter(Boolean).join(' '); if (m) r.model = m; if (a.serial) r.serial = a.serial; }
+            if (!a || !(a.brand || a.model || a.serial)) r.msg = 'AI ne photo ma kai vanchayu nahi';
+            else if (!a.serial) r.msg = 'Serial na vanchayo - check karo';
+          } catch (e) { r.msg = 'AI error: ' + (e && e.message || e); }
+          r.state = 'done'; rerender();
+        }
+      };
+      worker(); worker();
+      return () => { dead = true; };
+    }, []);
+    const busyN = rows.filter(r => r.state !== 'done').length;
+    return <Stack gap={1.2}>
+      <Alert severity="info"><b>Customer nu bill (stock vagar).</b> AI photo vanchi ne brand, model ane serial bhare che. Khotu hoy to ahiya j sudharo. Aa bill thi <b>stock ochho nathi thato</b> ane kai save nathi thatu. Stock valu (shop nu) bill "Sales Entry banavo" thi j bane che.</Alert>
+      {busyN > 0 && <Alert severity="warning">AI photo vanche che… {rows.length - busyN}/{rows.length}</Alert>}
+      {rows.map((r, i) => <Paper key={i} variant="outlined" sx={{ p: 1.2, borderColor: r.msg ? '#f59e0b' : '#e5e7eb' }}>
+        <Stack direction="row" gap={1.2} alignItems="flex-start">
+          {r.thumb ? <img src={r.thumb} alt="" style={{ width: 56, height: 56, objectFit: 'cover', borderRadius: 8, flexShrink: 0 }} /> : <Box sx={{ width: 56 }} />}
+          <Box sx={{ flex: 1 }}>
+            <Typography fontWeight={800}>{r.part} {r.state === 'read' && <small style={{ color: '#64748b' }}>· AI vanche che…</small>}</Typography>
+            {r.msg && <Typography variant="caption" color="warning.main">{r.msg}</Typography>}
+            <Stack direction="row" gap={1} flexWrap="wrap" sx={{ mt: .7 }}>
+              <TextField size="small" label="Brand" value={r.brand} onChange={e => { r.brand = e.target.value; rerender(); }} sx={{ width: 150 }} />
+              <TextField size="small" label="Model / Spec" value={r.model} onChange={e => { r.model = e.target.value; rerender(); }} sx={{ flex: 1, minWidth: 200 }} />
+              <TextField size="small" label="Serial No." value={r.serial} onChange={e => { r.serial = e.target.value.toUpperCase(); rerender(); }} sx={{ width: 220 }} />
+              <TextField size="small" label="Bhav ₹ (marji)" type="number" value={r.price} onChange={e => { r.price = e.target.value; rerender(); }} sx={{ width: 130 }} />
+            </Stack>
+          </Box>
+        </Stack>
+      </Paper>)}
+    </Stack>;
+  };
+  openDialog('Customer Bill (stock vagar) · ' + b.recId, () => <Body />, {
+    maxWidth: 'md', actions: close => <><Button color="inherit" onClick={close}>Bandh</Button>
+      <Button variant="contained" onClick={() => {
+        const lines = rows.map(r => ({ name: [r.part, r.brand, r.model].filter(Boolean).join(' · '), serial: r.serial.trim(), qty: 1, unitPrice: +r.price || 0 }));
+        if (!lines.length) return toast('Koi part nathi', 'bad');
+        const d = new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10);
+        printInvoice({ orderId: b.recId, date: d, customer: { name: (b.customer && b.customer.name) || '', mobile: (b.customer && b.customer.mobile) || '' }, note: '', lines });
+      }}>🖨 Bill kholo (Print / PDF)</Button></>
+  });
+}
