@@ -187,12 +187,16 @@ export function Donut({ items, top, sub }) {
 }
 
 /* ---------- product picker: type to search, or scan a barcode and press Enter ---------- */
+/* same search typed again within 2 minutes shows at once */
+const PQC = {};
 export function ProductPicker({ onPick, placeholder, autoFocus }) {
   const [q, setQ] = useState(''), [rows, setRows] = useState(null);
   const anchor = useRef(null), seq = useRef(0);
   const run = useRef(debounce(async (v, my) => {
     if (v.length < 2) { setRows(null); return; }
-    try { const r = await api('prod.quick', { q: v }); if (my === seq.current) setRows(r); } catch (e) { }
+    const k = v.toLowerCase(), c = PQC[k];
+    if (c && Date.now() - c.at < 120000) { if (my === seq.current) setRows(c.r); return; }
+    try { const r = await api('prod.quick', { q: v }, { loader: false }); PQC[k] = { at: Date.now(), r }; if (my === seq.current) setRows(r); } catch (e) { }
   }, 220)).current;
   const choose = (p, item) => { setRows(null); setQ(''); onPick(p, item); };
   const onKey = async e => {

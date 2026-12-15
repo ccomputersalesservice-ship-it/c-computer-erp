@@ -25,9 +25,14 @@ function okFor(x, p) {
   if (x.brand && !new RegExp(x.brand.split(/\s+/)[0].replace(/[^\w]/g, ''), 'i').test(n)) return false;
   return true;
 }
+const QC = {};
+const quick = q => { const k = q.toLowerCase(); const c = QC[k]; if (c && Date.now() - c.at < 120000) return c.p; const pr = api('prod.quick', { q }, { loader: false }).catch(() => null); QC[k] = { at: Date.now(), p: pr }; return pr; };
 async function suggest(x) {
   if (!String(x.brand || '').trim() && !String(x.spec || '').trim()) return null; // only photo, no text: ERP cannot read photos, so do not guess
-  for (const q of [ptoks(x), [x.brand, x.part].join(' ').trim()]) { if (!q) continue; try { const r = await api('prod.quick', { q }, { loader: false }); const f = (r || []).filter(p => okFor(x, p)); if (f.length) return f[0]; } catch (e) { } }
+  /* both searches go together (not one after the other) and same words are asked only once */
+  const qs = [...new Set([ptoks(x), [x.brand, x.part].join(' ').trim()].filter(Boolean))];
+  const res = await Promise.all(qs.map(q => quick(q)));
+  for (const r of res) { const f = (r || []).filter(p => okFor(x, p)); if (f.length) return f[0]; }
   return null;
 }
 const lineOf = p => ({ id: p.ProductID, name: p.Name, brand: p.Brand, model: p.Model, track: p.TrackingType, avail: p.available, price: +p.SellPrice || 0 });
@@ -40,16 +45,17 @@ export function openBrecSale(b) {
     useEffect(() => {
       let dead = false; const wait = ms => new Promise(z => setTimeout(z, ms));
       const aiRead = async r => { for (let t = 0; t < 3; t++) { try { return await api('brec.ai', { partId: r.x.partId }, { loader: false }); } catch (e) { const m = String(e && e.message || e); if (t === 2 || !/limit|503|429|busy|overload/i.test(m)) throw e; await wait(4000 * (t + 1)); } } };
-      (async () => {
-        for (const r of rows) {
-          if (dead) return;
-          if (!String(r.x.brand || '').trim() && !String(r.x.spec || '').trim() && r.x.partId && r.x.thumb) {
-            try { const a = await aiRead(r); if (a && (a.brand || a.spec || a.model)) { r.x = Object.assign({}, r.x, { brand: a.brand || '', spec: [a.model, a.spec].filter(Boolean).join(' '), serial: r.x.serial || a.serial || '' }); r.ai = true; } else { r.aiMsg = 'AI ne photo ma kai vanchay tevu na malyu'; } } catch (e) { r.aiMsg = 'AI error: ' + (e && e.message || e); }
-            await wait(1500);
-          }
-          const s = await suggest(r.x); if (s && !r.prod) { r.prod = lineOf(s); r.price = r.prod.price || ''; r.guess = true; } r.loading = false; rerender();
-        }
-      })();
+      const done = r => { r.loading = false; rerender(); };
+      const find = async r => { const s = await suggest(r.x); if (dead) return; if (s && !r.prod) { r.prod = lineOf(s); r.price = r.prod.price || ''; r.guess = true; } done(r); };
+      const needAi = r => !String(r.x.brand || '').trim() && !String(r.x.spec || '').trim() && r.x.partId && r.x.thumb;
+      /* parts with written brand/spec: search all at the same time (fast) */
+      rows.filter(r => !needAi(r)).forEach(r => { find(r); });
+      /* parts with only a photo: AI reads them two at a time, then search */
+      const q = rows.filter(needAi);
+      const worker = async () => { for (;;) { const r = q.shift(); if (!r || dead) return;
+        try { const a = await aiRead(r); if (a && (a.brand || a.spec || a.model)) { r.x = Object.assign({}, r.x, { brand: a.brand || '', spec: [a.model, a.spec].filter(Boolean).join(' '), serial: r.x.serial || a.serial || '' }); r.ai = true; } else { r.aiMsg = 'AI ne photo ma kai vanchay tevu na malyu'; } } catch (e) { r.aiMsg = 'AI error: ' + (e && e.message || e); }
+        rerender(); find(r); } };
+      worker(); worker();
       return () => { dead = true; };
     }, []);
     return <Stack gap={1.2}>
