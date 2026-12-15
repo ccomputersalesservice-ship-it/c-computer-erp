@@ -80,10 +80,11 @@ function Upload({ label, onLoad, hint }) {
   </Paper>;
 }
 
-export default function LedgerRecon() {
-  const [our, setOur] = useState(null), [party, setParty] = useState(null), [busy, setBusy] = useState('');
+export default function LedgerRecon({ demoTab }) {
+  const S0 = demoTab !== undefined ? sample() : null;
+  const [our, setOur] = useState(S0 && S0.our), [party, setParty] = useState(S0 && S0.party), [busy, setBusy] = useState('');
   const [partyName, setPartyName] = useState(''), [from, setFrom] = useState(''), [to, setTo] = useState('');
-  const [opt, setOpt] = useState({ mirror: true, amtTol: 1, dayTol: 7 }), [manual, setManual] = useState([]), [tab, setTab] = useState(0), [step, setStep] = useState('upload');
+  const [opt, setOpt] = useState({ mirror: true, amtTol: 1, dayTol: 7 }), [manual, setManual] = useState([]), [tab, setTab] = useState(demoTab || 0), [step, setStep] = useState(demoTab !== undefined ? 'result' : 'upload');
   const [selO, setSelO] = useState(''), [selP, setSelP] = useState('');
   const load = (who, files) => { setBusy(who); readLedger(files).then(r => { (who === 'our' ? setOur : setParty)(r); setBusy(''); if (r.note) toast(r.note, 'bad'); else toast(r.rows.length + ' entry vanchai ✓', 'ok'); }, e => { setBusy(''); toast(e.message, 'bad'); }); };
   const inPeriod = r => (!from || r.date >= from) && (!to || r.date <= to);
