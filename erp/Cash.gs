@@ -61,7 +61,7 @@ function Cash_list_(ctx, p) {
   rows.sort(function (a, b) { return (a.date + a.time) < (b.date + b.time) ? 1 : (a.date + a.time) === (b.date + b.time) ? (b._row - a._row) : -1; });
   var bys = {}; all.forEach(function (r) { if (r.by) bys[r.by] = 1; });
   return { month: month, balances: bal, total: tot, sum: sum, view: view, personalLimit: 10000, days: Object.keys(days).sort().reverse().map(function (k) { return days[k]; }),
-    count: rows.length, rows: rows.slice(0, 1500).map(function (r) { delete r._row; return r; }), by: Object.keys(bys), accts: CASH_ACCTS, admin: ctx.role === 'ADMIN' };
+    count: rows.length, rows: rows.slice(0, 1500).map(function (r) { r.n = r._row; delete r._row; return r; }), by: Object.keys(bys), accts: CASH_ACCTS, admin: ctx.role === 'ADMIN' };
 }
 function cashAppend_(rows) {
   var sh = cashSheet_(), last = sh.getLastRow();

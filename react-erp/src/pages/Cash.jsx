@@ -4,7 +4,9 @@ import { Box, Button, MenuItem, Paper, Stack, TextField, Typography, Chip, Alert
 import { api, isAcct, inr, nf, esc, rid, toast, work, dtm, debounce } from '../lib/core.js';
 import { PageHead, Skel, DataTable, openDialog, confirmBox } from '../lib/ui.jsx';
 
-export const CB = { month: new Date().toISOString().slice(0, 7), q: '', type: '', mode: '', by: '', range: 'all', cat: '', from: '', to: '', view: 'hist', data: null };
+export const CB = { month: new Date().toISOString().slice(0, 7), q: '', type: '', mode: '', by: '', range: 'all', cat: '', from: '', to: '', view: 'hist', data: null, sort: 'entry' };
+/* last entry number the owner has already seen (to mark new staff entries as NAVI) */
+let SEEN = 0; try { SEEN = +localStorage.getItem('ccCashSeen') || 0; } catch (e) { }
 const CB_CATS_ALL = ['Office', 'Personal', 'Family', 'Vendor', 'Saving', 'Salary', 'Rent', 'Electricity', 'Rapido', 'Other'];
 /* Accounts staff cannot pick Personal/Family/Saving, but can write the owner's personal kharcho as "Yogesh Bhai" (saved as Personal) */
 const YB = 'Yogesh Bhai (Personal)';
@@ -49,6 +51,7 @@ function cbCalc(d) {
     showBal = true; let b = d.balances[CB.mode] || 0;
     all.forEach(r => { if (r.mode !== CB.mode) return; bm[r.id] = b; b -= r.type === 'in' ? r.amount : -r.amount; });
   }
+  if (CB.sort === 'entry') rows.sort((a, b) => (+b.n || 0) - (+a.n || 0));
   return { view, days, rows: rows.map(r => Object.assign({}, r, showBal ? { bal: bm[r.id] } : {})), count: rows.length };
 }
 
@@ -58,6 +61,10 @@ export default function Cash() {
   const seq = useRef(0), sumRef = useRef(null);
   const load = async () => { const my = ++seq.current; try { const d = await api('cash.list', { month: CB.month }); if (my !== seq.current) return; if (isAcct()) hideAcct(d); CB.data = d; re(); } catch (e) { toast(e.message, 'bad'); } };
   useEffect(() => { CB.data = null; re(); load(); }, [month, k]);
+  /* auto refresh every minute so staff entries show without pressing anything */
+  useEffect(() => { const t = setInterval(() => { if (document.visibilityState === 'visible') load(); }, 60000); return () => clearInterval(t); }, [month]);
+  /* after the owner has seen the list for a while, remember the newest entry number */
+  useEffect(() => { const d = CB.data; if (!d || isAcct()) return; const mx = Math.max(0, ...d.rows.map(r => +r.n || 0)); if (!SEEN) { SEEN = mx; try { localStorage.setItem('ccCashSeen', mx); } catch (e) { } return; } const t = setTimeout(() => { try { localStorage.setItem('ccCashSeen', mx); } catch (e) { } }, 15000); return () => clearTimeout(t); }, [CB.data]);
   const d = CB.data;
   if (!d) return <><PageHead title="Cash Book" /><Skel /></>;
   const vm = cbCalc(d), s = d.sum, ac = d.accts, over = s.Personal > d.personalLimit;
@@ -94,11 +101,13 @@ function History({ d, vm, ac, re, load }) {
   const hasBal = vm.rows.some(r => r.bal !== undefined);
   return <>
     <Stack direction="row" justifyContent="space-between" alignItems="center" flexWrap="wrap" gap={1} sx={{ mb: 1 }}>
-      <Typography variant="h6" fontWeight={800}>Complete History <small>({nf(vm.count)})</small></Typography>
+      <Stack direction="row" gap={1} alignItems="center" flexWrap="wrap"><Typography variant="h6" fontWeight={800}>Complete History <small>({nf(vm.count)})</small></Typography>
+        <Chip clickable color={CB.sort === 'entry' ? 'primary' : 'default'} label="🆕 Navi entry upar" onClick={() => { CB.sort = 'entry'; re(); }} />
+        <Chip clickable color={CB.sort === 'date' ? 'primary' : 'default'} label="📅 Tarikh pramane" onClick={() => { CB.sort = 'date'; re(); }} /></Stack>
       <Stack direction="row" gap={1} flexWrap="wrap"><TextField size="small" placeholder="Search..." value={q} onChange={e => { setQ(e.target.value); deb(e.target.value); }} sx={{ bgcolor: '#fff' }} />
         {sel('type', [['in', 'IN'], ['out', 'OUT']], 'All Type')}{sel('mode', ac.map(a => [a, a]), 'All Accounts')}{sel('by', d.by.map(a => [a, a]), 'All Entry By')}</Stack>
     </Stack>
-    <DataTable rows={vm.rows} empty="No entries" cols={[{ h: 'Date', k: r => <>{r.date}<br /><small>{cbT12(r.time)}</small></>, nw: true }, { h: 'Category', k: r => r.cat }, { h: 'Party', k: r => <>{r.party}{r.note && <><br /><small>{r.note}</small></>}</> }, { h: 'Account', k: r => r.mode },
+    <DataTable rows={vm.rows} empty="No entries" cols={[{ h: 'Date', k: r => <>{r.date}{!isAcct() && SEEN && +r.n > SEEN ? <Chip size="small" label="NAVI" sx={{ ml: .7, height: 18, fontSize: 10, fontWeight: 900, bgcolor: '#f59e0b', color: '#fff' }} /> : null}<br /><small>{cbT12(r.time)}</small></>, nw: true }, { h: 'Category', k: r => r.cat }, { h: 'Party', k: r => <>{r.party}{r.note && <><br /><small>{r.note}</small></>}</> }, { h: 'Account', k: r => r.mode },
       { h: 'In', k: r => r.type === 'in' ? <b style={{ color: '#15803d' }}>{inr(r.amount)}</b> : '' }, { h: 'Out', k: r => r.type === 'out' ? <b style={{ color: '#d92d20' }}>{inr(r.amount)}</b> : '' },
       ...(hasBal ? [{ h: 'Balance', k: r => r.bal === undefined ? '' : inr(r.bal) }] : []), { h: 'By', k: r => <small>{r.by}</small> },
       ...((d.admin || isAcct()) ? [{ h: '', k: r => <Stack direction="row" gap={.5}><Button size="small" variant="outlined" onClick={() => cbEdit(r, ac, load)}>Edit</Button>{!isAcct() && <Button size="small" variant="outlined" color="error" onClick={() => cbDel(r, load)}>Delete</Button>}</Stack> }] : [])]} />
