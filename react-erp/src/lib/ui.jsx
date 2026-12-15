@@ -244,6 +244,19 @@ async function scDetector() {
     }
   };
 }
+/* read a barcode from a saved photo (straight, then turned 90 / 270 / 180 degrees). Returns the text or ''. */
+export async function barcodeFromImage(src) {
+  let det; try { det = await scDetector(); } catch (e) { return ''; }
+  const img = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = src; }).catch(() => null);
+  if (!img) return '';
+  for (const deg of [0, 90, 270, 180]) {
+    const c = document.createElement('canvas'), r = deg % 180 !== 0, w = img.naturalWidth, h = img.naturalHeight;
+    c.width = r ? h : w; c.height = r ? w : h; const x = c.getContext('2d');
+    x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.translate(c.width / 2, c.height / 2); x.rotate(deg * Math.PI / 180); x.drawImage(img, -w / 2, -h / 2);
+    try { const res = await det.detect(c); if (res && res[0] && res[0].rawValue) return String(res[0].rawValue).trim(); } catch (e) { }
+  }
+  return '';
+}
 function ScannerBody({ close, onCode, onPhoto }) {
   const [v, setV] = useState(''), [msg, setMsg] = useState(null), [cam, setCam] = useState(false);
   const vid = useRef(null), stream = useRef(null), timer = useRef(null);

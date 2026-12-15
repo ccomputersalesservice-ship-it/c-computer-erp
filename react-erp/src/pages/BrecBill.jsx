@@ -4,7 +4,7 @@
 import React, { useEffect, useState } from 'react';
 import { Alert, Box, Button, Stack, TextField, Typography, Paper } from '@mui/material';
 import { api, toast } from '../lib/core.js';
-import { openDialog } from '../lib/ui.jsx';
+import { openDialog, barcodeFromImage } from '../lib/ui.jsx';
 import { printInvoice } from '../docs/invoice.jsx';
 
 const SKIP = /^(challan|hisab bill)$/i;
@@ -39,6 +39,11 @@ export function openBrecBill(b) {
             if (!a || !(a.brand || a.model || a.serial)) r.msg = 'AI ne photo ma kai vanchayu nahi';
             else if (!a.serial) r.msg = 'Serial na vanchayo - check karo';
           } catch (e) { r.msg = 'AI error: ' + (e && e.message || e); }
+          /* AI did not give a serial: read the barcode / our CC sticker straight from the full photo */
+          if (!r.serial && !dead) {
+            r.state = 'read'; r.msg = ''; rerender();
+            try { const full = await api('brec.photo', { partId: r.photoId }, { loader: false }); const code = await barcodeFromImage(full); if (code) { r.serial = code.toUpperCase(); r.msg = ''; } else r.msg = 'Serial na vanchayo - check karo'; } catch (e) { r.msg = 'Serial na vanchayo - check karo'; }
+          }
           r.state = 'done'; rerender();
         }
       };
