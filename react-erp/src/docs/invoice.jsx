@@ -52,10 +52,11 @@ table.it{width:calc(100% - 28px);margin:0 14px;border-collapse:collapse;font-siz
 [contenteditable]:hover{outline:1px dashed #f5b800}
 .tb{position:sticky;top:0;background:#0b1f4b;padding:8px;text-align:center;z-index:5}.tb button{font-size:16px;padding:10px 22px;border:0;border-radius:6px;background:#f5b800;color:#0b1f4b;font-weight:800;margin:0 4px}
 .tb small{display:block;color:#cbd5e1;margin-top:4px}
+.pa{display:inline-block;min-width:60px;margin-left:4px;padding:0 4px;border-bottom:1.5px dashed #0b1f4b;font-weight:800;font-size:13px;cursor:text}
 @media print{body{background:#fff}.tb{display:none}.gsel{display:none}.pg{margin:0;border-width:2px;min-height:279mm}[contenteditable]:hover{outline:0}}
 @media screen and (max-width:760px){body{zoom:.5}}
 </style></head><body>
-<div class="tb"><button onclick="window.print()">🖨 Print / Save PDF (A4)</button><button onclick="window.close()">✖ Close</button><small>GST / Without GST ane Cash / UPI / Bank Transfer par click kari badlo (GST vala box print ma nahi aave) · lakhan par click kari sudharo</small></div>
+<div class="tb"><button onclick="window.print()">🖨 Print / Save PDF (A4)</button><button onclick="window.close()">✖ Close</button><small>GST / Without GST badlo · Cash / UPI / Bank Transfer par click karo (2 pan chalse), baju ma amount lakho (GST vala box print ma nahi aave) · lakhan par click kari sudharo</small></div>
 <div class="pg">
  <div class="hd"><div class="lg"><img src="${LOGO}" alt="C COMPUTER"></div><div class="ct"><b>C COMPUTER</b> – THE COMPUTER HOUSE<br>📞 +91 81600 88439<br>📍 C-5, Near Business Fair, Laxmi Nagar Society,<br>Katargam Road, Surat – 395004</div></div>
  <div class="bar"></div>
@@ -88,7 +89,7 @@ function calc(){var t=Math.max(0,SUB-DIS),g=GST?Math.round(t*0.09*100)/100:0,G=M
  document.getElementById('cg').textContent=m(g);document.getElementById('sg').textContent=m(g);document.getElementById('gt').textContent=m(G);document.getElementById('aw').textContent=W(G);document.querySelectorAll('tr.gr').forEach(function(r){r.style.display=GST?'':'none'});}
 document.addEventListener('click',function(ev){var c=ev.target.closest('.ck');if(!c)return;
  if(c.dataset.g!=null){GST=+c.dataset.g;document.querySelectorAll('[data-g]').forEach(function(x){x.querySelector('i').textContent=(+x.dataset.g===GST)?'✔':''});calc();return;}
- if(c.closest('.pm')){c.closest('.pm').querySelectorAll('.ck i').forEach(function(x){x.textContent=''});c.querySelector('i').textContent='✔';return;}
+ if(c.closest('.pm')){if(ev.target.closest('.pa'))return;var j=c.querySelector('i'),on=!j.textContent;j.textContent=on?'✔':'';var pa=c.querySelector('.pa');if(!pa){pa=document.createElement('span');pa.className='pa';pa.contentEditable='true';pa.title='Amount lakho';c.appendChild(pa);}pa.style.display=on?'':'none';if(on&&!pa.textContent.trim()){pa.textContent='₹ ';}return;}
  var i=c.querySelector('i');i.textContent=i.textContent?'':'✔';});
 var TCD=['Goods once sold will not be taken back or exchanged. (No Return)','Please check the product properly before leaving the shop.','Warranty / service as per company terms. For service, customer must bring the product to our shop or the company service centre.','No warranty for physical damage, burn, water damage, or broken / tampered seal.','Interest @18% p.a. will be charged if payment is not made on time.','Subject to Surat jurisdiction.'];
 var TL=document.getElementById('tcl'),TS=null;try{TS=JSON.parse(localStorage.getItem('ccInvTerms')||'null')}catch(e){}
