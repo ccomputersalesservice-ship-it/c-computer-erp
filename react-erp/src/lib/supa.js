@@ -10,7 +10,12 @@ async function token() {
     const o = JSON.parse(localStorage.getItem('ccJwt') || 'null');
     if (o && o.u && o.u === S.token && o.t && Date.now() - o.at < 30 * 60 * 1000) { jwt = o.t; jwtAt = o.at; return jwt; }
   } catch (e) { }
-  const r = await api('supa.token', {}, { loader: false, fresh: true });
+  /* staff whose role is not allowed a DB key: remember the "no" for 6 hours, so pages go straight to the sheet (no slow failed call each time) */
+  try { const d = JSON.parse(localStorage.getItem('ccJwtNo') || 'null'); if (d && d.u === S.token && Date.now() - d.at < 6 * 3600 * 1000) throw new Error('DB off for this user'); } catch (e) { if (e.message === 'DB off for this user') throw e; }
+  let r;
+  try { r = await api('supa.token', {}, { loader: false, fresh: true }); }
+  catch (e) { if (!isAdmin()) try { localStorage.setItem('ccJwtNo', JSON.stringify({ u: S.token, at: Date.now() })); } catch (x) { } throw e; }
+  if (!r || !r.token) { if (!isAdmin()) try { localStorage.setItem('ccJwtNo', JSON.stringify({ u: S.token, at: Date.now() })); } catch (x) { } throw new Error('DB off for this user'); }
   jwt = r.token; jwtAt = Date.now(); try { localStorage.setItem('ccJwt', JSON.stringify({ t: jwt, u: S.token, at: jwtAt })); } catch (e) { }
   return jwt;
 }
