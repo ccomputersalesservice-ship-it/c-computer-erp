@@ -10,7 +10,7 @@ import { fromGrid, linesToRows, compare, sample, ourAmt, partyAmt, r2 } from '..
 
 const C = { green: '#15803d', red: '#dc2626', orange: '#ea580c', navy: '#0b1f4d', purple: '#6d28d9' };
 const ST = { matched: ['✓ Match', C.green], manual: ['✓ Hath thi match', C.green], amount: ['Amount alag', C.orange], date: ['Date alag', C.orange], uncertain: ['Confirm karo?', C.purple] };
-const fd = d => d ? new Date(d + 'T00:00:00').toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: '2-digit' }) : '-';
+const fd = d => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(d || ''); return m ? m[3] + '-' + m[2] + '-' + m[1] : (d || '-'); };
 
 function loadXlsx() {
   return window.XLSX ? Promise.resolve(window.XLSX) : new Promise((ok, no) => { const e = document.createElement('script'); e.src = 'xlsx.full.min.js'; e.onload = () => ok(window.XLSX); e.onerror = () => { const e2 = document.createElement('script'); e2.src = 'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js'; e2.onload = () => ok(window.XLSX); e2.onerror = () => no(new Error('Excel reader load na thayu')); document.head.appendChild(e2); }; document.head.appendChild(e); });

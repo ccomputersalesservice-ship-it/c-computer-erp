@@ -135,6 +135,12 @@ export function compare(our, party, opt) {
     const c = party.filter(p => !used.has(p.id) && Math.abs(ourAmt(r) - pa(p)) <= o.amtTol && (!r.date || !p.date || days(r.date, p.date) <= o.dayTol));
     if (c.length === 1) take(r, c[0], 'uncertain', 'Fakt amount + date male che - confirm karo');
   });
+  // 3. same amount, several candidates: suggest the one with the clearly nearest date (still needs owner confirm)
+  ourLeft.forEach(r => {
+    if (used.has(r.id) || !r.date) return;
+    const c = party.filter(p => !used.has(p.id) && p.date && Math.abs(ourAmt(r) - pa(p)) <= o.amtTol && days(r.date, p.date) <= o.dayTol).sort((x, y) => days(r.date, x.date) - days(r.date, y.date));
+    if (c.length > 1 && days(r.date, c[0].date) < days(r.date, c[1].date)) take(r, c[0], 'uncertain', 'Same amount ni ' + c.length + ' entry - najik ni date vali lidhi, confirm karo');
+  });
   const missParty = our.filter(r => !used.has(r.id)), missOur = party.filter(r => !used.has(r.id));
   const cnt = s => pairs.filter(p => p.status === s).length;
   const sum = (L, f) => r2(L.reduce((a, r) => a + f(r), 0));
