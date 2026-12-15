@@ -1,10 +1,10 @@
 /* Ledger Reconciliation (Admin). Compares OUR ledger (Hisab) with the PARTY / vendor ledger.
    Privacy: files are read only inside this browser (pdf.js + SheetJS from our own site). Nothing is sent to any server or AI.
    Data safety: read-only module. It never changes Sales, Purchase, Stock, Customer or Vendor data. */
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Box, Button, Checkbox, Chip, FormControlLabel, IconButton, MenuItem, Paper, Select, Stack, Tab, Tabs, TextField, Typography } from '@mui/material';
 import { inr, toast } from '../lib/core.js';
-import { DataTable } from '../lib/ui.jsx';
+import { DataTable, confirmBox } from '../lib/ui.jsx';
 import { pdfLib } from '../docs/pdfparse.js';
 import { fromGrid, linesToRows, compare, sample, ourAmt, partyAmt, r2 } from '../lib/ledger.js';
 
@@ -81,10 +81,26 @@ function Upload({ label, onLoad, hint }) {
 }
 
 export default function LedgerRecon({ demoTab }) {
+  /* work is kept ONLY on this device (browser storage) so a refresh does not lose it; nothing goes to any server */
+  const KEY = 'ccLedgerWork';
   const S0 = demoTab !== undefined ? sample() : null;
-  const [our, setOur] = useState(S0 && S0.our), [party, setParty] = useState(S0 && S0.party), [busy, setBusy] = useState('');
-  const [partyName, setPartyName] = useState(''), [from, setFrom] = useState(''), [to, setTo] = useState('');
-  const [opt, setOpt] = useState({ mirror: true, amtTol: 1, dayTol: 7 }), [manual, setManual] = useState([]), [tab, setTab] = useState(demoTab || 0), [step, setStep] = useState(demoTab !== undefined ? 'result' : 'upload');
+  const SV = useMemo(() => { if (demoTab !== undefined) return null; try { return JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { return null; } }, []);
+  const g = (k, d) => (SV && SV[k] !== undefined ? SV[k] : d);
+  const [our, setOur] = useState(S0 ? S0.our : g('our', null)), [party, setParty] = useState(S0 ? S0.party : g('party', null)), [busy, setBusy] = useState('');
+  const [partyName, setPartyName] = useState(g('partyName', '')), [from, setFrom] = useState(g('from', '')), [to, setTo] = useState(g('to', ''));
+  const [opt, setOpt] = useState(g('opt', { mirror: true, amtTol: 1, dayTol: 7 })), [manual, setManual] = useState(g('manual', [])), [tab, setTab] = useState(demoTab || g('tab', 0)), [step, setStep] = useState(demoTab !== undefined ? 'result' : g('step', 'upload'));
+  const [savedAt, setSavedAt] = useState(g('at', ''));
+  useEffect(() => {
+    if (demoTab !== undefined) return;
+    const t = setTimeout(() => {
+      try {
+        if (!our && !party) { localStorage.removeItem(KEY); setSavedAt(''); return; }
+        const at = new Date().toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
+        localStorage.setItem(KEY, JSON.stringify({ our, party, partyName, from, to, opt, manual, tab, step, at })); setSavedAt(at);
+      } catch (e) { /* storage full or blocked: keep working without saving */ }
+    }, 400);
+    return () => clearTimeout(t);
+  }, [our, party, partyName, from, to, opt, manual, tab, step]);
   const [selO, setSelO] = useState(''), [selP, setSelP] = useState('');
   const load = (who, files) => { setBusy(who); readLedger(files).then(r => { (who === 'our' ? setOur : setParty)(r); setBusy(''); if (r.note) toast(r.note, 'bad'); else toast(r.rows.length + ' entry vanchai ✓', 'ok'); }, e => { setBusy(''); toast(e.message, 'bad'); }); };
   const inPeriod = r => (!from || r.date >= from) && (!to || r.date <= to);
@@ -148,7 +164,8 @@ export default function LedgerRecon({ demoTab }) {
       <TextField size="small" type="date" label="From" InputLabelProps={{ shrink: true }} value={from} onChange={e => setFrom(e.target.value)} />
       <TextField size="small" type="date" label="To" InputLabelProps={{ shrink: true }} value={to} onChange={e => setTo(e.target.value)} />
       <Button onClick={() => { const s = sample(); setOur(s.our); setParty(s.party); setPartyName('DEMO TRADERS (dummy)'); setManual([]); setStep('review'); toast('Dummy data load thayo', 'ok'); }}>🧪 Dummy data thi try karo</Button>
-      {(our || party) && <Button color="error" onClick={() => { setOur(null); setParty(null); setManual([]); setStep('upload'); }}>Navu sharu karo</Button>}
+      {(our || party) && <Button color="error" onClick={() => confirmBox('Badhu kaadhi ne navu sharu karvu che? (Upload karel banne ledger ane match kadhai jashe)').then(ok => { if (!ok) return; setOur(null); setParty(null); setManual([]); setPartyName(''); setFrom(''); setTo(''); setTab(0); setStep('upload'); })}>Navu sharu karo</Button>}
+      {savedAt && <Chip size="small" color="success" variant="outlined" label={'💾 Aa PC ma save che · ' + savedAt} />}
     </Stack>
 
     {step === 'upload' && <Stack direction="row" gap={2} flexWrap="wrap" sx={{ mb: 2 }}>
