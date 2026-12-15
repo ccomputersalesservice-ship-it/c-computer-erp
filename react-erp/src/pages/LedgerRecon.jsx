@@ -186,7 +186,10 @@ export default function LedgerRecon({ demoTab }) {
             { h: 'Amount', k: r => { const used = res.pairs.find(p => p.our.id === r.id || p.party.id === r.id); const col = !used ? C.red : ST[used.status][1]; return <b style={{ color: col }}>{inr(f(r))}</b>; }, align: 'right' }]} />
         </Box>)}
       </Stack>}
-      {tab === 1 && <DataTable rows={res.pairs.filter(p => p.status !== 'matched')} empty="Koi fark nathi 👍" cols={pairCols} />}
+      {tab === 1 && <Box>
+        {res.stats.uncertain > 0 && <Alert severity="info" sx={{ mb: 1 }} action={<Button color="inherit" variant="outlined" onClick={() => setManual(m => m.concat(res.pairs.filter(p => p.status === 'uncertain').map(p => [p.our.id, p.party.id])))}>✓ Badha {res.stats.uncertain} same che</Button>}>Aa {res.stats.uncertain} entry ma bill no. nathi, pan amount ane date male che. Joi lo, barabar hoy to ek click ma badhi confirm karo.</Alert>}
+        <DataTable rows={res.pairs.filter(p => p.status !== 'matched')} empty="Koi fark nathi 👍" cols={pairCols} />
+      </Box>}
       {(tab === 2 || tab === 3) && <Box>
         {selO && selP && <Alert severity="success" sx={{ mb: 1 }} action={<Button color="inherit" onClick={() => { setManual(m => m.concat([[selO, selP]])); setSelO(''); setSelP(''); }}>✓ Banne ne match karo</Button>}>Ek apni ane ek party ni entry pasand thai che.</Alert>}
         <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>{tab === 2 ? 'Party na books ma che pan apna Hisab ma nathi.' : 'Apna Hisab ma che pan party na books ma nathi.'} Hath thi jodvu hoy to ek line aa tab ma ane ek line bija tab ma tick karo.</Typography>
