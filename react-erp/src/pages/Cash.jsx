@@ -6,7 +6,9 @@ import { PageHead, Skel, DataTable, openDialog, confirmBox } from '../lib/ui.jsx
 
 export const CB = { month: new Date().toISOString().slice(0, 7), q: '', type: '', mode: '', by: '', range: 'all', cat: '', from: '', to: '', view: 'hist', data: null };
 const CB_CATS_ALL = ['Office', 'Personal', 'Family', 'Vendor', 'Saving', 'Salary', 'Rent', 'Electricity', 'Rapido', 'Other'];
-const catsOut = () => isAcct() ? CB_CATS_ALL.filter(c => !['Personal', 'Family', 'Saving'].includes(c)) : CB_CATS_ALL;
+/* Accounts staff cannot pick Personal/Family/Saving, but can write the owner's personal kharcho as "Yogesh Bhai" (saved as Personal) */
+const YB = 'Yogesh Bhai (Personal)';
+const catsOut = () => isAcct() ? CB_CATS_ALL.filter(c => !['Personal', 'Family', 'Saving'].includes(c)).concat([YB]) : CB_CATS_ALL;
 const CB_CATS_IN = ['Sale', 'Customer Payment', 'Collection', 'Other'];
 const cbDay = o => new Date(Date.now() + 330 * 60000 + o * 864e5).toISOString().slice(0, 10);
 const cbT12 = t => { const m = /^(\d{1,2}):(\d{2})/.exec(String(t || '')); if (!m) return t || ''; let h = +m[1]; const ap = h >= 12 ? 'PM' : 'AM'; h = h % 12 || 12; return h + ':' + m[2] + ' ' + ap; };
@@ -114,7 +116,7 @@ function EntryForm({ ac, onSaved }) {
     <TextField type="number" placeholder="Amount" inputProps={{ inputMode: 'decimal' }} value={v.amount} onChange={e => S_('amount', e.target.value)} />
     <TextField select value={v.mode} onChange={e => S_('mode', e.target.value)}>{ac.map(a => <MenuItem key={a} value={a}>{a}</MenuItem>)}</TextField>
     <TextField type="date" value={v.date} onChange={e => S_('date', e.target.value)} />
-    <Button variant="contained" onClick={() => work(async () => { await api('cash.add', { _rid: rid(), type: v.type, cat: cats.includes(v.cat) ? v.cat : cats[0], party: v.party, note: v.note, amount: v.amount, mode: v.mode, date: v.date }); setV(o => ({ ...o, party: '', note: '', amount: '' })); toast('Saved'); await onSaved(); })}>Add Entry</Button>
+    <Button variant="contained" onClick={() => work(async () => { const c0 = cats.includes(v.cat) ? v.cat : cats[0], yb = c0 === YB; await api('cash.add', { _rid: rid(), type: v.type, cat: yb ? 'Personal' : c0, party: yb ? ('Yogesh Bhai' + (v.party ? ' - ' + v.party : '')) : v.party, note: v.note, amount: v.amount, mode: v.mode, date: v.date }); setV(o => ({ ...o, party: '', note: '', amount: '' })); toast(yb ? 'Yogesh Bhai ni entry save thai ✓ (Admin ne dekhase)' : 'Saved'); await onSaved(); })}>Add Entry</Button>
   </Stack></CardContent></Card>;
 }
 function TransferForm({ ac, onSaved }) {
