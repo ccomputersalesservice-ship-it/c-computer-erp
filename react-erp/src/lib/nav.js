@@ -15,7 +15,7 @@ export function userMenus() {
 }
 export function navItems() {
   const a = isAdmin();
-  if (isAcct()) return isNakul() ? ACCT_MENUS.concat(['sheetsales']) : ACCT_MENUS;
+  if (isAcct()) return ACCT_MENUS.concat(['sheetsales']);
   if (userMenus()) return userMenus();
   const l = ['dash', 'products', 'purchase', 'pcmp', 'pos', 'sales', 'sheetsales', 'aisales', 'aipur', 'chal', 'replace', 'quotes', 'stock', 'serial', 'customers', 'orders', 'lickeys', 'brec', 'audit', 'print', 'reports', 'service', 'cash', 'ledger', 'tasks', 'worktasks', 'fixed', 'crm'];
   if (!a) { l.splice(l.indexOf('aisales'), 2); l.splice(l.indexOf('chal'), 1); l.splice(l.indexOf('crm'), 1); l.splice(l.indexOf('lickeys'), 1); }
@@ -33,8 +33,8 @@ export function setCrmBlocked(f) { onCrmBlocked = f; }
 export function go(route, params, noPush) {
   { const um = userMenus(); if (um && !um.includes(route) && !(route === 'quote' && um.includes('quotes'))) route = um[0]; }
   if (route === 'crm' && isAdmin()) { const w = window.open(CRM_URL, '_blank'); if (!w) onCrmBlocked(); return; }
-  if (isAcct() && !ACCT_MENUS.includes(route) && route !== 'quote' && !(route === 'sheetsales' && isNakul())) route = 'sales';
-  if (route === 'sheetsales' && !isAdmin() && !isNakul()) route = isAcct() ? 'sales' : 'dash';
+  if (isAcct() && !ACCT_MENUS.includes(route) && route !== 'quote' && route !== 'sheetsales') route = 'sales';
+  if (route === 'sheetsales' && !isAdmin() && !isAcct()) route = isAcct() ? 'sales' : 'dash';
   if (!ROUTE_KEYS.includes(route) || (ADMIN_ONLY.includes(route) && !isAdmin())) route = isAcct() ? 'sales' : 'dash';
   if ((!noPush && S.route !== route) || (!noPush && params && Object.keys(params).length)) S.stack.push({ route: S.route, params: S.params });
   if (S.stack.length > 30) S.stack.shift();
