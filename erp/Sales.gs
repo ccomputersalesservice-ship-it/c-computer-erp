@@ -232,6 +232,10 @@ function staffSheetCols_(sh) {
   return c;
 }
 function staffSheetPush_(ctx, oid, custName, mobile, desc, s) {
+  try { var r = staffSheetPush0_(ctx, oid, custName, mobile, desc, s); SpreadsheetApp.flush(); return r; }
+  catch (e) { try { props_().setProperty('STAFFSS_LASTERR', now_() + ' ' + oid + ' ' + String(e && e.message || e).slice(0, 300)); } catch (e2) {} return 'err'; }
+}
+function staffSheetPush0_(ctx, oid, custName, mobile, desc, s) {
   if (prop_('STAFFSS_OFF') === '1') return 'off';
   var d = new Date(), id = staffSheetId_(d); if (!id) return 'nosheet';
   var sh = SpreadsheetApp.openById(id).getSheetByName(String(d.getDate())); if (!sh) return 'notab';

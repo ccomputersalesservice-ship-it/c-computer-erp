@@ -20,6 +20,16 @@ export default function Sales({ params }) {
   if (params.new) return <OrderForm params={params} />;
   return <SalesList />;
 }
+/* Admin: delete straight from the list. Not cancelled yet -> cancel first (stock goes back), then remove from list. Record stays safe for audit. */
+async function delOrder(o) {
+  const c = o.status === 'Cancelled';
+  if (!(await confirmBox(c ? `${o.orderId} (${o.customer}, ${inr(o.total)}) list mathi delete karvu? Record audit mate safe rahese.` : `${o.orderId} (${o.customer}, ${inr(o.total)}) pehla CANCEL thashe (stock pachho aavse), pachhi list mathi delete thashe. Karvu che?`))) return;
+  work(async () => {
+    if (!c) await api('ord.status', { orderId: o.orderId, status: 'Cancelled', note: 'Delete from list' }, { rid: rid() });
+    await api('ord.delete', { orderId: o.orderId }, { rid: rid() });
+    toast(o.orderId + ' delete thayo', 'ok'); refresh();
+  });
+}
 function SalesList() {
   const [f, set] = useFilter(of_);
   const [r] = useList('ord.list', f);
@@ -34,7 +44,8 @@ function SalesList() {
       { h: '', k: o => <Thumb id={o.productIds[0]} /> }, { h: 'Order ID', k: o => <><b>{o.orderId}</b><br /><small>{dtm(o.date, o.at)}</small></> },
       { h: LT('customers'), k: o => <>{o.customer}<br /><small>{o.mobile}</small></> }, { h: LT('products'), k: o => <>{o.first}{o.items > 1 && <small> +{o.items - 1}</small>}</> },
       { h: LT('total'), k: o => seesPrice() ? (o.pricePending ? <Chip size="small" color="warning" label="Price pending" /> : inr(o.total)) : (o.pricePending ? <Chip size="small" color="warning" label="Waiting for Accounts" /> : <Chip size="small" color="success" label="Priced" />), align: 'right' },
-      { h: 'Entry by', k: o => o.staff }, { h: LT('status'), k: o => <Pill s={o.status} /> }]} /><Pager res={r} onPage={p => set('page', p)} /></>}
+      { h: 'Entry by', k: o => o.staff }, { h: LT('status'), k: o => <Pill s={o.status} /> },
+      ...(isAdmin() ? [{ h: '', k: o => <IconButton size="small" color="error" title="Delete" onClick={e => { e.stopPropagation(); delOrder(o); }}>🗑</IconButton> }] : [])]} /><Pager res={r} onPage={p => set('page', p)} /></>}
   </Box>;
 }
 
