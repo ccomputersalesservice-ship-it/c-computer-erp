@@ -253,6 +253,7 @@ function staffSheetPush_(ctx, oid, custName, mobile, desc, s) {
 }
 /* Admin: read one day's CUSTOMER SALES from the Staff Sheet (read only) */
 function SheetSales_day_(ctx, p) {
+  must_(ctx.role === 'ADMIN' || String(ctx.name || '').trim().split(/\s+/)[0].toUpperCase() === 'NAKUL' || String(ctx.loginId || '').toUpperCase() === 'NAKUL', 'Staff Sheet Sales fakt Admin ane Nakul mate che.');
   var ds = str_(p.date) || today_(); must_(validDate_(ds), 'Date barabar nathi.');
   var a = ds.split('-'), d = new Date(+a[0], +a[1] - 1, +a[2]), id = staffSheetId_(d);
   must_(id, SS_MON_[d.getMonth()] + ' STAFF SHEET ' + d.getFullYear() + ' - C Computer naam ni sheet Drive ma nathi.');

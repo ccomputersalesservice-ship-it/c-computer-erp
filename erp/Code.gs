@@ -124,7 +124,7 @@ function doPost(e) {
 }
 function include(name) { return HtmlService.createHtmlOutputFromFile(name).getContent(); }
 
-var ACCT_OK = { 'cash.list': 1, 'cash.add': 1, 'cash.transfer': 1, 'prod.rename': 1, 'stock.trkitem': 1, 'stock.serialize': 1, 'stock.serializemany': 1, 'stock.syncreq': 1, 'logout': 1, 'bootstrap': 1, 'changePin': 1, 'ord.list': 1, 'ord.get': 1, 'ord.price': 1, 'cust.search': 1, 'cust.list': 1, 'photo.thumbs': 1, 'photo.full': 1, 'photo.upload': 1, 'prod.quickadd': 1, 'pur.edit': 1, 'pur.addlines': 1, 'print.data': 1, 'print.log': 1, 'print.history': 1, 'tor.list': 1, 'tor.save': 1, 'tor.status': 1, 'wt.list': 1, 'wt.status': 1, 'wt.comment': 1, 'wt.detail': 1, 'wt.photo.add': 1, 'wt.photo.full': 1, 'wt.notes': 1, 'wt.read': 1 };
+var ACCT_OK = { 'sheet.sales': 1, 'cash.list': 1, 'cash.add': 1, 'cash.transfer': 1, 'prod.rename': 1, 'stock.trkitem': 1, 'stock.serialize': 1, 'stock.serializemany': 1, 'stock.syncreq': 1, 'logout': 1, 'bootstrap': 1, 'changePin': 1, 'ord.list': 1, 'ord.get': 1, 'ord.price': 1, 'cust.search': 1, 'cust.list': 1, 'photo.thumbs': 1, 'photo.full': 1, 'photo.upload': 1, 'prod.quickadd': 1, 'pur.edit': 1, 'pur.addlines': 1, 'print.data': 1, 'print.log': 1, 'print.history': 1, 'tor.list': 1, 'tor.save': 1, 'tor.status': 1, 'wt.list': 1, 'wt.status': 1, 'wt.comment': 1, 'wt.detail': 1, 'wt.photo.add': 1, 'wt.photo.full': 1, 'wt.notes': 1, 'wt.read': 1 };
 // ---------- API router ----------
 // r: PUBLIC | USER (admin + staff) | ADMIN ; w: write action (takes lock)
 function routes_() {
@@ -265,7 +265,7 @@ function routes_() {
     'ord.list':       { r: 'USER',   f: Ord_list_ },
     'ord.get':        { r: 'USER',   f: Ord_get_ },
     'ord.create':     { r: 'USER',   w: true, f: Ord_create_ },
-    'sheet.sales':    { r: 'ADMIN',  f: SheetSales_day_ },
+    'sheet.sales':    { r: 'USER',   f: SheetSales_day_ },
     'ord.status':     { r: 'USER',   w: true, f: Ord_status_ },
     'ord.delete':     { r: 'ADMIN',  w: true, f: Ord_delete_ },
     'ord.price':      { r: 'ACCT',   w: true, f: Ord_price_ },
