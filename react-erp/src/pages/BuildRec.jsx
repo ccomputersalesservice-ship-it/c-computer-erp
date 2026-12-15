@@ -133,7 +133,7 @@ function HisabBody({ v, rec }) {
     v.busy = true; v.cmp = null; f(n => n + 1);
     try {
       if (/pdf/i.test(fl.type) || /\.pdf$/i.test(fl.name || '')) fl = await pdfToImageBlob(fl);
-      [v.du, v.th] = await shrinkPair(fl, 1600, 0.75, 150, 0.6);
+      [v.du, v.th] = await shrinkPair(fl, 1600, 0.85, 240, 0.7);
       if (isAdmin()) {
         const [sc, b] = await Promise.all([api('chal.scan', { images: [v.du] }, { loader: false }), api('brec.get', { id: rec }, { loader: false })]);
         const lines = ((sc.fields || {}).lines || []).filter(l => String(l.desc || l.model || '').trim());
@@ -176,9 +176,9 @@ function PartRow({ p, re }) {
     <Box sx={{ display: 'grid', gap: 1.2, gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr', md: '1fr 1fr 1.3fr 1fr' }, alignItems: 'center' }}>
       <Autocomplete freeSolo options={BR_BRANDS[p.bk] || []} value={p.brand} onInputChange={(e, v) => set('brand', v)} renderInput={x => <TextField {...x} label="Brand" placeholder="Brand" />} />
       {isMon ? <Autocomplete freeSolo options={BR_INCH} value={p.spec} onInputChange={(e, v) => set('spec', v)} renderInput={x => <TextField {...x} label="Inch" placeholder={p.ph} />} /> : <TextField label="Spec / Model" placeholder={p.ph} value={p.spec} onChange={e => set('spec', e.target.value)} />}
-      <Stack direction="row" gap={.5}><TextField fullWidth label="Serial No." placeholder="Serial (box par lakhelo)" autoComplete="off" inputProps={{ autoCapitalize: 'characters' }} value={p.serial} onChange={e => set('serial', e.target.value)} /><IconButton onClick={() => openScanner(c => set('serial', String(c).toUpperCase()), p.part + ' - Serial', async f => { await work(async () => { [p.dataUrl, p.thumb] = await shrinkPair(f, 720, 0.6, 150, 0.6); re(); }); toast('Serial vanchayo nahi, photo save karyo', 'ok'); })}><QrCodeScannerIcon /></IconButton></Stack>
+      <Stack direction="row" gap={.5}><TextField fullWidth label="Serial No." placeholder="Serial (box par lakhelo)" autoComplete="off" inputProps={{ autoCapitalize: 'characters' }} value={p.serial} onChange={e => set('serial', e.target.value)} /><IconButton onClick={() => openScanner(c => set('serial', String(c).toUpperCase()), p.part + ' - Serial', async f => { await work(async () => { [p.dataUrl, p.thumb] = await shrinkPair(f, 1600, 0.85, 240, 0.7); re(); }); toast('Serial vanchayo nahi, photo save karyo', 'ok'); })}><QrCodeScannerIcon /></IconButton></Stack>
       <Stack direction="row" gap={1} alignItems="center">{p.thumb ? <img src={p.thumb} alt="" style={{ width: 44, height: 44, objectFit: 'cover', borderRadius: 8 }} /> : <span>-</span>}
-        <Button size="small" variant="outlined" startIcon={<CameraAltIcon />} onClick={async () => { const f = await pickFile(true); if (f) work(async () => { [p.dataUrl, p.thumb] = await shrinkPair(f, 720, 0.6, 150, 0.6); re(); toast('Photo li lidhi', 'ok'); }); }}>{p.thumb ? 'Fari' : 'Photo'}</Button>
+        <Button size="small" variant="outlined" startIcon={<CameraAltIcon />} onClick={async () => { const f = await pickFile(true); if (f) work(async () => { [p.dataUrl, p.thumb] = await shrinkPair(f, 1600, 0.85, 240, 0.7); re(); toast('Photo li lidhi', 'ok'); }); }}>{p.thumb ? 'Fari' : 'Photo'}</Button>
         {p.thumb && <IconButton size="small" color="error" onClick={() => { p.dataUrl = ''; p.thumb = ''; re(); }}><CloseIcon fontSize="small" /></IconButton>}</Stack>
     </Box>
     
@@ -197,13 +197,13 @@ function NewRec({ st }) {
       <Stack direction="row" gap={1.5} alignItems="center" flexWrap="wrap">
         {st.ch ? <img src={st.cht} alt="" style={{ width: 64, height: 64, objectFit: 'cover', borderRadius: 8 }} /> : null}
         <Box sx={{ flex: 1, minWidth: 180 }}><Typography fontWeight={800}>📄 Amaru Challan no photo * (jaruri)</Typography><Typography variant="caption">{st.ch ? 'Challan photo add thayo ✅' : 'Challan photo vagar Save nahi thay.'}</Typography></Box>
-        <Button variant="contained" color={st.ch ? 'success' : 'error'} startIcon={<CameraAltIcon />} onClick={async () => { const f = await pickFile(true); if (!f) return; await work(async () => { const [d, t] = await shrinkPair(f, 1200, 0.7, 150, 0.6); st.ch = d; st.cht = t; }); re(); }}>{st.ch ? 'Photo badlo' : 'Challan photo pado'}</Button>
+        <Button variant="contained" color={st.ch ? 'success' : 'error'} startIcon={<CameraAltIcon />} onClick={async () => { const f = await pickFile(true); if (!f) return; await work(async () => { const [d, t] = await shrinkPair(f, 1800, 0.85, 240, 0.7); st.ch = d; st.cht = t; }); re(); }}>{st.ch ? 'Photo badlo' : 'Challan photo pado'}</Button>
       </Stack>
     </Box>}
     {st.parts.length ? st.parts.map(p => <PartRow key={p.id} p={p} re={re} />) : <Alert severity="info">Neeche "Photo thi part umero" (serial na hoy to) ke "+ Part umero" dabavo.</Alert>}
     {st.kind === 'LAPTOP' && <Box><Typography variant="caption" fontWeight={700}>Laptop na part (badlelo hoy to dabavo):</Typography>
       <Stack direction="row" gap={.75} flexWrap="wrap" sx={{ mt: .5 }}>{BR_LAPP.map(n => <Chip key={n} label={'+ ' + n} variant="outlined" onClick={() => { st.parts.push({ id: ++UID, part: n, bk: 'oth', ph: '', brand: '', spec: '', serial: '', dataUrl: '', thumb: '', skip: false }); re(); }} />)}</Stack></Box>}
-    <Stack direction="row" gap={1} flexWrap="wrap"><Button variant="contained" startIcon={<CameraAltIcon />} onClick={async () => { const f = await pickFile(true); if (!f) return; const n = await promptBox('Part nu naam? (example: Cabinet, SMPS, UPS)', 'Cabinet'); if (!n || !n.trim()) return; const row = { id: ++UID, part: n.trim().slice(0, 40), bk: 'oth', ph: '', brand: '', spec: '', serial: '', dataUrl: '', thumb: '', skip: false }; if (f) await work(async () => { [row.dataUrl, row.thumb] = await shrinkPair(f, 720, 0.6, 150, 0.6); }); st.parts.push(row); re(); }}>Photo thi part umero (serial na hoy to)</Button>
+    <Stack direction="row" gap={1} flexWrap="wrap"><Button variant="contained" startIcon={<CameraAltIcon />} onClick={async () => { const f = await pickFile(true); if (!f) return; const n = await promptBox('Part nu naam? (example: Cabinet, SMPS, UPS)', 'Cabinet'); if (!n || !n.trim()) return; const row = { id: ++UID, part: n.trim().slice(0, 40), bk: 'oth', ph: '', brand: '', spec: '', serial: '', dataUrl: '', thumb: '', skip: false }; if (f) await work(async () => { [row.dataUrl, row.thumb] = await shrinkPair(f, 1600, 0.85, 240, 0.7); }); st.parts.push(row); re(); }}>Photo thi part umero (serial na hoy to)</Button>
     <Button variant="outlined" onClick={async () => { const n = await promptBox('Part nu naam? (example: Webcam, UPS, Printer)', 'Part'); if (n && n.trim()) { st.parts.push({ id: ++UID, part: n.trim().slice(0, 40), bk: 'oth', ph: '', brand: '', spec: '', serial: '', dataUrl: '', thumb: '', skip: false }); re(); } }}>+ Part umero</Button></Stack>
   </Stack>;
 }
@@ -228,7 +228,7 @@ const BR_PH = {};
 function FullPhoto({ partId, thumb }) {
   const [src, setSrc] = useState(BR_PH[partId] || thumb || ''), [err, setErr] = useState(''), [done, setDone] = useState(!!BR_PH[partId]);
   useEffect(() => { if (BR_PH[partId]) return; api('brec.photo', { partId }).then(s => { BR_PH[partId] = s; setSrc(s); setDone(true); }, e => setErr(e.message)); }, []);
-  return <><img src={src} alt="" style={{ width: '100%', borderRadius: 8, filter: done ? '' : 'blur(2px)' }} />{!done && <Alert severity={err ? 'error' : 'info'}>{err || 'Poora photo load thay che...'}</Alert>}</>;
+  return <><img src={src} alt="" style={{ width: done ? 'auto' : '100%', maxWidth: '100%', display: 'block', margin: '0 auto', borderRadius: 8, filter: done ? '' : 'blur(2px)' }} />{done && <Box sx={{ textAlign: 'center', mt: 1 }}><Button size="small" onClick={() => { const w = window.open(); if (w) w.document.write('<img src="' + src + '" style="max-width:none">'); }}>🔍 Moto joyo (navi tab)</Button></Box>}{!done && <Alert severity={err ? 'error' : 'info'}>{err || 'Poora photo load thay che...'}</Alert>}</>;
 }
 export async function openBrec(id) {
   const wait = openDialog(id, () => <Loading />, { maxWidth: 'lg' });
@@ -244,14 +244,24 @@ export async function openBrec(id) {
       <TableBody>{b.parts.map(x => <TableRow key={x.partId}><TableCell><b>{x.part}</b>{x.brand && <><br /><small>{x.brand}</small></>}{sp(x) && <><br /><small>{sp(x)}</small></>}{x.changedFrom && <><br /><small style={{ color: '#b45309' }}>Badlayu: {x.by} · {dtm('', x.at)}</small></>}
         {b.status !== 'Cancelled' && <><br /><Button size="small" variant="outlined" sx={{ mt: .5 }} onClick={() => brChange(b, x, dl)}>Badlo</Button></>}</TableCell>
         <TableCell>{x.serial ? <><b>{x.serial}</b><br /><Button size="small" variant="outlined" sx={{ mt: .5 }} onClick={() => printOwnStickers([{ name: x.part + (x.brand ? ' ' + x.brand : ''), serial: x.serial }])}>🖨️ Sticker print</Button></> : <><small>Serial nathi</small>{b.status !== 'Cancelled' && <><br /><Button size="small" variant="contained" sx={{ mt: .5 }} onClick={() => work(async () => { const sn = makeOwnSerials(1, [])[0]; await api('brec.change', { partId: x.partId, serial: sn, brand: x.brand, spec: x.spec, note: 'Own serial' }, { rid: rid(), loader: true }); printOwnStickers([{ name: x.part + (x.brand ? ' ' + x.brand : ''), serial: sn }]); dl.close(); refresh(); openBrec(b.recId); })}>🔢 Serial banavo + print</Button></>}</>}</TableCell>
-        <TableCell>{x.thumb ? <img src={x.thumb} alt="" style={{ width: 56, height: 56, objectFit: 'cover', borderRadius: 8, cursor: 'pointer' }} onClick={() => openDialog('Photo', () => <FullPhoto partId={x.partId} thumb={x.thumb} />, { maxWidth: 'md' })} /> : '-'}</TableCell></TableRow>)}</TableBody></Table></TableContainer>
+        <TableCell><Stack direction="row" gap={1} alignItems="center">{x.thumb ? <img src={x.thumb} alt="" style={{ width: 64, height: 64, objectFit: 'cover', borderRadius: 8, cursor: 'pointer' }} onClick={() => openDialog('Photo', () => <FullPhoto partId={x.partId} thumb={x.thumb} />, { maxWidth: 'lg' })} /> : <small>Photo nathi</small>}
+          {b.status !== 'Cancelled' && <Button size="small" variant="outlined" startIcon={<CameraAltIcon />} onClick={() => brSetPhoto(b, x, dl)}>{x.thumb ? 'Photo badlo' : 'Photo umero'}</Button>}</Stack></TableCell></TableRow>)}</TableBody></Table></TableContainer>
     {b.history.length > 0 && <><Typography fontWeight={800} sx={{ mt: 2, mb: 1 }}>Juna (badlayela) part</Typography><DataTable rows={b.history} cols={[{ h: 'Part', k: x => x.part }, { h: 'Serial', k: x => x.serial || 'Photo' }, { h: 'When', k: x => <small>{dtm('', x.at)}<br />{x.by}</small> }]} /></>}
   </>, { maxWidth: 'lg' });
+}
+/* add / change only the photo of a part (serial stays same). Old photo stays safe in Drive. */
+async function brSetPhoto(b, x, parent) {
+  const f = await pickFile(true); if (!f) return;
+  await work(async () => {
+    const [du, th] = await shrinkPair(f, 1600, 0.85, 240, 0.7);
+    await api('brec.setphoto', { partId: x.partId, dataUrl: du, thumbUrl: th }, { rid: rid(), loader: true });
+    delete BR_PH[x.partId]; toast('Photo save thayo ✓', 'ok'); parent.close(); openBrec(b.recId);
+  });
 }
 function PhotoPick({ v }) {
   const [, setN] = useState(0);
   return <Stack direction="row" gap={1} alignItems="center">{v.th ? <img src={v.th} alt="" style={{ width: 44, height: 44, objectFit: 'cover', borderRadius: 8 }} /> : <span>-</span>}
-    <Button variant="outlined" startIcon={<CameraAltIcon />} onClick={async () => { const f = await pickFile(true); if (f) work(async () => { [v.du, v.th] = await shrinkPair(f, 720, 0.6, 150, 0.6); setN(n => n + 1); }); }}>Photo</Button></Stack>;
+    <Button variant="outlined" startIcon={<CameraAltIcon />} onClick={async () => { const f = await pickFile(true); if (f) work(async () => { [v.du, v.th] = await shrinkPair(f, 1600, 0.85, 240, 0.7); setN(n => n + 1); }); }}>Photo</Button></Stack>;
 }
 function SerialField({ v, k, label }) {
   const [, setN] = useState(0);

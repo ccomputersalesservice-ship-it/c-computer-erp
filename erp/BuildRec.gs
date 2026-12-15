@@ -211,3 +211,17 @@ function Brec_stockout_(ctx, p) {
 function Brec_stockdone_(ctx, p) {
   return { done: all_('STOCK_MOVEMENTS').some(function (m) { return m.Type === 'HISAB_OUT' && m.RefID === str_(p.id); }) };
 }
+
+// add or change only the photo of an active part (serial, brand, spec stay the same). The old photo file stays in Drive; its id is written in the audit log.
+function Brec_setPhoto_(ctx, p) {
+  var x = idx_('BREC_PARTS', 'PartID')[str_(p.partId)];
+  must_(x && x.Status === 'Active', 'Part not found.');
+  must_((idx_('BREC_MAIN', 'RecID')[x.RecID] || {}).Status !== 'Cancelled', 'This record is cancelled.');
+  must_(p.dataUrl, 'Photo nakho.');
+  dataUrlParts_(p.dataUrl); must_(String(p.thumbUrl || '').length < 45000, 'Thumbnail too big.');
+  var oldF = x.FileID || '', fid = brecFile_(ctx, x.RecID, x.Part, p.dataUrl);
+  x.FileID = fid; x.Thumb = str_(p.thumbUrl); save_('BREC_PARTS', x);
+  var r = idx_('BREC_MAIN', 'RecID')[x.RecID]; if (r) { r.UpdatedAt = now_(); save_('BREC_MAIN', r); }
+  audit_(ctx, 'BREC_PHOTO_SET', 'BREC', x.RecID, x.Part + ' ' + x.PartID + (oldF ? ' old photo file ' + oldF : ' (pehla photo nahotu)'));
+  return { partId: x.PartID, thumb: x.Thumb };
+}
