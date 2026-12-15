@@ -93,6 +93,14 @@ export default function LedgerRecon({ demoTab }) {
   const ourClose = our ? (our.closing ?? r2((+our.opening || 0) + (res ? res.stats.ourNet : 0))) : 0;
   const partyClose = party ? (party.closing !== null ? (opt.mirror ? -party.closing : party.closing) : r2((opt.mirror ? -(+party.opening || 0) : (+party.opening || 0)) + (res ? res.stats.partyNet : 0))) : 0;
 
+  /* one simple "what to check in Hisab" list, biggest amount first */
+  const todo = !res ? [] : [].concat(
+    res.missOur.map(r => ({ k: 'red', date: r.date, ref: r.inv || r.vno, amt: pa(r), what: 'Hisab ma NATHI', act: 'Party pase aa entry che. Hisab ma chadhavo (bill/payment check karo).', part: r.part })),
+    res.missParty.filter(r => !res.dups.our.has(r.id)).map(r => ({ k: 'red', date: r.date, ref: r.inv || r.vno, amt: ourAmt(r), what: 'Party pase NATHI', act: 'Tamara Hisab ma che, party na books ma nathi. Hisab ma sachi che ke nahi check karo, pachhi party ne kaho.', part: r.part })),
+    res.missParty.filter(r => res.dups.our.has(r.id)).map(r => ({ k: 'orange', date: r.date, ref: r.inv || r.vno, amt: ourAmt(r), what: 'Hisab ma BE VAR', act: 'Aa bill Hisab ma be var chadhelu lage che. Ek kadho.', part: r.part })),
+    res.pairs.filter(p => p.status === 'amount').map(p => ({ k: 'orange', date: p.our.date, ref: p.our.inv || p.our.vno, amt: p.dAmt, what: 'AMOUNT ALAG', act: 'Hisab ma ' + inr(Math.abs(ourAmt(p.our))) + ', party pase ' + inr(Math.abs(pa(p.party))) + '. Bill joi ne sacho amount karo.', part: p.our.part })),
+    res.pairs.filter(p => p.status === 'date').map(p => ({ k: 'orange', date: p.our.date, ref: p.our.inv || p.our.vno, amt: 0, what: 'DATE ALAG', act: 'Hisab ma ' + fd(p.our.date) + ', party pase ' + fd(p.party.date) + '. Amount same che, fakt date check karo.', part: p.our.part }))
+  ).sort((x, y) => Math.abs(y.amt) - Math.abs(x.amt));
   const exportXlsx = async () => {
     const X = await loadXlsx(), wb = X.utils.book_new(), s = res.stats;
     const row = (r, f) => ({ Date: r.date, Voucher: r.vno, Invoice: r.inv, Particulars: r.part, Debit: r.dr, Credit: r.cr, Amount: f(r) });
@@ -108,6 +116,7 @@ export default function LedgerRecon({ demoTab }) {
     w.document.write('<html><head><title>Ledger Reconciliation</title><style>body{font-family:Arial;padding:20px}table{border-collapse:collapse;width:100%;margin:8px 0 18px}td,th{border:1px solid #ccc;padding:4px 6px;font-size:12px}h2{margin:0;color:#0b1f4d}</style></head><body>'
       + '<h2>C COMPUTER – The Computer House</h2><h3>Ledger Reconciliation: ' + (partyName || 'Party') + ' ' + (from || '') + ' – ' + (to || '') + '</h3>'
       + '<table><tr><th>Our closing</th><th>Party closing</th><th>Difference</th><th>Matched</th><th>Mismatch</th><th>Missing</th><th>Duplicates</th></tr><tr><td>' + inr(ourClose) + '</td><td>' + inr(partyClose) + '</td><td>' + inr(r2(ourClose - partyClose)) + '</td><td>' + s.matched + '</td><td>' + (s.amount + s.date) + '</td><td>' + s.missing + '</td><td>' + s.dupl + '</td></tr></table>'
+      + '<h3>Hisab ma shu check karvu</h3><table><tr><th>#</th><th>Date</th><th>Bill/Voucher</th><th>Shu che</th><th>Amount</th><th>Shu karvu</th><th>✓</th></tr>' + todo.map((x, i) => '<tr><td>' + (i + 1) + '</td><td>' + fd(x.date) + '</td><td>' + (x.ref || '-') + '</td><td><b>' + x.what + '</b></td><td style="text-align:right">' + (x.amt ? inr(Math.abs(x.amt)) : '-') + '</td><td>' + x.act + '</td><td style="width:30px"></td></tr>').join('') + '</table>'
       + '<h4>Missing in Our Books</h4><table><tr><th>Date</th><th>Ref</th><th>Particulars</th><th>Amount</th></tr>' + tr(res.missOur, pa) + '</table>'
       + '<h4>Missing in Party Books</h4><table><tr><th>Date</th><th>Ref</th><th>Particulars</th><th>Amount</th></tr>' + tr(res.missParty, ourAmt) + '</table>'
       + '<h4>Mismatch</h4><table><tr><th>Status</th><th>Our</th><th>Party</th><th>Diff</th></tr>' + res.pairs.filter(p => p.status !== 'matched' && p.status !== 'manual').map(p => '<tr><td>' + ST[p.status][0] + '</td><td>' + fd(p.our.date) + ' ' + (p.our.inv || p.our.vno) + ' ' + inr(ourAmt(p.our)) + '</td><td>' + fd(p.party.date) + ' ' + (p.party.inv || p.party.vno) + ' ' + inr(pa(p.party)) + '</td><td>' + inr(p.dAmt) + ' / ' + p.dDays + ' din</td></tr>').join('') + '</table></body></html>');
@@ -177,6 +186,13 @@ export default function LedgerRecon({ demoTab }) {
           <Card label="✓ Match" value={res.stats.matched} color={C.green} /><Card label="Missing" value={res.stats.missing} color={C.red} />
           <Card label="Amount / Date fark" value={res.stats.amount + res.stats.date} color={C.orange} /><Card label="Confirm karvana" value={res.stats.uncertain} color={C.purple} /><Card label="Be var entry" value={res.stats.dupl} color={C.orange} />
         </Stack>
+        <Typography variant="h6" fontWeight={900} sx={{ mt: 3, mb: 1 }}>🔎 Hisab ma shu check karvu ({todo.length})</Typography>
+        {!todo.length ? <Alert severity="success">Koi bhul nathi 👍 Banne ledger sarkhi che.</Alert> :
+          <DataTable rows={todo} cols={[
+            { h: '#', k: (x, i) => i + 1 }, { h: 'Date', k: x => fd(x.date), nw: true }, { h: 'Bill / Voucher', k: x => <b>{x.ref || '-'}</b> },
+            { h: 'Shu che', k: x => <Chip size="small" label={x.what} sx={{ bgcolor: x.k === 'red' ? C.red : C.orange, color: '#fff', fontWeight: 800 }} /> },
+            { h: 'Amount', k: x => x.amt ? <b>{inr(Math.abs(x.amt))}</b> : '-', align: 'right' },
+            { h: 'Shu karvu', k: x => <><span>{x.act}</span>{x.part ? <><br /><small style={{ color: '#64748b' }}>{x.part}</small></> : null}</> }]} />}
         <Alert severity="info" sx={{ mt: 2 }}>Fakt amount sarkhi hoy etle ERP be entry ne "same" nathi manatu. Evi entry "Confirm karo?" ma aave che - tame ✓ dabavo to j match thay.</Alert>
       </Box>}
       {tab === 0 && <Stack direction={{ xs: 'column', md: 'row' }} gap={2}>
