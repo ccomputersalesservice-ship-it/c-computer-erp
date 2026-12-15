@@ -6,6 +6,7 @@ import {
   ListItemIcon, ListItemText, ListSubheader, Paper, Popper, Stack, TextField, ToggleButton, ToggleButtonGroup, Toolbar, Typography, useMediaQuery, Fab, Alert, Checkbox, FormControlLabel, Link, CircularProgress, LinearProgress
 } from '@mui/material';
 import MenuIcon from '@mui/icons-material/Menu';
+import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import SearchIcon from '@mui/icons-material/Search';
 import QrCodeScannerIcon from '@mui/icons-material/QrCodeScanner';
 import LockIcon from '@mui/icons-material/LockOutlined';
@@ -18,7 +19,7 @@ import MoreHorizIcon from '@mui/icons-material/MoreHoriz';
 import { S, store, api, ui, toast, busy, swrClear, APIC, isAdmin, isAcct, LI, LT, LANGS, LOGO, ASSET_BASE, greetWord, debounce, work, CRM_URL, remote, lastWriteAt } from './lib/core.js';
 import { UiHost, openDialog, Loading } from './lib/ui.jsx';
 import { NotifBell } from './pages/WorkTasks.jsx';
-import { navStore, navItems, userMenus, go, setCrmBlocked, ROUTE_KEYS } from './lib/nav.js';
+import { navStore, navItems, userMenus, go, back, setCrmBlocked, ROUTE_KEYS } from './lib/nav.js';
 import { NAV_ICON } from './lib/icons.jsx';
 import { PAGES } from './pages/index.js';
 import { openProduct } from './pages/Products.jsx';
@@ -176,6 +177,7 @@ function Shell({ logout, rerender }) {
       <AppBar position="sticky" color="inherit" elevation={0} sx={{ borderBottom: '1px solid #eceef3', bgcolor: '#fff' }}>
         <Toolbar sx={{ gap: 1 }}>
           {!wide && <IconButton onClick={() => setOpen(true)}><MenuIcon /></IconButton>}
+          <Button variant="outlined" size="small" startIcon={<ArrowBackIcon />} onClick={() => back()} sx={{ flexShrink: 0, fontWeight: 800, borderRadius: 2, px: wide ? 1.5 : .8, minWidth: 0 }}>{wide ? 'Pachha' : ''}</Button>
           <GlobalSearch />
           <NotifBell />
           <IconButton title={LT('scan')} onClick={() => go('scan')}><QrCodeScannerIcon /></IconButton>
