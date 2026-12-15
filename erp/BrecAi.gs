@@ -14,6 +14,7 @@ function Brec_ai_(ctx, p) {
   var bs = {}; try { products_().forEach(function (q) { var n = String(q.Brand || '').trim(); if (n && n.length < 20) bs[n] = 1; }); } catch (e) { }
   var bl = Object.keys(bs).slice(0, 80).join(', ');
   if (bl) prompt += ' Logos are often stylised (for example "EVM" can look like "GVM" or "CVM"). Our shop sells these brands: ' + bl + '. If the logo looks like one of them, return that exact brand name.';
+  prompt += ' The label or sticker may be turned sideways or upside down: read text in every direction. Our shop puts its own white sticker with a barcode and a code like CC261209-MRELS (CC + 6 digits + dash + 5 letters) printed under the part name. If such a code is visible, return it as serial.';
   var o = chalGemini_(key, [img], prompt, true) || {};
   return { brand: str_(o.brand).slice(0, 40), model: str_(o.model).slice(0, 60), spec: str_(o.spec).slice(0, 60), serial: str_(o.serial).slice(0, 60) };
 }
