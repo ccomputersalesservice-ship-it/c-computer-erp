@@ -13,7 +13,8 @@ const REP_CLR = { 'Received': '#f59e0b', 'Sent to Company': '#3b82f6', 'Replacem
 const SIZES = ['120 GB', '128 GB', '240 GB', '256 GB', '480 GB', '512 GB', '1 TB', '2 TB'];
 const PRODS = ['SSD', 'HDD', 'RAM', 'Pendrive', 'Memory Card', 'Keyboard', 'Mouse', 'Monitor'];
 const RP = { list: [], f: '' };
-const companies = () => [...new Set((RP.list || []).map(y => y.company).filter(Boolean))];
+const CCS = '🏪 C Computer Stock';
+const companies = () => [CCS, ...new Set((RP.list || []).map(y => y.company).filter(y => y && y !== CCS))];
 
 export default function Replace() {
   const empty = () => ({ mobile: '', name: '', date: todayStr(), product: 'SSD', size: '', brand: '', billNo: '', company: '', oldSerial: '', note: '' });
@@ -46,6 +47,7 @@ export default function Replace() {
       <Box><Typography variant="subtitle2" sx={{ mb: .5 }}>Ketla GB</Typography><Stack direction="row" gap={.8} flexWrap="wrap" sx={{ mb: 1 }}>{SIZES.map(s => <Chip key={s} label={s} color={v.size === s ? 'primary' : 'default'} onClick={() => S_('size', s)} />)}</Stack><TextField fullWidth placeholder="Jem ke 256 GB" value={v.size} onChange={e => S_('size', e.target.value)} /></Box>
       <Stack direction={{ xs: 'column', sm: 'row' }} gap={1.5}><TextField fullWidth label="Brand / Model" placeholder="Jem ke EVM, Crucial" value={v.brand} onChange={e => S_('brand', e.target.value)} /><TextField fullWidth label="Bill no." value={v.billNo} onChange={e => S_('billNo', e.target.value)} /></Stack>
       <Autocomplete freeSolo options={companies()} inputValue={v.company} onInputChange={(e, x) => S_('company', x)} renderInput={p => <TextField {...p} label="Kai company / service center" placeholder="Jem ke EVM Service Center, Rashi, Supertron" />} />
+      <Stack direction="row"><Chip label={CCS} color={v.company === CCS ? 'primary' : 'default'} onClick={() => S_('company', v.company === CCS ? '' : CCS)} /></Stack>
       <Stack direction={{ xs: 'column', sm: 'row' }} gap={1.5}><TextField fullWidth label="Juno serial no." value={v.oldSerial} onChange={e => S_('oldSerial', e.target.value)} /><TextField fullWidth label="Note" placeholder="Shu problem chhe" value={v.note} onChange={e => S_('note', e.target.value)} /></Stack>
       <Box><Typography variant="subtitle2">Bill / product no photo (vadhu ma vadhu 4)</Typography>
         <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(100px,1fr))', gap: 1, my: 1 }}>{imgs.length ? imgs.map((u, i) => <Box key={i} sx={{ position: 'relative', borderRadius: 2, overflow: 'hidden', border: '1px solid #e5e7eb', aspectRatio: '3/4' }}><img src={u} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} /><IconButton size="small" onClick={() => setImgs(imgs.filter((x, j) => j !== i))} sx={{ position: 'absolute', top: 4, right: 4, bgcolor: '#dc2626', color: '#fff' }}><CloseIcon fontSize="small" /></IconButton></Box>) : <small style={{ color: '#64748b' }}>Haju photo nathi</small>}</Box>
@@ -84,6 +86,7 @@ function OpenBody({ x, v }) {
     <Photos x={x} />
     <TextField select label="Status badlo" value={v.status} onChange={e => set('status', e.target.value)}>{REP_ST.map(s => <MenuItem key={s} value={s}>{REP_GU[s]}</MenuItem>)}</TextField>
     <Autocomplete freeSolo options={companies()} inputValue={v.company} onInputChange={(e, y) => set('company', y)} renderInput={p => <TextField {...p} id="rpCo" label="Kai company / service center ne aapyu" />} />
+    <Stack direction="row"><Chip label={CCS} color={v.company === CCS ? 'primary' : 'default'} onClick={() => set('company', v.company === CCS ? '' : CCS)} /></Stack>
     <TextField label="Navo serial no. (replacement aave tyare)" value={v.newSerial} onChange={e => set('newSerial', e.target.value)} />
     <Box><Typography variant="subtitle2">Navo photo umero (jem ke service center ni slip, navu SSD)</Typography>
       <Stack direction="row" gap={.8} flexWrap="wrap" sx={{ my: .5 }}>{v.NI.map((u, i) => <Box key={i} sx={{ position: 'relative' }}><img src={u} alt="" style={{ width: 64, height: 64, objectFit: 'cover', borderRadius: 6 }} /><IconButton size="small" onClick={() => { v.NI.splice(i, 1); setN(n => n + 1); }} sx={{ position: 'absolute', top: -8, right: -8, bgcolor: '#dc2626', color: '#fff', width: 20, height: 20 }}><CloseIcon sx={{ fontSize: 12 }} /></IconButton></Box>)}</Stack>
