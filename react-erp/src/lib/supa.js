@@ -4,7 +4,10 @@ const VIEW = { erp_product_master: 'erp_v_product_master', erp_stock_register: '
 export const SUPA_URL = 'https://feqjjixmxdtkfcfhzmln.supabase.co';
 export const SUPA_KEY = 'sb_publishable_QQgMo3Knk2UUtiDVxhXx_w_pgOhE4OT';
 let jwt = null, jwtAt = 0;
-async function token() {
+let tokP = null;
+/* several lists start together: they all wait for ONE key request (was one slow server call each) */
+function token() { if (jwt && Date.now() - jwtAt < 40 * 60 * 1000) return Promise.resolve(jwt); return tokP || (tokP = token0().finally(() => { tokP = null; })); }
+async function token0() {
   if (jwt && Date.now() - jwtAt < 40 * 60 * 1000) return jwt;
   try {   /* reuse the key saved by the last page load (saves one slow server call at every start) */
     const o = JSON.parse(localStorage.getItem('ccJwt') || 'null');
