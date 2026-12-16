@@ -1,7 +1,7 @@
 /* ================= Cash Book (same data and rules as the live ERP JS_Cash.html) ================= */
 import React, { useEffect, useRef, useState } from 'react';
 import { Box, Button, MenuItem, Paper, Stack, TextField, Typography, Chip, Alert, Card, CardContent } from '@mui/material';
-import { api, isAcct, inr, nf, esc, rid, toast, work, dtm, debounce } from '../lib/core.js';
+import { api, apiFast, isAcct, inr, nf, esc, rid, toast, work, dtm, debounce } from '../lib/core.js';
 import { PageHead, Skel, DataTable, openDialog, confirmBox } from '../lib/ui.jsx';
 
 export const CB = { month: new Date().toISOString().slice(0, 7), q: '', type: '', mode: '', by: '', range: 'all', cat: '', from: '', to: '', view: 'hist', data: null, sort: 'entry' };
@@ -59,7 +59,7 @@ export default function Cash() {
   const [, setN] = useState(0), [month, setMonth] = useState(CB.month), [k, setK] = useState(0);
   const re = () => setN(n => n + 1);
   const seq = useRef(0), sumRef = useRef(null);
-  const load = async () => { const my = ++seq.current; try { const d = await api('cash.list', { month: CB.month }); if (my !== seq.current) return; if (isAcct()) hideAcct(d); CB.data = d; re(); } catch (e) { toast(e.message, 'bad'); } };
+  const load = async () => { const my = ++seq.current; try { await apiFast('cash.list', { month: CB.month }, d => { if (my !== seq.current) return; if (isAcct()) hideAcct(d); CB.data = d; re(); }); } catch (e) { toast(e.message, 'bad'); } };
   useEffect(() => { CB.data = null; re(); load(); }, [month, k]);
   /* auto refresh every minute so staff entries show without pressing anything */
   useEffect(() => { const t = setInterval(() => { if (document.visibilityState === 'visible') load(); }, 120000); return () => clearInterval(t); }, [month]);

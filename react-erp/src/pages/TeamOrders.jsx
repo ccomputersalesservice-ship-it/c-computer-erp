@@ -1,7 +1,7 @@
 /* ===== Team Orders / PC Build Orders: orders given to staff (assigned, target date, status, PC build parts with serials) ===== */
 import React, { useEffect, useMemo, useState } from 'react';
 import { Box, Button, Chip, MenuItem, Paper, Select, Stack, TextField, Typography, IconButton } from '@mui/material';
-import { api, rid, toast, work, S, isAdmin, esc } from '../lib/core.js';
+import { api, apiFast, rid, toast, work, S, isAdmin, esc } from '../lib/core.js';
 import { openDialog, confirmBox } from '../lib/ui.jsx';
 
 const NAVY = '#0a2a6b', ST = {
@@ -104,7 +104,7 @@ function openView(o, meta) {
 export default function TeamOrders() {
   const [data, setData] = useState(null), [n, setN] = useState(0), [flt, setFlt] = useState('All'), [q, setQ] = useState(''), [tv, setTv] = useState('');
   RELOAD = () => setN(x => x + 1);
-  useEffect(() => { api('tor.list', {}, { fresh: true, loader: !data }).then(setData, e => { setData({ rows: [], staff: [], types: [], statuses: [] }); toast(e.message, 'bad'); }); }, [n]);
+  useEffect(() => { apiFast('tor.list', {}, setData, { fresh: true, loader: !data }).then(() => { }, e => { setData({ rows: [], staff: [], types: [], statuses: [] }); toast(e.message, 'bad'); }); }, [n]);
   const meta = useMemo(() => data ? { staff: data.staff, types: data.types, statuses: data.statuses } : { staff: [], types: ['PC Build'], statuses: ['Pending'] }, [data]);
   const rows = (data && data.rows) || [], me = meOf().toLowerCase();
   const mine = r => me && String(r.assigned || '').toLowerCase() === me;

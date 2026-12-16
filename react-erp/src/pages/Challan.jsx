@@ -2,7 +2,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Box, Button, MenuItem, Paper, Stack, TextField, Typography, Chip, Alert, Card, CardContent, IconButton } from '@mui/material';
 import CloseIcon from '@mui/icons-material/Close';
-import { api, inr, rid, toast, work, shrinkImage, pickFile, debounce } from '../lib/core.js';
+import { api, apiFast, inr, rid, toast, work, shrinkImage, pickFile, debounce } from '../lib/core.js';
 import { PageHead, Skel, DataTable, openDialog } from '../lib/ui.jsx';
 
 const CH_MODES = ['Cash', 'HDFC', 'IDBI', 'Wallet'];
@@ -11,7 +11,7 @@ const big = u => openDialog('Bill photo', () => <img src={u} alt="" style={{ wid
 
 export default function Challan() {
   const [imgs, setImgs] = useState([]), [list, setList] = useState(null), [key, setKey] = useState(null), [reading, setReading] = useState(false), [k, setK] = useState(''), [showKey, setShowKey] = useState(false);
-  const loadList = () => api('chal.list', {}, { loader: false }).then(setList, e => setList({ err: e.message }));
+  const loadList = () => apiFast('chal.list', {}, setList, { loader: false }).then(() => { }, e => setList({ err: e.message }));
   const keyStatus = () => api('ai.key.status', {}, { loader: false }).then(r => setKey(!!r.set), () => setKey(true));
   useEffect(() => { loadList(); keyStatus(); }, []);
   const add = async files => { const l = imgs.slice(); for (const f of files) { if (l.length >= 4) { toast('Vadhu ma vadhu 4 photo', 'bad'); break; } try { l.push(await shrinkImage(f, 1600, 0.8)); } catch (e) { toast(e.message, 'bad'); } } setImgs(l); };

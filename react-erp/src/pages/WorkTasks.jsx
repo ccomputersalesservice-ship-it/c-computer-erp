@@ -2,7 +2,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Box, Button, Checkbox, Chip, FormControlLabel, IconButton, MenuItem, Paper, Popover, Stack, Tab, Tabs, TextField, Typography, Badge } from '@mui/material';
 import NotificationsIcon from '@mui/icons-material/NotificationsNone';
-import { api, S, rid, toast, work, isAdmin, shrinkImage, pickFile } from '../lib/core.js';
+import { api, apiFast, S, rid, toast, work, isAdmin, shrinkImage, pickFile } from '../lib/core.js';
 import { openDialog, confirmBox } from '../lib/ui.jsx';
 import { go } from '../lib/nav.js';
 
@@ -136,7 +136,7 @@ export default function WorkTasks() {
   const adm = isAdmin();
   const [d, setD] = useState(null), [n, setN] = useState(0), [f, setF] = useState('Pending'), [q, setQ] = useState(''), [tab, setTab] = useState(0), [rep, setRep] = useState(null), [sf, setSf] = useState('');
   RELOAD = () => setN(x => x + 1);
-  useEffect(() => { api('wt.list', {}, { fresh: true, loader: !d }).then(setD, e => { setD({ rows: [], cats: [], prios: [], staff: [] }); toast(e.message, 'bad'); }); }, [n]);
+  useEffect(() => { apiFast('wt.list', {}, setD, { fresh: true, loader: !d }).then(() => { }, e => { setD({ rows: [], cats: [], prios: [], staff: [] }); toast(e.message, 'bad'); }); }, [n]);
   useEffect(() => { if (adm && tab === 1) api('wt.report', {}, { fresh: true }).then(r => setRep(r.rows), e => toast(e.message, 'bad')); }, [tab, n]);
   const rows = (d && d.rows) || [], today = ymd(new Date());
   const cnt = { total: rows.length, pend: rows.filter(r => r.status === 'Assigned' || r.status === 'Accepted').length, prog: rows.filter(r => r.status === 'In Progress').length, done: rows.filter(r => r.status === 'Completed').length, over: rows.filter(r => r.overdue).length };

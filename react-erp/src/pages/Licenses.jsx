@@ -1,7 +1,7 @@
 /* ===== License Keys (admin only): customer-wise software licenses, keys, expiry, PC details ===== */
 import React, { useEffect, useMemo, useState } from 'react';
 import { Box, Button, Checkbox, FormControlLabel, IconButton, MenuItem, Paper, Stack, Tab, Tabs, TextField, Typography } from '@mui/material';
-import { api, rid, toast, work, esc, csvDownload, shrinkImage, pickFile } from '../lib/core.js';
+import { api, apiFast, rid, toast, work, esc, csvDownload, shrinkImage, pickFile } from '../lib/core.js';
 import { openDialog, confirmBox } from '../lib/ui.jsx';
 
 const NAVY = '#0a2a6b', PER = 10, LPK = ['PC Photo', 'Activation Photo'];
@@ -89,7 +89,7 @@ function BigLic({ pid }) {
 export default function Licenses() {
   const [rows, setRows] = useState(null), [n, setN] = useState(0), [q, setQ] = useState(''), [sw, setSw] = useState(''), [st, setSt] = useState(''), [pg, setPg] = useState(1), [sel, setSel] = useState(''), [tab, setTab] = useState(0);
   RELOAD = () => setN(x => x + 1);
-  useEffect(() => { api('lic.list', {}, { fresh: true, loader: !rows }).then(r => setRows(r.rows), e => { setRows([]); toast(e.message, 'bad'); }); }, [n]);
+  useEffect(() => { apiFast('lic.list', {}, r => setRows(r.rows), { fresh: true, loader: !rows }).then(() => { }, e => { setRows([]); toast(e.message, 'bad'); }); }, [n]);
   const all = rows || [];
   const sws = useMemo(() => [...new Set(all.map(r => r.software))].sort(), [all]);
   const stat = { cust: new Set(all.map(r => r.mobile)).size, total: all.length, act: all.filter(r => stOf(r) === 'Active').length, exp30: all.filter(r => stOf(r) === 'Expiring').length, exp: all.filter(r => stOf(r) === 'Expired').length };

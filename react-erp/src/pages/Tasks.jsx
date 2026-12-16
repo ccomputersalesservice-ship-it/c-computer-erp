@@ -1,7 +1,7 @@
 /* ================= Order Task: write tasks for any day (default: tomorrow), tick when done ================= */
 import React, { useEffect, useState } from 'react';
 import { Box, Button, Checkbox, IconButton, Paper, Stack, TextField, Typography, Chip } from '@mui/material';
-import { api, rid, toast, work } from '../lib/core.js';
+import { api, apiFast, rid, toast, work } from '../lib/core.js';
 import { PageHead, Skel, confirmBox } from '../lib/ui.jsx';
 
 const ymd = d => { const z = n => String(n).padStart(2, '0'); return d.getFullYear() + '-' + z(d.getMonth() + 1) + '-' + z(d.getDate()); };
@@ -11,7 +11,7 @@ const label = (d, t, tm) => d === t ? 'Aaj' : d === tm ? 'Aavti kal' : d < t ? '
 export default function Tasks() {
   const [rows, setRows] = useState(null), [n, setN] = useState(0), [text, setText] = useState(''), [cust, setCust] = useState(''), [date, setDate] = useState(addDays(1)), [showDone, setShowDone] = useState(false);
   const t = addDays(0), tm = addDays(1), reload = () => setN(x => x + 1);
-  useEffect(() => { api('tasks.list', {}, { fresh: true }).then(r => setRows(r.rows), e => { setRows([]); toast(e.message, 'bad'); }); }, [n]);
+  useEffect(() => { apiFast('tasks.list', {}, r => setRows(r.rows), { fresh: true }).then(() => { }, e => { setRows([]); toast(e.message, 'bad'); }); }, [n]);
   const add = () => work(async () => {
     await api('tasks.save', { text, customer: cust, date }, { rid: rid() });
     setText(''); setCust(''); toast('Task add thayo ✓', 'ok'); reload();

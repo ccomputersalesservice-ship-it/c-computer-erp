@@ -2,7 +2,7 @@
 import React, { useEffect, useState } from 'react';
 import { Alert, Box, Button, Paper, Stack, TextField, Typography } from '@mui/material';
 import DownloadIcon from '@mui/icons-material/Download';
-import { api, inr, csvDownload, toast, work, rid } from '../lib/core.js';
+import { api, apiFast, inr, csvDownload, toast, work, rid } from '../lib/core.js';
 import { PageHead, Skel, DataTable, Section, confirmBox } from '../lib/ui.jsx';
 import { qBulkParse } from './Quotes.jsx';
 
@@ -86,7 +86,7 @@ function Result({ c }) {
 
 function Saved({ goPaste }) {
   const [rows, setRows] = useState(null), [q, setQ] = useState(''), [n, setN] = useState(0);
-  useEffect(() => { api('pcm.list', {}, { fresh: true, loader: true }).then(r => setRows(r.rows), e => { setRows([]); toast(e.message, 'bad'); }); }, [n]);
+  useEffect(() => { apiFast('pcm.list', {}, r => setRows(r.rows), { fresh: true, loader: true }).then(() => { }, e => { setRows([]); toast(e.message, 'bad'); }); }, [n]);
   if (!rows) return <Skel />;
   const open = r => { PCM.cust = r.customer; PCM.id = r.id; PCM.g = r.g; PCM.v = [0, 1, 2].map(i => ({ n: (r.v[i] || {}).n || '', t: (r.v[i] || {}).t || '' })); PCM.shown = 1; goPaste(); };
   const del = r => confirmBox('Aa saved compare delete karvu? ' + r.customer).then(ok => { if (ok) work(async () => { await api('pcm.del', { id: r.id }, { rid: rid() }); toast('Delete thayu'); setN(x => x + 1); }); });

@@ -98,6 +98,13 @@ export function swrClear() { try { Object.keys(localStorage).filter(x => x.index
 /* listeners that want to re-render when a fresher copy arrives (the page's reload) */
 export const swrListeners = new Set();
 
+/* Open a list instantly from the copy saved on this device (if no save was made since), then replace it with the fresh server copy. onData is called once or twice. */
+export function apiFast(action, payload, onData, opt) {
+  payload = payload || {}; opt = opt || {};
+  const k = swrKey(action + '|' + JSON.stringify(payload)), old = swrGet(k), had = !!(old && Date.now() - old.t < 864e5 && old.t > SWR_W);
+  if (had) { try { onData(JSON.parse(old.s)); } catch (e) { } }
+  return api(action, payload, Object.assign({}, opt, { noswr: true, loader: had ? false : opt.loader })).then(d => { swrPut(k, JSON.stringify(d)); onData(d); return d; });
+}
 /* DB hook: supa.js registers a function that answers some read lists from the database. Skipped when opt.fresh. Falls back to Sheets on any error. */
 export const dbHook = { fn: null };
 export function api(action, payload, opt) {
