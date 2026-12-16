@@ -11,7 +11,7 @@ import { pdfToImageBlob } from '../docs/pdfparse.js';
 import CameraAltIcon from '@mui/icons-material/CameraAlt';
 import CloseIcon from '@mui/icons-material/Close';
 import QrCodeScannerIcon from '@mui/icons-material/QrCodeScanner';
-import { api, S, isAdmin, rid, toast, work, dtm, shrinkImage, shrinkPair, pickFile, debounce } from '../lib/core.js';
+import { api, S, isAdmin, isAcct, rid, toast, work, dtm, shrinkImage, shrinkPair, pickFile, debounce } from '../lib/core.js';
 import { PageHead, Skel, DataTable, openDialog, openScanner, promptBox, Loading } from '../lib/ui.jsx';
 import { refresh } from '../lib/nav.js';
 
@@ -239,7 +239,7 @@ export async function openBrec(id) {
   const dl = openDialog(b.recId + ' · ' + kindName(b.kind), () => <>
     <Alert severity="info"><b>{b.customer.name}</b>{b.customer.mobile ? ' · ' + b.customer.mobile : ''}<br /><small>Banavyu: <b>{b.by}</b> · {dtm('', b.createdAt)}{b.title ? ' · ' + b.title : ''}{b.note ? ' · ' + b.note : ''}</small></Alert>
     {b.status === 'Cancelled' ? <Alert severity="error" sx={{ mt: 1 }}><b>Aa record Cancel thayelo che.</b> Serial pachha free che. History sachvayeli che.</Alert>
-      : <Stack direction="row" gap={1} flexWrap="wrap" sx={{ my: 1.5 }}><Button variant="contained" startIcon={<AddIcon />} onClick={() => brAdd(b, dl)}>Part add</Button>{isAdmin() && <Button variant="contained" color="success" onClick={() => openBrecSale(b)}>🧾 Sales Entry banavo (stock sathe - shop mate)</Button>}{isAdmin() && <Button variant="contained" sx={{ bgcolor: '#0b1f4b' }} onClick={() => openBrecBill(b)}>📄 Customer Bill (stock vagar)</Button>}{isAdmin() && <Button variant="outlined" onClick={() => brCancel(b, dl)}>Cancel Record</Button>}</Stack>}
+      : <Stack direction="row" gap={1} flexWrap="wrap" sx={{ my: 1.5 }}><Button variant="contained" startIcon={<AddIcon />} onClick={() => brAdd(b, dl)}>Part add</Button>{isAdmin() && <Button variant="contained" color="success" onClick={() => openBrecSale(b)}>🧾 Sales Entry banavo (stock sathe - shop mate)</Button>}{(isAdmin() || isAcct()) && <Button variant="contained" sx={{ bgcolor: '#0b1f4b' }} onClick={() => openBrecBill(b)}>📄 Customer Bill (stock vagar)</Button>}{isAdmin() && <Button variant="outlined" onClick={() => brCancel(b, dl)}>Cancel Record</Button>}</Stack>}
     {isAdmin() && <Box sx={{ mb: 1.5 }}><Button variant="outlined" color="error" onClick={() => brDelete(b, dl)}>Delete Record</Button></Box>}
     <TableContainer component={Paper} variant="outlined"><Table size="small"><TableHead><TableRow><TableCell><b>Part</b></TableCell><TableCell><b>Serial</b></TableCell><TableCell><b>Photo</b></TableCell></TableRow></TableHead>
       <TableBody>{b.parts.map(x => <TableRow key={x.partId}><TableCell><b>{x.part}</b>{x.brand && <><br /><small>{x.brand}</small></>}{sp(x) && <><br /><small>{sp(x)}</small></>}{x.changedFrom && <><br /><small style={{ color: '#b45309' }}>Badlayu: {x.by} · {dtm('', x.at)}</small></>}
