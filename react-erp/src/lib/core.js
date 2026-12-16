@@ -81,7 +81,7 @@ export const remote = { run: runRemote };   // tests may replace this
 
 /* Short memory for repeat reads. Any write clears it. */
 export const APIC = new Map();
-const API_READ = /^(brec\.get|brec\.list|stock\.list|stock\.moves|prod\.list|prod\.get|cust\.list|cust\.search|ord\.list|ord\.get|pur\.list|pur\.get|serial\.list|serial\.item|quote\.list|quote\.get|quote\.dash|cash\.list|crm\.jobs|crm\.job|rep\.[a-z]+|dash|dash\.ops|aud\.list|print\.history)$/;
+const API_READ = /^(brec\.get|brec\.list|stock\.list|stock\.moves|prod\.list|prod\.all|prod\.get|cust\.list|cust\.search|ord\.list|ord\.get|pur\.list|pur\.get|serial\.list|serial\.item|quote\.list|quote\.get|quote\.dash|cash\.list|crm\.jobs|crm\.job|rep\.[a-z]+|dash|dash\.ops|aud\.list|print\.history)$/;
 let SWR_W = 0;
 export const lastWriteAt = () => SWR_W;
 /* DB freshness: while a save is running or its database sync is pending, reads go to live Sheets; after the sync finishes the fast database is used again */

@@ -159,6 +159,7 @@ function routes_() {
     'search':         { r: 'USER',   f: Search_global_ },
     'scan':           { r: 'USER',   f: Scan_lookup_ },
     'prod.list':      { r: 'USER',   f: Prod_list_ },
+    'prod.all':       { r: 'USER',   f: Prod_all_ },
     'prod.quick':     { r: 'USER',   f: Prod_quick_ },
     'prod.get':       { r: 'USER',   f: Prod_get_ },
     'prod.save':      { r: 'USER',   w: true, f: Prod_save_ },

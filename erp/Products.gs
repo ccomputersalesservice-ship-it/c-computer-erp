@@ -162,6 +162,20 @@ function Prod_list_(ctx, p) {
   });
   return { rows: slice, total: total, page: page, size: size };
 }
+// all active products in ONE call (POS start): same rows as prod.list, no page limit, read only
+function Prod_all_(ctx, p) {
+  var sm = stockMap_(), pc = {};
+  photos_().forEach(function (x) { pc[x.ProductID] = (pc[x.ProductID] || 0) + 1; });
+  var rows = products_().filter(function (x) { return x.Active === 'YES'; });
+  rows.sort(function (a, b) { return a.Name < b.Name ? -1 : a.Name > b.Name ? 1 : 0; });
+  var out = rows.map(function (x) {
+    var o = {}; Object.keys(x).forEach(function (k) { if (k !== '_s') o[k] = x[k]; });
+    if (ctx.role !== 'ADMIN') delete o.SellPrice;
+    o.stock = stockOut_(sm[x.ProductID]); o.photos = pc[x.ProductID] || 0;
+    return o;
+  });
+  return { rows: out, total: out.length };
+}
 function Prod_quick_(ctx, p) {
   var q = str_(p.q), sm = stockMap_(), out = [];
   if (!q) return [];
