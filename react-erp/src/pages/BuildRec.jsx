@@ -159,11 +159,11 @@ function HisabBody({ v, rec }) {
     <Alert severity="info">Aa sale Hisab software ma chadhi gai chhe ke nahi te lakho.</Alert>
     <Stack direction="row" gap={1}><Button fullWidth size="large" variant={v.done === 'YES' ? 'contained' : 'outlined'} color="success" onClick={() => { v.done = 'YES'; f(n => n + 1); }}>✅ Yes - entry thai gai</Button><Button fullWidth size="large" variant={v.done === 'NO' ? 'contained' : 'outlined'} color="error" onClick={() => { v.done = 'NO'; f(n => n + 1); }}>❌ No - baki chhe</Button></Stack>
     {v.done === 'NO' ? <TextField label="Kem baki chhe? (karan lakho) *" placeholder="example: bill no malyo nathi / aavta kal karish" multiline minRows={2} value={v.note} onChange={e => { v.note = e.target.value; f(n => n + 1); }} inputProps={{ maxLength: 200 }} /> : <>
-      <Alert severity="success">Entry thai gai chhe, karan lakhvanu nathi.</Alert>
-      <Button variant="outlined" color={v.du ? 'success' : 'primary'} startIcon={<CameraAltIcon />} disabled={v.busy} onClick={pick}>{v.busy ? 'Bill vanchi rahyo chhu...' : v.du ? '✅ Hisab Bill photo add thayo (fari lo)' : 'Hisab nu Sale Bill upload karo (photo ya PDF)'}</Button>
-      {v.th && <Box component="img" src={v.th} sx={{ maxHeight: 90, borderRadius: 1, alignSelf: 'flex-start' }} />}
-      {v.sr && <StockPanel v={v} rec={rec} f={f} />}
-      {v.cmp && <Alert severity={v.cmp.res.every(r => r.ok) ? 'success' : 'warning'}>Bill ma {v.cmp.bill} item vanchya. Build Record ma {v.cmp.res.length} part: <b>{v.cmp.res.filter(r => r.ok).length} bill ma malya</b>{v.cmp.res.some(r => !r.ok) ? ', nathi malya: ' + v.cmp.res.filter(r => !r.ok).map(r => r.n).join(', ') : ' - badhu barobar chhe ✅'}</Alert>}
+      <Alert severity="success">Entry thai gai chhe. Bill / karan kai magvanu nathi, fakt <b>Save</b> dabavo.</Alert>
+      {isAdmin() && <Button variant="outlined" color={v.du ? 'success' : 'primary'} startIcon={<CameraAltIcon />} disabled={v.busy} onClick={pick}>{v.busy ? 'Bill vanchi rahyo chhu...' : v.du ? '✅ Hisab Bill photo add thayo (fari lo)' : 'Hisab nu Sale Bill upload karo (photo ya PDF) - marji mujab'}</Button>}
+      {isAdmin() && v.th && <Box component="img" src={v.th} sx={{ maxHeight: 90, borderRadius: 1, alignSelf: 'flex-start' }} />}
+      {isAdmin() && v.sr && <StockPanel v={v} rec={rec} f={f} />}
+      {isAdmin() && v.cmp && <Alert severity={v.cmp.res.every(r => r.ok) ? 'success' : 'warning'}>Bill ma {v.cmp.bill} item vanchya. Build Record ma {v.cmp.res.length} part: <b>{v.cmp.res.filter(r => r.ok).length} bill ma malya</b>{v.cmp.res.some(r => !r.ok) ? ', nathi malya: ' + v.cmp.res.filter(r => !r.ok).map(r => r.n).join(', ') : ' - badhu barobar chhe ✅'}</Alert>}
     </>}
   </Stack>;
 }
