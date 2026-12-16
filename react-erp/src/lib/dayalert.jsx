@@ -31,8 +31,8 @@ export default function DayAlert() {
   useEffect(() => {
     let on = true;
     const run = () => { if (document.hidden) return; if (!S.user || !shouldShow()) { setT(n => n + 1); return; } dayCounts().then(x => { if (on) setC(x); }, () => { }); };
-    run(); const t = setInterval(run, 15 * 60 * 1000);
-    return () => { on = false; clearInterval(t); };
+    const t0 = setTimeout(run, 20000); const t = setInterval(run, 15 * 60 * 1000);
+    return () => { on = false; clearTimeout(t0); clearInterval(t); };
   }, []);
   if (!c || !shouldShow()) return null;
   try { if (Date.now() < +(sessionStorage.getItem(HIDE_K()) || 0)) return null; } catch (e) { }

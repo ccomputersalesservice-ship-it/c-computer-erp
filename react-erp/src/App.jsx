@@ -18,6 +18,7 @@ import ArrowForwardIcon from '@mui/icons-material/ArrowForward';
 import MoreHorizIcon from '@mui/icons-material/MoreHoriz';
 import { S, store, api, ui, toast, busy, swrClear, APIC, isAdmin, isAcct, LI, LT, LANGS, LOGO, ASSET_BASE, greetWord, debounce, work, CRM_URL, remote, lastWriteAt } from './lib/core.js';
 import { UiHost, openDialog, Loading } from './lib/ui.jsx';
+import { supaOn } from './lib/supa.js';
 import { NotifBell } from './pages/WorkTasks.jsx';
 import { navStore, navItems, userMenus, go, back, setCrmBlocked, ROUTE_KEYS } from './lib/nav.js';
 import { NAV_ICON } from './lib/icons.jsx';
@@ -264,5 +265,6 @@ export default function App() {
 function prefetchLists() {
   const q = [['prod.list', { q: '', category: '', status: 'all', low: false, page: 1, size: 24 }], ['stock.list', { q: '', category: '', low: false, page: 1, tab: 'stock', mtype: '', mq: '', mpage: 1 }], ['cust.list', { q: '', page: 1 }], ['ord.list', { q: '', status: '', page: 1 }], ['quote.list', { q: '', status: '', page: 1 }]];
   if (isAcct()) return;
-  setTimeout(() => { let i = 0; const next = () => { if (i >= q.length || !S.user) return; if (Date.now() - lastWriteAt() < 120000) return; const x = q[i++]; api(x[0], x[1]).catch(() => { }).then(() => setTimeout(next, 150)); }; next(); }, 4000);
+  /* lists that the pages read from the fast database need no slow Apps Script pre-load (it only made the page you opened wait in the queue) */
+  setTimeout(() => { const q2 = supaOn() ? q.filter(x => x[0] === 'quote.list') : q; let i = 0; const next = () => { if (i >= q2.length || !S.user) return; if (Date.now() - lastWriteAt() < 120000) return; const x = q2[i++]; api(x[0], x[1]).catch(() => { }).then(() => setTimeout(next, 150)); }; next(); }, 12000);
 }

@@ -31,7 +31,7 @@ export function NotifBell() {
         openDialog('🔔 Tamara navi notification (' + fresh.length + ')', () => <Stack gap={1}>{fresh.slice(0, 8).map(x => <Paper key={x.id} variant="outlined" sx={{ p: 1 }}><Typography sx={{ fontWeight: 700 }}>{x.text}</Typography><Typography variant="caption" color="text.secondary">{x.at}</Typography></Paper>)}</Stack>,
           { maxWidth: 'xs', actions: close => <><Button onClick={() => { api('wt.read', { all: true }).then(() => load()); close(); }}>Vanchyu</Button><Button variant="contained" onClick={() => { close(); go('worktasks'); }}>Task kholo</Button></> });
       } else try { sessionStorage.setItem('ccWtLogin', '1'); } catch (e) { }
-    }, () => { }), 6000);   /* wait 6 s so the first screen loads first */
+    }, () => { }), 25000);   /* wait so the first screen loads first */
     const t = setInterval(() => { if (!document.hidden) load(); }, 300000);
     return () => { clearTimeout(first); clearInterval(t); };
   }, []);
