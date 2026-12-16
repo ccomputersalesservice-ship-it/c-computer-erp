@@ -77,7 +77,7 @@ function useStockLocal(f) {
     return () => { on = false; };
   }, [key]);
   useEffect(() => { let on = true; serLoad().then(() => { if (on) setN(x => x + 1); }).catch(() => { }); return () => { on = false; }; }, []);
-  useEffect(() => { const t = setInterval(() => { if (STK.rows && Date.now() - STK.at >= 60000) stkLoad().then(() => setN(x => x + 1)).catch(() => { }); }, 30000); return () => clearInterval(t); }, []);
+  useEffect(() => { const t = setInterval(() => { if (!document.hidden && STK.rows && Date.now() - STK.at >= 180000) stkLoad().then(() => setN(x => x + 1)).catch(() => { }); }, 60000); return () => clearInterval(t); }, []);
   return [STK.rows && STK.w === lastWriteAt() ? stkFilter(STK.rows, f) : null];
 }
 function StockTab() {

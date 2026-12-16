@@ -62,7 +62,7 @@ export default function Cash() {
   const load = async () => { const my = ++seq.current; try { const d = await api('cash.list', { month: CB.month }); if (my !== seq.current) return; if (isAcct()) hideAcct(d); CB.data = d; re(); } catch (e) { toast(e.message, 'bad'); } };
   useEffect(() => { CB.data = null; re(); load(); }, [month, k]);
   /* auto refresh every minute so staff entries show without pressing anything */
-  useEffect(() => { const t = setInterval(() => { if (document.visibilityState === 'visible') load(); }, 60000); return () => clearInterval(t); }, [month]);
+  useEffect(() => { const t = setInterval(() => { if (document.visibilityState === 'visible') load(); }, 120000); return () => clearInterval(t); }, [month]);
   /* after the owner has seen the list for a while, remember the newest entry number */
   useEffect(() => { const d = CB.data; if (!d || isAcct()) return; const mx = Math.max(0, ...d.rows.map(r => +r.n || 0)); if (!SEEN) { SEEN = mx; try { localStorage.setItem('ccCashSeen', mx); } catch (e) { } return; } const t = setTimeout(() => { try { localStorage.setItem('ccCashSeen', mx); } catch (e) { } }, 15000); return () => clearTimeout(t); }, [CB.data]);
   const d = CB.data;

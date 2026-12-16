@@ -30,8 +30,8 @@ export default function DayAlert() {
   const [c, setC] = useState(null), [, setT] = useState(0);
   useEffect(() => {
     let on = true;
-    const run = () => { if (!S.user || !shouldShow()) { setT(n => n + 1); return; } dayCounts().then(x => { if (on) setC(x); }, () => { }); };
-    run(); const t = setInterval(run, 10 * 60 * 1000);
+    const run = () => { if (document.hidden) return; if (!S.user || !shouldShow()) { setT(n => n + 1); return; } dayCounts().then(x => { if (on) setC(x); }, () => { }); };
+    run(); const t = setInterval(run, 15 * 60 * 1000);
     return () => { on = false; clearInterval(t); };
   }, []);
   if (!c || !shouldShow()) return null;
