@@ -113,7 +113,10 @@ function Pur_get_(ctx, p) {
     if (admin) { o.price = l.PurchasePrice; total += l.PurchasePrice * l.QtyReceived; }
     return o;
   });
-  var items = all_('SERIAL_REGISTER').filter(function (x) { return x.PurchaseID === h.PurchaseID; }).map(itemOut_);
+  /* items of this bill + serials made later for a quantity-only product of this bill (blank PurchaseID; shown only on the latest bill that has the product) */
+  var myPids = {}; lines.forEach(function (l) { myPids[l.productId] = 1; });
+  var laterBill = {}; all_('PURCHASE_ITEMS').forEach(function (l) { if (l.PurchaseID > h.PurchaseID && myPids[l.ProductID]) laterBill[l.ProductID] = 1; });
+  var items = all_('SERIAL_REGISTER').filter(function (x) { return x.PurchaseID === h.PurchaseID || (!x.PurchaseID && myPids[x.ProductID] && !laterBill[x.ProductID] && x.Status !== 'Deleted'); }).map(itemOut_);
   var out = { purchaseId: h.PurchaseID, vendor: h.Vendor, billNo: h.BillNo, date: h.PurchaseDate, at: h.CreatedAt || '', status: h.Status, by: h.CreatedBy, note: h.Note, hasBill: !!h.BillFileID, lines: lines, items: items };
   if (admin) out.total = total;
   return out;
