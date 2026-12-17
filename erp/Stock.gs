@@ -332,13 +332,13 @@ function Stock_serialize_(ctx, p) {
 
 // own serials for stock without serial: Admin, and the staff member named Nakul (owner's choice)
 function Stock_serializeAllowed_(ctx, p) {
-  must_(ctx.role === 'ADMIN' || /nakul/i.test(String(ctx.name || '')), 'Only Admin or Nakul can do this.');
+  must_(ctx.role === 'ADMIN' || ctx.role === 'ACCOUNTS' || /nakul/i.test(String(ctx.name || '')), 'Only Admin or Accounts (Nakul, Medam) can do this.');
   return Stock_serialize_(ctx, p);
 }
 
 // Purchase screen: "Darek piece ne serial apo" -> product becomes Item-ID tracked. Admin or Nakul (same rule as own serials).
 function Prod_trkItem_(ctx, p) {
-  must_(ctx.role === 'ADMIN' || /nakul/i.test(String(ctx.name || '')), 'Only Admin or Nakul can do this.');
+  must_(ctx.role === 'ADMIN' || ctx.role === 'ACCOUNTS' || /nakul/i.test(String(ctx.name || '')), 'Only Admin or Accounts (Nakul, Medam) can do this.');
   var pid = str_(p.productId), prod = productById_(pid);
   must_(prod, 'Product not found.');
   if (prod.TrackingType !== 'QTY') return { productId: pid, tracking: prod.TrackingType };
@@ -353,7 +353,7 @@ function Prod_trkItem_(ctx, p) {
 
 // many products at once (max 10 per call): same rules as one product; failures are listed, nothing else is touched
 function Stock_serializeMany_(ctx, p) {
-  must_(ctx.role === 'ADMIN' || /nakul/i.test(String(ctx.name || '')), 'Only Admin or Nakul can do this.');
+  must_(ctx.role === 'ADMIN' || ctx.role === 'ACCOUNTS' || /nakul/i.test(String(ctx.name || '')), 'Only Admin or Accounts (Nakul, Medam) can do this.');
   var ids = (p.productIds || []).slice(0, 10), done = [], fail = [];
   ids.forEach(function (pid) {
     try { done.push(Stock_serialize_(ctx, { productId: pid })); }
@@ -437,7 +437,7 @@ function Stock_bulkNew_(ctx, p) {
 
 // Purchase screen: fix the product NAME (photos use photo.upload, open to all staff). Admin or Nakul.
 function Prod_rename_(ctx, p) {
-  must_(ctx.role === 'ADMIN' || /nakul/i.test(String(ctx.name || '')), 'Only Admin or Nakul can do this.');
+  must_(ctx.role === 'ADMIN' || ctx.role === 'ACCOUNTS' || /nakul/i.test(String(ctx.name || '')), 'Only Admin or Accounts (Nakul, Medam) can do this.');
   var pid = str_(p.productId), nm = str_(p.name).replace(/\s+/g, ' ').trim();
   must_(nm.length >= 2 && nm.length <= 120, 'Name 2 thi 120 akshar nu rakho.');
   var prow = idx_('PRODUCT_MASTER', 'ProductID')[pid];

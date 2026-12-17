@@ -151,7 +151,7 @@ function Pur_delete_(ctx, p) {
 
 /* Edit bill header (vendor / bill no / date / note). Stock and prices are NOT touched. Admin or Nakul. */
 function Pur_edit_(ctx, p) {
-  must_(ctx.role === 'ADMIN' || /nakul/i.test(ctx.name || ''), 'Only Admin or Nakul can edit a purchase.');
+  must_(ctx.role === 'ADMIN' || ctx.role === 'ACCOUNTS' || /nakul/i.test(ctx.name || ''), 'Only Admin or Accounts (Nakul, Medam) can edit a purchase.');
   var h = idx_('PURCHASES', 'PurchaseID')[str_(p.id)];
   must_(h && h.Status !== 'Deleted', 'Purchase not found.');
   var vendor = str_(p.vendor), bill = str_(p.billNo), date = str_(p.date) || h.PurchaseDate;
@@ -180,7 +180,7 @@ function Pur_edit_(ctx, p) {
 
 /* Add more products to an existing purchase (bill edit). New lines only; old lines and stock are not touched. */
 function Pur_addLines_(ctx, p) {
-  must_(ctx.role === 'ADMIN' || /nakul/i.test(ctx.name || ''), 'Only Admin or Nakul can edit a purchase.');
+  must_(ctx.role === 'ADMIN' || ctx.role === 'ACCOUNTS' || /nakul/i.test(ctx.name || ''), 'Only Admin or Accounts (Nakul, Medam) can edit a purchase.');
   var h = idx_('PURCHASES', 'PurchaseID')[str_(p.id)];
   must_(h && h.Status !== 'Deleted' && h.Status !== 'Cancelled', 'Purchase not found.');
   var lines = p.lines || [], pmap = idx_('PRODUCT_MASTER', 'ProductID'), checked = [];

@@ -266,7 +266,7 @@ function Prod_save_(ctx, p) {
 
 /* Nakul / Admin: add a NEW product (name + category + tracking only, no prices). Never edits an existing product. */
 function Prod_quickadd_(ctx, p) {
-  must_(ctx.role === 'ADMIN' || /nakul/i.test(ctx.name || ''), 'Only Admin or Nakul can add products.');
+  must_(ctx.role === 'ADMIN' || ctx.role === 'ACCOUNTS' || /nakul/i.test(ctx.name || ''), 'Only Admin or Accounts (Nakul, Medam) can add products.');
   return Prod_create_(ctx, { name: p.name, category: p.category, trackingType: p.trackingType, reorderLevel: 0, sellPrice: 0, costPrice: 0, description: 'Created from purchase' });
 }
 

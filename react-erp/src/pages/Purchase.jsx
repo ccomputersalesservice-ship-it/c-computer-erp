@@ -29,7 +29,7 @@ export function makeOwnSerials(n, existing) {
 const purGone = new Set();
 export const purf = { q: '', status: '', page: 1 };
 
-const canEditProd = () => isAdmin() || /nakul/i.test((S.user && S.user.name) || '');
+const canEditProd = () => isAdmin() || isAcct() || /nakul/i.test((S.user && S.user.name) || '');
 function EditProd({ pid, name0, photos, onName }) {
   const [nm, setNm] = useState(name0);
   return <Stack gap={2}>
@@ -282,7 +282,7 @@ export async function openPurchase(id) {
   const _rid = rid();
   openDialog(p.purchaseId + ' · ' + p.vendor, () => <PurView p={p} a={a} pend={pend} rec={rec} />, {
     maxWidth: 'lg', actions: close => <>
-      {(a || /nakul/i.test((S.user && S.user.name) || '')) && <Button onClick={() => editPurchase(p, close)}>✏️ Edit</Button>}
+      {(a || isAcct() || /nakul/i.test((S.user && S.user.name) || '')) && <Button onClick={() => editPurchase(p, close)}>✏️ Edit</Button>}
       {a && <Button color="error" onClick={() => delPurchase(p, close)}>🗑 Delete</Button>}
       {a && p.hasBill && <Button onClick={() => viewBill(p.purchaseId)}>View bill</Button>}
       {p.items.length > 0 && <Button startIcon={<PrintIcon />} onClick={() => { close(); work(() => printItemsNow(p.items.map(i => i.itemId))); }}>{LT('printsticker')}</Button>}
