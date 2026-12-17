@@ -38,9 +38,9 @@ function EditProd({ pid, name0, photos, onName }) {
     <PhotoWidget pid={pid} photos={photos} name={nm} />
   </Stack>;
 }
-async function openEditProd(l, setLines) {
+async function openEditProd(l, setLines, direct) {
   const pr = await api('prod.get', { id: l.productId }, { loader: true });
-  openDialog('Name / Photo', () => <EditProd pid={l.productId} name0={pr.Name} photos={pr.photos || []} onName={n => setLines(ls => ls.map(x => x.productId === l.productId ? { ...x, name: n } : x))} />, { maxWidth: 'sm' });
+  openDialog('Name / Photo', () => <EditProd pid={l.productId} name0={pr.Name} photos={pr.photos || []} onName={n => direct ? setLines(() => n) : setLines(ls => ls.map(x => x.productId === l.productId ? { ...x, name: n } : x))} />, { maxWidth: 'sm' });
 }
 
 export default function Purchase({ params }) {
@@ -268,14 +268,14 @@ function editPurchase(p, closeParent) {
           <Button variant="contained" color="secondary" onClick={() => openMultiPick(v.ln.map(l => l.pid).concat(v.add.map(x => x.p.ProductID)), sel => { sel.forEach(x => v.add.push({ p: x.p, qty: x.qty, price: x.price, ser: '' })); re(); })}>☑ Ghana product ek sathe</Button></Stack>
         <Box sx={{ mt: 2 }}>
           {v.ln.map((l, i) => <Paper key={l.lineId} variant="outlined" sx={{ p: 1.5, mb: 1.2 }}>
-            <Stack direction="row" gap={1.5} alignItems="center"><Thumb id={l.pid} /><Box sx={{ flex: 1 }}><b>{l.name0}</b><br /><Chip size="small" label={lineTrkNote(l.tr)} /></Box></Stack>
+            <Stack direction="row" gap={1.5} alignItems="center"><Thumb id={l.pid} /><Box sx={{ flex: 1 }}><b>{l.name0}</b><br /><Chip size="small" label={lineTrkNote(l.tr)} /></Box><Button size="small" variant="outlined" onClick={() => work(() => openEditProd({ productId: l.pid }, fn => { l.name = fn(l.name); l.name0 = l.name; re(); }, true))}>📷 Photo / 🔍 Google</Button></Stack>
             <TextField fullWidth sx={{ mt: 1.5 }} label="Product nu naam" value={l.name} onChange={e => setL(i, 'name', e.target.value)} />
             <Stack direction={{ xs: 'column', sm: 'row' }} gap={1.5} sx={{ mt: 1.5 }}>
               <TextField fullWidth disabled label="Qty ordered" value={l.qo} /><TextField fullWidth disabled label="Qty received now" value={l.qr} />
-              <TextField fullWidth type="number" label={adm ? 'Price ₹ per piece (hal: ' + l.p0 + ')' : 'Navo price ₹ (khali = badlavu nahi)'} inputProps={{ min: 0, step: 0.01, inputMode: 'decimal' }} value={l.price} onChange={e => setL(i, 'price', e.target.value)} /></Stack>
+              <TextField fullWidth type="number" label={adm ? 'NAVO Price ₹ (hal: ' + l.p0 + ') — badalvo hoy to lakho' : 'Navo price ₹ (khali = badlavu nahi)'} inputProps={{ min: 0, step: 0.01, inputMode: 'decimal' }} value={l.price} onChange={e => setL(i, 'price', e.target.value)} /></Stack>
           </Paper>)}
           {v.add.map((x, i) => <Paper key={x.p.ProductID} variant="outlined" sx={{ p: 1.5, mb: 1.2, borderColor: '#16a34a' }}>
-            <Stack direction="row" gap={1.5} alignItems="center"><Thumb id={x.p.ProductID} /><Box sx={{ flex: 1 }}><b>{x.p.Name}</b><br /><Chip size="small" color="success" label={'NAVU · ' + lineTrkNote(x.p.TrackingType)} /></Box><IconButton color="error" onClick={() => { v.add.splice(i, 1); re(); }}><CloseIcon /></IconButton></Stack>
+            <Stack direction="row" gap={1.5} alignItems="center"><Thumb id={x.p.ProductID} /><Box sx={{ flex: 1 }}><b>{x.p.Name}</b><br /><Chip size="small" color="success" label={'NAVU · ' + lineTrkNote(x.p.TrackingType)} /></Box><Button size="small" variant="outlined" onClick={() => work(() => openEditProd({ productId: x.p.ProductID }, () => { }, true))}>📷 Photo / 🔍 Google</Button><IconButton color="error" onClick={() => { v.add.splice(i, 1); re(); }}><CloseIcon /></IconButton></Stack>
             <Stack direction={{ xs: 'column', sm: 'row' }} gap={1.5} sx={{ mt: 1.5 }}>
               <TextField fullWidth type="number" label="Qty (received)" inputProps={{ min: 1 }} value={x.qty} onChange={e => { x.qty = Math.max(1, +e.target.value || 1); re(); }} />
               <TextField fullWidth type="number" label="Price ₹ (per piece) *" inputProps={{ min: 0, step: 0.01, inputMode: 'decimal' }} value={x.price} onChange={e => { x.price = e.target.value; re(); }} /></Stack>
