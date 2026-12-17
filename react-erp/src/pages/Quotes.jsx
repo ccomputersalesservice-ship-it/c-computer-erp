@@ -278,6 +278,15 @@ const QTYPES = [   /* [label, name regex, search words, category/name regex] */
 function qChangePhoto(l) {
   const m = openDialog('Photo badlo - ' + String(l.name).slice(0, 40), () => <Stack gap={1.5} sx={{ pt: 1 }}>
     <Button variant="contained" onClick={() => work(async () => { const f = await pickFile(false); if (!f) return; const du = await shrinkImage(f, 220, 0.7); qPhSet(l.name, du); m.close(); reQ(); toast('Photo badli', 'ok'); })}>Mara phone / computer no photo</Button>
+    <Typography variant="caption" fontWeight={700}>Athva Google ma thi photo:</Typography>
+    <Button variant="outlined" onClick={() => window.open('https://www.google.com/search?tbm=isch&q=' + encodeURIComponent(String(l.name).replace(/\s+/g, ' ').trim()), '_blank', 'noopener')}>🔍 Google ma photo shodho (navo tab khule)</Button>
+    <Box tabIndex={0} contentEditable suppressContentEditableWarning onInput={e => { e.currentTarget.innerHTML = ''; }}
+      onPaste={e => { e.preventDefault(); const cd = e.clipboardData; const it = Array.from(cd.items || []).find(x => x.kind === 'file' && /^image\//.test(x.type)); const txt = (cd.getData('text/plain') || '').trim();
+        if (it) { const f = it.getAsFile(); return work(async () => { const du = await shrinkImage(f, 220, 0.7); qPhSet(l.name, du); m.close(); reQ(); toast('Photo badli', 'ok'); }); }
+        if (/^https?:\/\//i.test(txt)) { return work(async () => { try { const r = await fetch(txt); const b = await r.blob(); if (!/^image\//.test(b.type)) throw 0; const du = await shrinkImage(b, 220, 0.7); qPhSet(l.name, du); m.close(); reQ(); toast('Photo badli', 'ok'); } catch (er) { toast('Aa link thi photo nathi aavti. Google ma photo par right click > Copy image karo, pachi aa box ma Paste karo.', 'bad'); } }); }
+        toast('Photo malyo nahi. Google ma photo par right click > Copy image karo.', 'bad'); }}
+      sx={{ border: '2px dashed #1f6feb', borderRadius: 2, p: 1.5, minHeight: 52, textAlign: 'center', color: '#64748b', outline: 'none', '&:focus': { borderColor: '#16a34a', background: '#f0fdf4' }, '&:empty:before': { content: '"Ahi dabavo, pachi Ctrl+V (Paste). Google ma photo par right click > Copy image."' } }} />
+    <Typography variant="caption" color="text.secondary">Phone par: Google ma photo dabavi rakho > Save image, pachi upar na "Mara phone no photo" thi select karo.</Typography>
     <Typography variant="caption" fontWeight={700}>Athva Products mathi photo:</Typography>
     <ProductPicker placeholder="Product shodho" onPick={p => work(async () => { await loadThumbs([p.ProductID]); if (!S.thumbs[p.ProductID]) return toast('Aa product ma photo nathi', 'bad'); qPhSet(l.name, p.ProductID); m.close(); reQ(); toast('Photo badli', 'ok'); })} />
     <Button variant="outlined" color="inherit" onClick={() => { qPhDel(l.name); m.close(); reQ(); }}>Photo kadhi nakho (icon pachi)</Button></Stack>, { maxWidth: 'sm' });
