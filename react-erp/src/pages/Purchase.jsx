@@ -244,31 +244,55 @@ async function delPurchase(p, after) {
   work(async () => { await api('pur.delete', { id: p.purchaseId }, { rid: rid() }); toast('Purchase delete thayu', 'ok'); purGone.add(p.purchaseId); if (after) after(); if (S.route === 'purchase') refresh(); });
 }
 function editPurchase(p, closeParent) {
-  const v = { vendor: p.vendor, billNo: p.billNo, date: String(p.date || '').slice(0, 10), note: p.note || '', ln: p.lines.map(l => ({ lineId: l.lineId, pid: l.productId, name: l.name, name0: l.name, price: '', p0: l.price, qr: l.qtyReceived, qo: l.qtyOrdered, tr: l.tracking })), add: [] };
-  const pickAdd = (pr) => { const all = v.ln.map(l => l.pid).concat(v.add.map(x => x.p.ProductID)); if (all.includes(pr.ProductID)) return toast('Product already in list', ''); v.add.push({ p: pr, qty: 1, price: '', ser: '' }); };
+  const gm = String(p.note || '').match(/\[GST:[^\]]*(included|extra|alag)[^\]]*\]/i);
+  const v = { vendor: p.vendor, billNo: p.billNo, date: String(p.date || '').slice(0, 10), note: String(p.note || '').replace(/\[GST:[^\]]*\]/g, '').trim(), gst: gm ? (/included/i.test(gm[0]) ? 'included' : 'extra') : '', bills: [], ln: p.lines.map(l => ({ lineId: l.lineId, pid: l.productId, name: l.name, name0: l.name, price: '', p0: l.price, qr: l.qtyReceived, qo: l.qtyOrdered, tr: l.tracking })), add: [] };
   const adm = isAdmin();
-  const Body = () => { const [, setN] = useState(0); const set = (k, x) => { v[k] = x; setN(n => n + 1); }; const setL = (i, k, x) => { v.ln[i][k] = x; setN(n => n + 1); };
-    return <Stack gap={2} sx={{ pt: 1 }}><TextField label="Vendor *" value={v.vendor} onChange={e => set('vendor', e.target.value)} /><TextField label="Bill No. *" value={v.billNo} onChange={e => set('billNo', e.target.value)} /><TextField type="date" label="Date" InputLabelProps={{ shrink: true }} value={v.date} onChange={e => set('date', e.target.value)} /><TextField label="Note" value={v.note} onChange={e => set('note', e.target.value)} />
-      <Typography fontWeight={800}>Products</Typography>
-      {v.ln.map((l, i) => <Paper key={l.lineId} variant="outlined" sx={{ p: 1.5 }}><Stack gap={1.5}>
-        <Stack direction="row" gap={1.5} alignItems="center"><Thumb id={l.pid} /><Box sx={{ flex: 1 }}><b>{l.name0}</b><br /><Chip size="small" label={'Qty received ' + l.qr + ' / ordered ' + l.qo} /></Box></Stack>
-        <TextField label="Product nu naam" value={l.name} onChange={e => setL(i, 'name', e.target.value)} />
-        <TextField type="number" label={adm ? 'Purchase price (hal: ' + l.p0 + ')' : 'Navo purchase price (khali = badlavu nahi)'} value={l.price} onChange={e => setL(i, 'price', e.target.value)} />
-      </Stack></Paper>)}
-      <Typography variant="caption" color="text.secondary">Junu qty badlatu nathi (stock safe). Navi product upar thi add karo. Price khali rakho to junu j rahese.</Typography>
-      <Typography fontWeight={800} sx={{ mt: 1 }}>➕ Aa bill ma navi product umero</Typography>
-      <ProductPicker placeholder="Product shodho athva barcode scan karo (add karva)" onPick={pr => { pickAdd(pr); setN(n => n + 1); }} />
-      {v.add.map((x, i) => <Paper key={x.p.ProductID} variant="outlined" sx={{ p: 1.5, borderColor: '#16a34a' }}><Stack gap={1}>
-        <Stack direction="row" alignItems="center" gap={1.5}><Thumb id={x.p.ProductID} /><Typography fontWeight={700} sx={{ flex: 1 }}>{x.p.Name}</Typography><IconButton size="small" onClick={() => { v.add.splice(i, 1); setN(n => n + 1); }}><CloseIcon fontSize="small" /></IconButton></Stack>
-        <Stack direction="row" gap={1}><TextField size="small" type="number" label="Qty" value={x.qty} onChange={e => { x.qty = Math.max(1, +e.target.value || 1); setN(n => n + 1); }} sx={{ width: 90 }} />
-          <TextField size="small" type="number" label="Purchase price *" value={x.price} onChange={e => { x.price = e.target.value; setN(n => n + 1); }} sx={{ flex: 1 }} /></Stack>
-        {x.p.TrackingType !== 'QTY' && <TextField size="small" multiline minRows={2} label={x.p.TrackingType === 'SERIAL' ? 'Serial number (' + x.qty + ', dareke navi line ma) *' : 'Serial (marji, khali rakho to auto)'} value={x.ser} onChange={e => { x.ser = e.target.value; setN(n => n + 1); }} />}
-      </Stack></Paper>)}
-      <Button variant="contained" color="secondary" onClick={() => openMultiPick(v.ln.map(l => l.pid).concat(v.add.map(x => x.p.ProductID)), sel => { sel.forEach(x => v.add.push({ p: x.p, qty: x.qty, price: x.price, ser: '' })); setN(n => n + 1); })}>☑ Ghana product ek sathe</Button>
-      {v.add.length > 0 && <Typography variant="caption" color="#15803d">Save dabavta aa {v.add.length} product stock ma aavi jase.</Typography>}
+  const pickAdd = pr => { const all = v.ln.map(l => l.pid).concat(v.add.map(x => x.p.ProductID)); if (all.includes(pr.ProductID)) return toast('Product already in list', ''); v.add.push({ p: pr, qty: 1, price: '', ser: '' }); };
+  const Body = () => { const [, setN] = useState(0); const re = () => setN(n => n + 1); const set = (k, x) => { v[k] = x; re(); }; const setL = (i, k, x) => { v.ln[i][k] = x; re(); };
+    const addBills = async fs => { for (const f of fs) { if (p.hasBill ? false : false) break; try { const url = await readBillFile(f); v.bills.push({ name: f.name || 'bill', dataUrl: url, pdf: /^data:application\/pdf/.test(url) }); } catch (e) { toast(e.message, 'bad'); } } re(); };
+    const tot = adm ? 'Naya product total: ' + inr(v.add.reduce((s2, x) => s2 + (+x.qty || 0) * (+x.price || 0), 0)) : 'Naya product: ' + v.add.length;
+    return <Stack gap={2} sx={{ pt: 1 }}>
+      <Card variant="outlined"><CardContent><Stack gap={2}>
+        <Stack direction={{ xs: 'column', sm: 'row' }} gap={2}><TextField fullWidth label="Vendor *" value={v.vendor} onChange={e => set('vendor', e.target.value)} /><TextField fullWidth label="Bill No. *" value={v.billNo} onChange={e => set('billNo', e.target.value)} /><TextField fullWidth type="date" label="Date" InputLabelProps={{ shrink: true }} value={v.date} onChange={e => set('date', e.target.value)} /></Stack>
+        <Typography variant="subtitle2">Bill - photo or PDF (junu bill rahese, navu add thase)</Typography>
+        <Stack direction="row" gap={1} flexWrap="wrap">
+          <Button variant="contained" startIcon={<ImageIcon />} onClick={async () => { const fs = await pickFiles(false); if (fs.length) work(() => addBills(fs)); }}>Choose bill files (photo / PDF)</Button>
+          <Button variant="outlined" startIcon={<CameraAltIcon />} onClick={async () => { const fs = await pickFiles(true); if (fs.length) work(() => addBills(fs)); }}>Camera</Button>
+          {adm && p.hasBill && <Button variant="outlined" color="inherit" onClick={() => viewBill(p.purchaseId)}>👁 Junu bill jovo</Button>}
+        </Stack>
+        <Stack direction="row" gap={1} flexWrap="wrap">{v.bills.map((b, i) => <Chip key={i} label={(b.pdf ? '📄 ' : '🖼️ ') + b.name} onDelete={() => { v.bills.splice(i, 1); re(); }} />)}</Stack>
+      </Stack></CardContent></Card>
+      <Card variant="outlined"><CardContent>
+        <Typography variant="h6" fontWeight={800} sx={{ mb: 1 }}>Products</Typography>
+        <Stack direction={{ xs: 'column', sm: 'row' }} gap={1} alignItems={{ sm: 'center' }}><ProductPicker placeholder="Search product or scan barcode to add" onPick={pr => { pickAdd(pr); re(); }} />
+          <Button variant="contained" color="secondary" onClick={() => openMultiPick(v.ln.map(l => l.pid).concat(v.add.map(x => x.p.ProductID)), sel => { sel.forEach(x => v.add.push({ p: x.p, qty: x.qty, price: x.price, ser: '' })); re(); })}>☑ Ghana product ek sathe</Button></Stack>
+        <Box sx={{ mt: 2 }}>
+          {v.ln.map((l, i) => <Paper key={l.lineId} variant="outlined" sx={{ p: 1.5, mb: 1.2 }}>
+            <Stack direction="row" gap={1.5} alignItems="center"><Thumb id={l.pid} /><Box sx={{ flex: 1 }}><b>{l.name0}</b><br /><Chip size="small" label={lineTrkNote(l.tr)} /></Box></Stack>
+            <TextField fullWidth sx={{ mt: 1.5 }} label="Product nu naam" value={l.name} onChange={e => setL(i, 'name', e.target.value)} />
+            <Stack direction={{ xs: 'column', sm: 'row' }} gap={1.5} sx={{ mt: 1.5 }}>
+              <TextField fullWidth disabled label="Qty ordered" value={l.qo} /><TextField fullWidth disabled label="Qty received now" value={l.qr} />
+              <TextField fullWidth type="number" label={adm ? 'Price ₹ per piece (hal: ' + l.p0 + ')' : 'Navo price ₹ (khali = badlavu nahi)'} inputProps={{ min: 0, step: 0.01, inputMode: 'decimal' }} value={l.price} onChange={e => setL(i, 'price', e.target.value)} /></Stack>
+          </Paper>)}
+          {v.add.map((x, i) => <Paper key={x.p.ProductID} variant="outlined" sx={{ p: 1.5, mb: 1.2, borderColor: '#16a34a' }}>
+            <Stack direction="row" gap={1.5} alignItems="center"><Thumb id={x.p.ProductID} /><Box sx={{ flex: 1 }}><b>{x.p.Name}</b><br /><Chip size="small" color="success" label={'NAVU · ' + lineTrkNote(x.p.TrackingType)} /></Box><IconButton color="error" onClick={() => { v.add.splice(i, 1); re(); }}><CloseIcon /></IconButton></Stack>
+            <Stack direction={{ xs: 'column', sm: 'row' }} gap={1.5} sx={{ mt: 1.5 }}>
+              <TextField fullWidth type="number" label="Qty (received)" inputProps={{ min: 1 }} value={x.qty} onChange={e => { x.qty = Math.max(1, +e.target.value || 1); re(); }} />
+              <TextField fullWidth type="number" label="Price ₹ (per piece) *" inputProps={{ min: 0, step: 0.01, inputMode: 'decimal' }} value={x.price} onChange={e => { x.price = e.target.value; re(); }} /></Stack>
+            {x.p.TrackingType !== 'QTY' && <TextField fullWidth multiline minRows={2} sx={{ mt: 1.5 }} label={x.p.TrackingType === 'SERIAL' ? 'Serial numbers (one per line) — ' + splitSerials(x.ser).length + ' / ' + x.qty : 'Manufacturer serials (optional, one per line)'} value={x.ser} onChange={e => { x.ser = e.target.value; re(); }} />}
+          </Paper>)}
+        </Box>
+        <Typography variant="caption" color="text.secondary">Junu qty badlatu nathi (stock safe). Navi product upar thi add karo.</Typography>
+      </CardContent></Card>
+      <Card variant="outlined"><CardContent><Stack gap={2}>
+        <TextField select label="Price ma GST included che?" value={v.gst} onChange={e => set('gst', e.target.value)}><MenuItem value="">- pasand karo -</MenuItem><MenuItem value="included">Yes - GST included</MenuItem><MenuItem value="extra">No - GST alag (extra)</MenuItem></TextField>
+        <TextField label="Note" value={v.note} onChange={e => set('note', e.target.value)} />
+        <Typography fontWeight={800}>{tot}{v.add.length > 0 && ' — Save dabavta aa ' + v.add.length + ' product stock ma aavi jase.'}</Typography>
+      </Stack></CardContent></Card>
     </Stack>; };
-  openDialog('Bill edit: ' + p.purchaseId, () => <Body />, { maxWidth: 'md', actions: close => <><Button color="inherit" onClick={close}>Cancel</Button><Button variant="contained" onClick={() => work(async () => {
-    await api('pur.edit', { id: p.purchaseId, vendor: v.vendor, billNo: v.billNo, date: v.date, note: v.note, lines: v.ln.filter(l => +l.price > 0).map(l => ({ lineId: l.lineId, price: +l.price })) }, { rid: rid() });
+  openDialog('Bill edit: ' + p.purchaseId, () => <Body />, { maxWidth: 'lg', actions: close => <><Button color="inherit" onClick={close}>Cancel</Button><Button variant="contained" color="success" size="large" sx={{ fontWeight: 800, px: 4 }} startIcon={<SaveIcon />} onClick={() => work(async () => {
+    const note = [v.note, v.gst ? '[GST: price ma ' + v.gst + ']' : ''].filter(Boolean).join(' ');
+    await api('pur.edit', { id: p.purchaseId, vendor: v.vendor, billNo: v.billNo, date: v.date, note, bills: v.bills.map(b => ({ dataUrl: b.dataUrl })), lines: v.ln.filter(l => +l.price > 0).map(l => ({ lineId: l.lineId, price: +l.price })) }, { rid: rid() });
     if (v.add.length) {
       for (const x of v.add) if (!(+x.price > 0)) throw new Error(x.p.Name + ': purchase price lakho.');
       const ra = await api('pur.addlines', { id: p.purchaseId, lines: v.add.map(x => ({ productId: x.p.ProductID, qty: +x.qty, price: +x.price, serials: splitSerials(x.ser) })) }, { rid: rid() });

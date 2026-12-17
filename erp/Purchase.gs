@@ -163,6 +163,16 @@ function Pur_edit_(ctx, p) {
     must_(!(x.Vendor.toLowerCase() === vendor.toLowerCase() && x.BillNo.toLowerCase() === bill.toLowerCase()), 'This vendor + bill number already exists (' + x.PurchaseID + ').');
   });
   h.Vendor = vendor; h.BillNo = bill; h.PurchaseDate = date; h.Note = str_(p.note).slice(0, 200);
+  /* optional: add more bill photo / PDF files (old files are kept) */
+  var nb = (p.bills || []).filter(function (x) { return x && x.dataUrl; });
+  if (nb.length) {
+    var have = h.BillFileID ? String(h.BillFileID).split(',').filter(Boolean) : [];
+    must_(have.length + nb.length <= 6, 'Maximum 6 bill files.');
+    var nparts = nb.map(function (x) { return billParts_(x.dataUrl); });
+    var bfolder = DriveApp.getFolderById(prop_('BILLS_FOLDER')), nids = [];
+    nparts.forEach(function (bp, i) { nids.push(bfolder.createFile(Utilities.newBlob(Utilities.base64Decode(bp.b64), bp.mime, 'bill_' + Date.now() + '_e' + (i + 1) + bp.ext)).getId()); });
+    h.BillFileID = have.concat(nids).join(',');
+  }
   save_('PURCHASES', h);
   /* optional new price per line (stock is never touched). Blank / 0 = leave as is. */
   var lmap = idx_('PURCHASE_ITEMS', 'LineID'), pmap2 = idx_('PRODUCT_MASTER', 'ProductID'), allL = all_('PURCHASE_ITEMS');
