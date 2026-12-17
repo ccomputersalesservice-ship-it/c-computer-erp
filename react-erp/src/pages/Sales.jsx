@@ -127,18 +127,20 @@ export async function openOrder(id) {
   const needAssign = o.status === 'Pending' && o.lines.some(l => l.tracking !== 'QTY' && !l.itemId);
   const free = {};
   if (needAssign) { for (const l of o.lines) if (l.tracking !== 'QTY' && !l.itemId) { try { free[l.productId] = await freeItems(l.productId); } catch (e) { free[l.productId] = []; } } }
-  const v = { price: {}, assign: {} }; o.lines.forEach(l => { v.price[l.lineId] = l.unitPrice ? l.unitPrice : ''; });
+  const v = { price: {}, assign: {}, qty: {} }; o.lines.forEach(l => { v.price[l.lineId] = l.unitPrice ? l.unitPrice : ''; v.qty[l.lineId] = l.qty; });
+  const canQty = (isAdmin() || isAcct()) && ['Pending', 'Reserved', 'Processing', 'Ready'].includes(o.status);
   const _rid = rid();
   const after = close => { close(); S.thumbs = {}; if (S.route === 'sales' || S.route === 'dash') refresh(); };
   const setStatus = async (st, close) => {
     if (['Cancelled', 'Delivered', 'Returned'].includes(st) && !(await confirmBox(`${st}: ${o.orderId}?`))) return;
     work(async () => { await api('ord.status', { orderId: o.orderId, status: st, assign: v.assign, note: '' }, { rid: _rid + st }); toast(o.orderId + ' → ' + st, 'ok'); after(close); });
   };
-  openDialog(<>{o.orderId} <Pill s={o.status} /></>, () => <OrderView o={o} v={v} needAssign={needAssign} free={free} />, {
+  openDialog(<>{o.orderId} <Pill s={o.status} /></>, () => <OrderView o={o} v={v} needAssign={needAssign} free={free} canQty={canQty} />, {
     maxWidth: 'lg', actions: close => <>
       {seesPrice() && o.status !== 'Cancelled' && <>
         <Button variant="contained" sx={{ bgcolor: '#16a34a' }} onClick={() => work(() => docPdfWa(invoiceHtml(o), ((o.customer || {}).name ? o.customer.name + ' - ' : '') + 'Invoice ' + o.orderId, (o.customer || {}).mobile, `Namaste ${(o.customer || {}).name || ''}, C COMPUTER thi tamaru bill (${o.orderId}) mokli chhe. Total ₹${Math.round(+o.total || 0)}. Aabhar! – C COMPUTER, 8160088439`))}>📲 WhatsApp PDF</Button>
         <Button variant="contained" sx={{ bgcolor: '#0b1f4b', color: '#f5b800' }} onClick={() => printInvoice(o)}>🖨 Print Invoice (A4)</Button>
+      {canQty && <Button variant="contained" color="warning" onClick={() => work(async () => { const lines = o.lines.filter(l => l.tracking === 'QTY' && +v.qty[l.lineId] !== +l.qty).map(l => ({ lineId: l.lineId, qty: +v.qty[l.lineId] })); if (!lines.length) return toast('Qty badli nathi', 'bad'); await api('ord.qty', { orderId: o.orderId, lines }, { rid: _rid + 'Q' + Date.now() }); toast('Qty saved', 'ok'); after(close); })}>✏️ Save qty</Button>}
         <Button variant="contained" color="success" startIcon={<SaveIcon />} onClick={() => work(async () => { const lines = o.lines.map(l => ({ lineId: l.lineId, unitPrice: v.price[l.lineId] === '' ? 0 : +v.price[l.lineId] })); await api('ord.price', { orderId: o.orderId, lines }, { rid: _rid + 'P' + Date.now() }); toast('Price saved', 'ok'); after(close); })}>Save price</Button>
       </>}
       {(isAcct() ? [] : o.next).length ? (isAcct() ? [] : o.next).map(s => <Button key={s} variant="contained" color={s === 'Cancelled' ? 'error' : s === 'Delivered' ? 'success' : 'inherit'} onClick={() => setStatus(s, close)}>{LI(STAT_KEY[s])}</Button>) : <Typography variant="body2" color="text.secondary">No further status change</Typography>}
@@ -146,14 +148,14 @@ export async function openOrder(id) {
     </>
   });
 }
-function OrderView({ o, v, needAssign, free }) {
+function OrderView({ o, v, needAssign, free, canQty }) {
   const [, setN] = useState(0);
-  const tot = o.lines.reduce((a, l) => a + (+v.price[l.lineId] || 0) * (+l.qty || 0), 0);
+  const tot = o.lines.reduce((a, l) => a + (+v.price[l.lineId] || 0) * (+(canQty && l.tracking === 'QTY' ? v.qty[l.lineId] : l.qty) || 0), 0);
   return <>
     <Grid cols={4} sx={{ mb: 2 }}><Stat label={LT('customers')} value={<span style={{ fontSize: 15 }}>{o.customer.name}</span>} /><Stat label={LT('mobile')} value={<span style={{ fontSize: 15 }}>{o.customer.mobile}</span>} /><Stat label={LT('date')} value={<span style={{ fontSize: 15 }}>{dtm(o.date, o.at)}</span>} /><Stat label="Staff" value={<span style={{ fontSize: 15 }}>{o.staff}</span>} /></Grid>
     <DataTable rows={o.lines} cols={[{ h: '', k: l => <Thumb id={l.productId} /> }, { h: LT('products'), k: l => <><b>{l.name}</b><br /><small>{l.model}</small></> },
       { h: LT('serialno') + ' / ID', k: l => l.tracking === 'QTY' ? '-' : l.itemId ? <>{l.serial || l.itemId}<br /><small>{l.itemId}</small></> : needAssign ? <TextField select size="small" sx={{ minWidth: 160 }} value={v.assign[l.lineId] || ''} onChange={e => { v.assign[l.lineId] = e.target.value; setN(n => n + 1); }}><MenuItem value="">-- choose --</MenuItem>{(free[l.productId] || []).map(f => <MenuItem key={f.itemId} value={f.itemId}>{f.serial || f.itemId}</MenuItem>)}</TextField> : '-' },
-      { h: LT('qty'), k: l => nf(l.qty), align: 'right' }].concat(seesPrice() ? [{ h: LT('price') + ' ₹', k: l => <TextField size="small" type="number" sx={{ width: 120 }} inputProps={{ min: 0, step: 0.01, inputMode: 'decimal', style: { textAlign: 'right' } }} value={v.price[l.lineId]} placeholder={l.suggested ? String(l.suggested) : 'price'} onChange={e => { v.price[l.lineId] = e.target.value; setN(n => n + 1); }} />, align: 'right' }] : [])} />
+      { h: LT('qty'), k: l => canQty && l.tracking === 'QTY' ? <TextField size="small" type="number" sx={{ width: 90 }} inputProps={{ min: 1, step: 1, inputMode: 'numeric', style: { textAlign: 'right' } }} value={v.qty[l.lineId]} onChange={e => { v.qty[l.lineId] = e.target.value; setN(n => n + 1); }} /> : nf(l.qty), align: 'right' }].concat(seesPrice() ? [{ h: LT('price') + ' ₹', k: l => <TextField size="small" type="number" sx={{ width: 120 }} inputProps={{ min: 0, step: 0.01, inputMode: 'decimal', style: { textAlign: 'right' } }} value={v.price[l.lineId]} placeholder={l.suggested ? String(l.suggested) : 'price'} onChange={e => { v.price[l.lineId] = e.target.value; setN(n => n + 1); }} />, align: 'right' }] : [])} />
     {seesPrice() ? <Typography align="right" variant="h6" fontWeight={800} sx={{ mt: 1 }}>{LT('total')}: {inr(tot)}</Typography> : <Alert severity="info" sx={{ mt: 1 }}>Price will be added by Accounts.</Alert>}
     {o.note && <Note>{o.note}</Note>}
   </>;

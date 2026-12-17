@@ -216,6 +216,38 @@ function Ord_price_(ctx, p) {
   return { orderId: o.OrderID, total: total };
 }
 
+// Admin or Accounts changes the QUANTITY of a quantity-type line on an open order (Pending / Reserved / Processing / Ready).
+// If the order holds stock, only the difference is reserved or released, so stock stays correct. Serial/item lines are always 1 and cannot change.
+function Ord_qty_(ctx, p) {
+  var o = idx_('SALES_ORDERS', 'OrderID')[str_(p.orderId)];
+  must_(o, 'Order not found.');
+  must_(o.Status === 'Pending' || HOLDING[o.Status], 'Qty can be changed only on an open order (not ' + o.Status + ').');
+  var lines = all_('SALES_ITEMS').filter(function (l) { return l.OrderID === o.OrderID; }), by = {};
+  lines.forEach(function (l) { by[l.LineID] = l; });
+  var given = p.lines || [], pmap = idx_('PRODUCT_MASTER', 'ProductID'), changes = [];
+  must_(given.length >= 1, 'Nothing to change.');
+  given.forEach(function (g) {
+    var l = by[str_(g.lineId)]; must_(l, 'Line not found.');
+    var prod = pmap[l.ProductID] || {};
+    must_(prod.TrackingType === 'QTY', (prod.Name || 'This item') + ': serial / item lines are always qty 1. Remove it and add again if needed.');
+    var nq = Math.floor(num_(g.qty)); must_(nq >= 1 && nq <= 100000, 'Enter a valid quantity (1 or more).');
+    var oq = Math.floor(num_(l.Qty));
+    if (nq !== oq) changes.push({ l: l, nq: nq, oq: oq });
+  });
+  must_(changes.length, 'Quantity is not changed.');
+  changes.forEach(function (c) {
+    if (HOLDING[o.Status]) {
+      if (c.nq > c.oq) stockOp_(ctx, { pid: c.l.ProductID, type: 'RESERVE', qty: c.nq - c.oq, ref: o.OrderID, note: 'qty edit ' + c.oq + '->' + c.nq });
+      else stockOp_(ctx, { pid: c.l.ProductID, type: 'RELEASE', qty: c.oq - c.nq, ref: o.OrderID, note: 'qty edit ' + c.oq + '->' + c.nq });
+    }
+    c.l.Qty = c.nq; save_('SALES_ITEMS', c.l);
+  });
+  var total = 0; lines.forEach(function (l) { total += num_(l.Qty) * num_(l.UnitPrice); });
+  o.Total = total; o.UpdatedAt = now_(); save_('SALES_ORDERS', o);
+  audit_(ctx, 'ORDER_QTY', 'ORDER', o.OrderID, changes.map(function (c) { return c.l.LineID + ' ' + c.oq + '->' + c.nq; }).join(', '));
+  return { orderId: o.OrderID, total: total };
+}
+
 /* ---------- POS sale -> monthly STAFF SHEET (day tab, CUSTOMER SALES rows 6-25). Columns are found by their header (row 5), so moving columns is safe. Only fills an EMPTY row, never overwrites. ---------- */
 var SS_MON_ = ['JANUARY', 'FEBRUARY', 'MARCH', 'APRIL', 'MAY', 'JUNE', 'JULY', 'AUGUST', 'SEPTEMBER', 'OCTOBER', 'NOVEMBER', 'DECEMBER'];
 function staffSheetId_(d) {
