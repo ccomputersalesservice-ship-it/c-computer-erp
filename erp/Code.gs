@@ -124,7 +124,7 @@ function doPost(e) {
 }
 function include(name) { return HtmlService.createHtmlOutputFromFile(name).getContent(); }
 
-var ACCT_OK = { 'brec.ai': 1, 'brec.list': 1, 'brec.get': 1, 'brec.photo': 1, 'brec.hisab': 1, 'brec.setphoto': 1, 'sheet.sales': 1, 'cash.list': 1, 'cash.add': 1, 'cash.transfer': 1, 'prod.rename': 1, 'stock.trkitem': 1, 'stock.serialize': 1, 'stock.serializemany': 1, 'stock.syncreq': 1, 'logout': 1, 'bootstrap': 1, 'changePin': 1, 'ord.list': 1, 'ord.get': 1, 'ord.price': 1, 'ord.qty': 1, 'ord.edit': 1, 'prod.quick': 1, 'serial.free': 1, 'serial.list': 1, 'serial.item': 1, 'serial.photo': 1, 'scan': 1, 'cust.search': 1, 'cust.list': 1, 'photo.thumbs': 1, 'photo.full': 1, 'photo.upload': 1, 'prod.quickadd': 1, 'pur.edit': 1, 'pur.addlines': 1, 'pur.list': 1, 'pur.get': 1, 'pur.create': 1, 'pur.receive': 1, 'pur.scan': 1, 'print.data': 1, 'print.log': 1, 'print.history': 1, 'tor.list': 1, 'tor.save': 1, 'tor.status': 1, 'wt.list': 1, 'wt.status': 1, 'wt.comment': 1, 'wt.detail': 1, 'wt.photo.add': 1, 'wt.photo.full': 1, 'wt.notes': 1, 'wt.read': 1 };
+var ACCT_OK = { 'brec.ai': 1, 'brec.list': 1, 'brec.get': 1, 'brec.photo': 1, 'brec.hisab': 1, 'brec.setphoto': 1, 'sheet.sales': 1, 'cash.list': 1, 'cash.add': 1, 'cash.transfer': 1, 'prod.rename': 1, 'stock.trkitem': 1, 'stock.serialize': 1, 'stock.serializemany': 1, 'stock.syncreq': 1, 'logout': 1, 'bootstrap': 1, 'changePin': 1, 'ord.list': 1, 'ord.get': 1, 'ord.price': 1, 'ord.qty': 1, 'ord.edit': 1, 'prod.quick': 1, 'serial.free': 1, 'serial.list': 1, 'serial.item': 1, 'serial.photo': 1, 'scan': 1, 'cust.search': 1, 'cust.list': 1, 'photo.thumbs': 1, 'photo.full': 1, 'photo.upload': 1, 'prod.quickadd': 1, 'pur.edit': 1, 'pur.addlines': 1, 'pur.list': 1, 'pur.get': 1, 'pur.bill': 1, 'pur.delete': 1, 'pur.create': 1, 'pur.receive': 1, 'pur.scan': 1, 'print.data': 1, 'print.log': 1, 'print.history': 1, 'tor.list': 1, 'tor.save': 1, 'tor.status': 1, 'wt.list': 1, 'wt.status': 1, 'wt.comment': 1, 'wt.detail': 1, 'wt.photo.add': 1, 'wt.photo.full': 1, 'wt.notes': 1, 'wt.read': 1 };
 // ---------- API router ----------
 // r: PUBLIC | USER (admin + staff) | ADMIN ; w: write action (takes lock)
 function routes_() {
@@ -191,8 +191,8 @@ function routes_() {
     'pur.get':        { r: 'USER',   f: Pur_get_ },
     'pur.create':     { r: 'USER',   w: true, f: Pur_create_ },
     'pur.receive':    { r: 'USER',   w: true, f: Pur_receive_ },
-    'pur.bill':       { r: 'ADMIN',  f: Pur_bill_ },
-    'pur.delete':     { r: 'ADMIN',  w: true, f: Pur_delete_ },
+    'pur.bill':       { r: 'ACCT',   f: Pur_bill_ },
+    'pur.delete':     { r: 'ACCT',   w: true, f: Pur_delete_ },
     'pur.edit':       { r: 'USER',   w: true, f: Pur_edit_ },
     'pur.addlines':   { r: 'USER',   w: true, f: Pur_addLines_ },
     'serial.photo':   { r: 'USER',   f: Serial_photo_ },

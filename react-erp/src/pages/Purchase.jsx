@@ -258,7 +258,7 @@ function editPurchase(p, closeParent) {
         <Stack direction="row" gap={1} flexWrap="wrap">
           <Button variant="contained" startIcon={<ImageIcon />} onClick={async () => { const fs = await pickFiles(false); if (fs.length) work(() => addBills(fs)); }}>Choose bill files (photo / PDF)</Button>
           <Button variant="outlined" startIcon={<CameraAltIcon />} onClick={async () => { const fs = await pickFiles(true); if (fs.length) work(() => addBills(fs)); }}>Camera</Button>
-          {isAd && p.hasBill && <Button variant="outlined" color="inherit" onClick={() => viewBill(p.purchaseId)}>👁 Junu bill jovo</Button>}
+          {adm && p.hasBill && <Button variant="outlined" color="inherit" onClick={() => viewBill(p.purchaseId)}>👁 Junu bill jovo</Button>}
         </Stack>
         <Stack direction="row" gap={1} flexWrap="wrap">{v.bills.map((b, i) => <Chip key={i} label={(b.pdf ? '📄 ' : '🖼️ ') + b.name} onDelete={() => { v.bills.splice(i, 1); re(); }} />)}</Stack>
       </Stack></CardContent></Card>
@@ -318,8 +318,8 @@ export async function openPurchase(id) {
   openDialog(p.purchaseId + ' · ' + p.vendor, close => <PurView p={p} a={a} pend={pend} rec={rec} close={close} />, {
     maxWidth: 'lg', actions: close => <>
       {(a || isAcct() || /nakul/i.test((S.user && S.user.name) || '')) && <Button onClick={() => editPurchase(p, close)}>✏️ Edit</Button>}
-      {isAdmin() && <Button color="error" onClick={() => delPurchase(p, close)}>🗑 Delete</Button>}
-      {isAdmin() && p.hasBill && <Button onClick={() => viewBill(p.purchaseId)}>View bill</Button>}
+      {(isAdmin() || isAcct()) && <Button color="error" onClick={() => delPurchase(p, close)}>🗑 Delete</Button>}
+      {(isAdmin() || isAcct()) && p.hasBill && <Button onClick={() => viewBill(p.purchaseId)}>View bill</Button>}
       {p.items.length > 0 && <Button startIcon={<PrintIcon />} onClick={() => { close(); work(() => printItemsNow(p.items.map(i => i.itemId))); }}>{LT('printsticker')}</Button>}
       {pend.length > 0 && <Button variant="contained" color="success" onClick={() => work(async () => {
         const lines = pend.map(l => ({ lineId: l.lineId, qty: +rec[l.lineId].qty, serials: l.tracking !== 'QTY' ? splitSerials(rec[l.lineId].ser) : [] })).filter(l => l.qty > 0);
