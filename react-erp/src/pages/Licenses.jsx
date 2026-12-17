@@ -32,6 +32,15 @@ function Form({ v }) {
     <Stack direction={{ xs: 'column', sm: 'row' }} gap={1.5}>{T('pc', 'PC / Device name')}{T('serial', 'PC Serial number')}{T('sys', 'System type', { placeholder: 'Desktop PC / Laptop' })}</Stack>
     <Stack direction={{ xs: 'column', sm: 'row' }} gap={1.5}>{T('amount', 'Amount ₹', { inputProps: { inputMode: 'decimal' } })}<TextField select fullWidth size="small" label="Status" value={v.status} onChange={e => set('status', e.target.value)}><MenuItem value="Active">Active</MenuItem><MenuItem value="Inactive">Inactive</MenuItem></TextField></Stack>
     <TextField fullWidth multiline minRows={2} size="small" label="Notes" value={v.notes} onChange={e => set('notes', e.target.value)} />
+    {LPK.map(kind => { const list = (v.pend = v.pend || {})[kind] = v.pend[kind] || [];
+      const addF = f => { if (f) { list.push({ f, u: URL.createObjectURL(f) }); b(n => n + 1); } };
+      const onPaste = e => { const it = Array.from((e.clipboardData || {}).items || []).find(i => i.type.startsWith('image/')); if (it) { e.preventDefault(); addF(it.getAsFile()); } };
+      return <Box key={kind} tabIndex={0} onPaste={onPaste} sx={{ p: 1, border: '1px dashed #9db4e8', borderRadius: 2, outline: 'none', '&:focus': { borderColor: '#0a2a6b', bgcolor: '#f1f6ff' } }}>
+        <Stack direction="row" alignItems="center" gap={1} flexWrap="wrap"><Typography fontWeight={800} sx={{ flex: 1, minWidth: 140 }}>{kind === 'PC Photo' ? '🖥 PC Photo' : '✅ Activation Photo'}</Typography>
+          <Button size="small" variant="outlined" onClick={async () => addF(await pickFile(true))}>📷 Camera</Button><Button size="small" variant="contained" onClick={async () => addF(await pickFile(false))}>🖼 Gallery</Button></Stack>
+        <Stack direction="row" gap={1} flexWrap="wrap" sx={{ mt: .8 }}>{list.map((x, i) => <Box key={i} sx={{ position: 'relative' }}><Box component="img" src={x.u} alt="" sx={{ width: 84, height: 84, objectFit: 'cover', borderRadius: 2, border: '1px solid #cbd5e1' }} /><Box onClick={() => { list.splice(i, 1); b(n => n + 1); }} sx={{ position: 'absolute', top: -6, right: -6, bgcolor: '#dc2626', color: '#fff', borderRadius: '50%', width: 20, height: 20, textAlign: 'center', fontSize: 13, lineHeight: '20px', cursor: 'pointer' }}>✕</Box></Box>)}
+          {!list.length && <Typography variant="caption" color="text.secondary">Ahi click karo ane Ctrl+V (paste) karo, athva Camera/Gallery dabavo.{v.id ? ' Junu photo "Photos" tab ma dekhase.' : ''}</Typography>}</Stack>
+      </Box>; })}
   </Stack>;
 }
 function openForm(r, pre) {
@@ -43,7 +52,10 @@ function openForm(r, pre) {
       if (v.customer.trim().length < 2) return toast('Customer naam lakho', 'bad');
       if (v.mobile.length !== 10) return toast('Mobile 10 ank no lakho', 'bad');
       if (v.software.trim().length < 2) return toast('Software nu naam lakho', 'bad');
-      work(async () => { await api('lic.save', { ...v }, { rid: _r }); toast('License save thayu ✓', 'ok'); close(); RELOAD(); });
+      work(async () => {
+        const { pend, ...body } = v; const r2 = await api('lic.save', body, { rid: _r }); const lid = (r2 && r2.id) || v.id; let np = 0;
+        for (const kind of LPK) for (const x of ((pend || {})[kind] || [])) { const full = await shrinkImage(x.f, 1100, 0.72), thumb = await shrinkImage(x.f, 150, 0.6); await api('lic.photo.add', { id: lid, kind, dataUrl: full, thumbUrl: thumb }, { rid: rid() }); np++; }
+        toast('License save thayu ✓' + (np ? ' · ' + np + ' photo' : ''), 'ok'); close(); RELOAD(); });
     }}>💾 Save</Button></>
   });
 }
