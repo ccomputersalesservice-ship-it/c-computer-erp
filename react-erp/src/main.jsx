@@ -19,7 +19,7 @@ const theme = createTheme({
 createRoot(document.getElementById('root')).render(<ThemeProvider theme={theme}><CssBaseline /><App /></ThemeProvider>);
 import { go as __go } from './lib/nav.js'; window.ccGo = __go;
 
-// Auto-update: when a newer build is published, reload by itself (checked on open, on return to the app, and every 3 min)
+// Auto-update: when a newer build is published, reload by itself (checked on open, on return to the app, and every 1 min)
 (function () {
   let busy = false;
   async function chk() {
@@ -31,7 +31,7 @@ import { go as __go } from './lib/nav.js'; window.ccGo = __go;
     busy = false;
   }
   document.addEventListener('visibilitychange', () => { if (!document.hidden) chk(); });
-  setInterval(chk, 180000); setTimeout(chk, 4000);
+  window.addEventListener('focus', chk); window.addEventListener('pageshow', chk); setInterval(chk, 60000); setTimeout(chk, 2000);
 })();
 
 // Saved copy of the app so it opens instantly (updates itself in the background)
