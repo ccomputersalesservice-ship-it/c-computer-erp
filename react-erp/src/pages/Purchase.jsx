@@ -268,7 +268,7 @@ function editPurchase(p, closeParent) {
           <Button variant="contained" color="secondary" onClick={() => openMultiPick(v.ln.map(l => l.pid).concat(v.add.map(x => x.p.ProductID)), sel => { sel.forEach(x => v.add.push({ p: x.p, qty: x.qty, price: x.price, ser: '' })); re(); })}>☑ Ghana product ek sathe</Button></Stack>
         <Box sx={{ mt: 2 }}>
           {v.ln.map((l, i) => <Paper key={l.lineId} variant="outlined" sx={{ p: 1.5, mb: 1.2 }}>
-            <Stack direction="row" gap={1.5} alignItems="center"><Thumb id={l.pid} /><Box sx={{ flex: 1 }}><b>{l.name0}</b><br /><Chip size="small" label={lineTrkNote(l.tr)} /></Box><Button size="small" variant="outlined" onClick={() => work(() => openEditProd({ productId: l.pid }, fn => { l.name = fn(l.name); l.name0 = l.name; re(); }, true))}>📷 Photo / 🔍 Google</Button></Stack>
+            <Stack direction="row" gap={1.5} alignItems="center"><Thumb id={l.pid} /><Box sx={{ flex: 1 }}><b>{l.name0}</b><br /><Chip size="small" label={lineTrkNote(l.tr)} /></Box>{l.tr === 'QTY' && <Button size="small" variant="contained" color="warning" onClick={() => serializeLine(l.pid, l.name0, () => { })}>🔢 Serial + Sticker banavo</Button>}<Button size="small" variant="outlined" onClick={() => work(() => openEditProd({ productId: l.pid }, fn => { l.name = fn(l.name); l.name0 = l.name; re(); }, true))}>📷 Photo / 🔍 Google</Button></Stack>
             <TextField fullWidth sx={{ mt: 1.5 }} label="Product nu naam" value={l.name} onChange={e => setL(i, 'name', e.target.value)} />
             <Stack direction={{ xs: 'column', sm: 'row' }} gap={1.5} sx={{ mt: 1.5 }}>
               <TextField fullWidth disabled label="Qty ordered" value={l.qo} /><TextField fullWidth disabled label="Qty received now" value={l.qr} />
@@ -302,12 +302,20 @@ function editPurchase(p, closeParent) {
     toast('Bill badlayu', 'ok'); close(); closeParent(); if (S.route === 'purchase') refresh(); setTimeout(() => openPurchase(p.purchaseId), 300);
   })}>Save</Button></> });
 }
+async function serializeLine(pid, name, close) {
+  if (!(await confirmBox(name + ': darek piece ne potano serial ane sticker male. Stock na badha piece ne lagu padse (stock badlato nathi). Karvu che?'))) return;
+  await work(async () => {
+    const r = await api('stock.serialize', { productId: pid }, { rid: rid(), loader: true });
+    toast(r.items.length + ' serial banya', 'ok'); close(); if (S.route === 'purchase') refresh();
+    openDialog('Sticker print karo?', () => <Typography>{name}: {r.items.length} piece ne serial malya.</Typography>, { maxWidth: 'xs', actions: c2 => <><Button color="inherit" onClick={c2}>Pachhi</Button><Button variant="contained" startIcon={<PrintIcon />} onClick={() => { c2(); work(() => printItemsNow(r.items.map(i => i.itemId))); }}>Print Sticker</Button></> });
+  });
+}
 export async function openPurchase(id) {
   let p; try { p = await api('pur.get', { id }, { loader: true }); } catch (e) { return toast(e.message, 'bad'); }
   const a = isAdmin() || isAcct(), pend = p.lines.filter(l => l.qtyReceived < l.qtyOrdered);
   const rec = {}; pend.forEach(l => { rec[l.lineId] = { qty: 0, ser: '' }; });
   const _rid = rid();
-  openDialog(p.purchaseId + ' · ' + p.vendor, () => <PurView p={p} a={a} pend={pend} rec={rec} />, {
+  openDialog(p.purchaseId + ' · ' + p.vendor, close => <PurView p={p} a={a} pend={pend} rec={rec} close={close} />, {
     maxWidth: 'lg', actions: close => <>
       {(a || isAcct() || /nakul/i.test((S.user && S.user.name) || '')) && <Button onClick={() => editPurchase(p, close)}>✏️ Edit</Button>}
       {isAdmin() && <Button color="error" onClick={() => delPurchase(p, close)}>🗑 Delete</Button>}
@@ -322,11 +330,12 @@ export async function openPurchase(id) {
     </>
   });
 }
-function PurView({ p, a, pend, rec }) {
+function PurView({ p, a, pend, rec, close }) {
   const [, setN] = useState(0);
   return <>
     <Grid cols={4} sx={{ mb: 2 }}><Stat label={LT('billno')} value={<span style={{ fontSize: 15 }}>{p.billNo}</span>} /><Stat label={LT('date')} value={<span style={{ fontSize: 15 }}>{dtm(p.date, p.at)}</span>} /><Stat label={LT('status')} value={<Pill s={p.status} />} />{a ? <Stat label={LT('total')} value={<span style={{ fontSize: 15 }}>{inr(p.total)}</span>} /> : <Stat label="By" value={<span style={{ fontSize: 15 }}>{p.by}</span>} />}</Grid>
     <DataTable rows={p.lines} cols={[{ h: LT('products'), k: l => l.name }, { h: LT('qty'), k: l => `${l.qtyReceived}/${l.qtyOrdered}`, align: 'right' }].concat(a ? [{ h: LT('price'), k: l => inr(l.price), align: 'right' }] : [])} />
+    {canEditProd() && p.lines.filter(l => l.tracking === 'QTY' && l.qtyReceived > 0).map(l => <Alert key={l.lineId} severity="warning" sx={{ mt: 1.5 }} action={<Button size="small" variant="contained" onClick={() => serializeLine(l.productId, l.name, close)}>🔢 Serial + Sticker banavo</Button>}><b>{l.name}</b>: aa product ma sticker / serial nathi.</Alert>)}
     {p.items.length > 0 && <><Typography variant="h6" fontWeight={800} sx={{ my: 1.5 }}>{LI('items')}</Typography><DataTable rows={p.items} cols={[{ h: LT('itemid'), k: i => i.itemId }, { h: LT('serialno'), k: i => i.serial || '-' }, { h: LT('status'), k: i => <Pill s={i.status} /> }]} /></>}
     {pend.length > 0 && <><Typography variant="h6" fontWeight={800} sx={{ my: 1.5 }}>Receive remaining goods</Typography>
       {pend.map(l => <Paper key={l.lineId} variant="outlined" sx={{ p: 1.5, mb: 1 }}><b>{l.name}</b> <small>(pending {l.qtyOrdered - l.qtyReceived})</small>
