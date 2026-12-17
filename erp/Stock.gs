@@ -174,6 +174,7 @@ function Scan_lookup_(ctx, p) {
   if (it) prod = productById_(it.ProductID);
   if (!prod) return { kind: 'UNKNOWN', code: code };
   var o = {}; Object.keys(prod).forEach(function (k) { if (k !== '_s') o[k] = prod[k]; });
+  if (ctx.role !== 'ADMIN') { delete o.CostPrice; delete o.SellPrice; }   // only the owner sees cost / selling price
   o.stock = stockOut_(stockMap_()[prod.ProductID]);
   return { kind: it ? 'ITEM' : 'PRODUCT', code: code, product: o, item: it ? itemOut_(it) : null };
 }
