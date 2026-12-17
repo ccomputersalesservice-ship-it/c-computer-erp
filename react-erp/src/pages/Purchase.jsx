@@ -51,7 +51,7 @@ function PurchaseList() {
   const [f, set] = useFilter(purf);
   const [r] = useList('pur.list', f);
   const q = useDebounced(v => set('q', v));
-  const a = isAdmin();
+  const a = isAdmin() || isAcct();
   return <Box>
     <PageHead title={LI('purchase')}>
       {(a || isAcct()) && <PurImportButtons />}
@@ -84,7 +84,7 @@ function readBillFile(f) {
 const CAT_GUESS = [[/monitor|led\b/i, 'Monitor'], [/\bssd\b/i, 'SSD'], [/\bram\b|ddr/i, 'RAM'], [/\bhdd\b|hard disk/i, 'HDD'], [/laptop|notebook/i, 'Laptop'], [/mouse/i, 'Mouse'], [/keyboard|\bkb\b/i, 'Keyboard'], [/printer|toner|cartridge/i, 'Printer'], [/cctv|dvr|nvr|camera/i, 'CCTV'], [/cable|lan|router|switch|wifi|wi-fi/i, 'Networking'], [/cabinet|desktop|\bpc\b/i, 'Desktop']];
 
 function PurchaseForm({ params }) {
-  const a = isAdmin();
+  const a = isAdmin() || isAcct();
   const PF = useRef(null);
   if (!PF.current) { PF.current = { rid: rid(), preSerial: params.serial || '' }; params.serial = ''; }
   const [head, setHead] = useState({ vendor: '', billNo: '', date: todayStr(), note: '', gst: '' });
@@ -246,7 +246,7 @@ async function delPurchase(p, after) {
 function editPurchase(p, closeParent) {
   const gm = String(p.note || '').match(/\[GST:[^\]]*(included|extra|alag)[^\]]*\]/i);
   const v = { vendor: p.vendor, billNo: p.billNo, date: String(p.date || '').slice(0, 10), note: String(p.note || '').replace(/\[GST:[^\]]*\]/g, '').trim(), gst: gm ? (/included/i.test(gm[0]) ? 'included' : 'extra') : '', bills: [], ln: p.lines.map(l => ({ lineId: l.lineId, pid: l.productId, name: l.name, name0: l.name, price: '', p0: l.price, qr: l.qtyReceived, qo: l.qtyOrdered, tr: l.tracking })), add: [] };
-  const adm = isAdmin();
+  const adm = isAdmin() || isAcct(), isAd = isAdmin();
   const pickAdd = pr => { const all = v.ln.map(l => l.pid).concat(v.add.map(x => x.p.ProductID)); if (all.includes(pr.ProductID)) return toast('Product already in list', ''); v.add.push({ p: pr, qty: 1, price: '', ser: '' }); };
   const Body = () => { const [, setN] = useState(0); const re = () => setN(n => n + 1); const set = (k, x) => { v[k] = x; re(); }; const setL = (i, k, x) => { v.ln[i][k] = x; re(); };
     const addBills = async fs => { for (const f of fs) { if (p.hasBill ? false : false) break; try { const url = await readBillFile(f); v.bills.push({ name: f.name || 'bill', dataUrl: url, pdf: /^data:application\/pdf/.test(url) }); } catch (e) { toast(e.message, 'bad'); } } re(); };
@@ -258,7 +258,7 @@ function editPurchase(p, closeParent) {
         <Stack direction="row" gap={1} flexWrap="wrap">
           <Button variant="contained" startIcon={<ImageIcon />} onClick={async () => { const fs = await pickFiles(false); if (fs.length) work(() => addBills(fs)); }}>Choose bill files (photo / PDF)</Button>
           <Button variant="outlined" startIcon={<CameraAltIcon />} onClick={async () => { const fs = await pickFiles(true); if (fs.length) work(() => addBills(fs)); }}>Camera</Button>
-          {adm && p.hasBill && <Button variant="outlined" color="inherit" onClick={() => viewBill(p.purchaseId)}>👁 Junu bill jovo</Button>}
+          {isAd && p.hasBill && <Button variant="outlined" color="inherit" onClick={() => viewBill(p.purchaseId)}>👁 Junu bill jovo</Button>}
         </Stack>
         <Stack direction="row" gap={1} flexWrap="wrap">{v.bills.map((b, i) => <Chip key={i} label={(b.pdf ? '📄 ' : '🖼️ ') + b.name} onDelete={() => { v.bills.splice(i, 1); re(); }} />)}</Stack>
       </Stack></CardContent></Card>
@@ -304,14 +304,14 @@ function editPurchase(p, closeParent) {
 }
 export async function openPurchase(id) {
   let p; try { p = await api('pur.get', { id }, { loader: true }); } catch (e) { return toast(e.message, 'bad'); }
-  const a = isAdmin(), pend = p.lines.filter(l => l.qtyReceived < l.qtyOrdered);
+  const a = isAdmin() || isAcct(), pend = p.lines.filter(l => l.qtyReceived < l.qtyOrdered);
   const rec = {}; pend.forEach(l => { rec[l.lineId] = { qty: 0, ser: '' }; });
   const _rid = rid();
   openDialog(p.purchaseId + ' · ' + p.vendor, () => <PurView p={p} a={a} pend={pend} rec={rec} />, {
     maxWidth: 'lg', actions: close => <>
       {(a || isAcct() || /nakul/i.test((S.user && S.user.name) || '')) && <Button onClick={() => editPurchase(p, close)}>✏️ Edit</Button>}
-      {a && <Button color="error" onClick={() => delPurchase(p, close)}>🗑 Delete</Button>}
-      {a && p.hasBill && <Button onClick={() => viewBill(p.purchaseId)}>View bill</Button>}
+      {isAdmin() && <Button color="error" onClick={() => delPurchase(p, close)}>🗑 Delete</Button>}
+      {isAdmin() && p.hasBill && <Button onClick={() => viewBill(p.purchaseId)}>View bill</Button>}
       {p.items.length > 0 && <Button startIcon={<PrintIcon />} onClick={() => { close(); work(() => printItemsNow(p.items.map(i => i.itemId))); }}>{LT('printsticker')}</Button>}
       {pend.length > 0 && <Button variant="contained" color="success" onClick={() => work(async () => {
         const lines = pend.map(l => ({ lineId: l.lineId, qty: +rec[l.lineId].qty, serials: l.tracking !== 'QTY' ? splitSerials(rec[l.lineId].ser) : [] })).filter(l => l.qty > 0);
@@ -380,7 +380,7 @@ function MultiPickBody({ have, onDone, close }) {
       {list.map(x => <Stack key={x.p.ProductID} direction="row" gap={1} alignItems="center" sx={{ mb: .8 }}>
         <Typography sx={{ flex: 1, fontSize: 14 }}>{x.p.Name}</Typography>
         <TextField size="small" type="number" label="Qty" value={x.qty} onChange={e => upd(x.p.ProductID, 'qty', Math.max(1, +e.target.value || 1))} sx={{ width: 80 }} />
-        {isAdmin() && <TextField size="small" type="number" label="Price" value={x.price} onChange={e => upd(x.p.ProductID, 'price', e.target.value)} sx={{ width: 110 }} />}
+        {(isAdmin() || isAcct()) && <TextField size="small" type="number" label="Price" value={x.price} onChange={e => upd(x.p.ProductID, 'price', e.target.value)} sx={{ width: 110 }} />}
         <IconButton size="small" onClick={() => tog(x.p)}><CloseIcon fontSize="small" /></IconButton>
       </Stack>)}</Box>}
     <Button variant="contained" size="large" disabled={!list.length} onClick={() => { onDone(list); close(); toast(list.length + ' product list ma umeraya', 'ok'); }}>✓ {list.length} product purchase ma umero</Button>

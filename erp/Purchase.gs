@@ -1,6 +1,6 @@
 /**
  * Purchase.gs
- * PRICE PRIVACY: PurchasePrice is written once and only ever returned to ADMIN.
+ * PRICE PRIVACY: PurchasePrice is written once and only ever returned to ADMIN and ACCOUNTS (Nakul, Medam).
  * Every staff-facing function below builds its output field by field and never touches PurchasePrice.
  */
 
@@ -81,7 +81,7 @@ function Pur_receive_(ctx, p) {
 }
 
 function Pur_list_(ctx, p) {
-  var q = str_(p.q).toLowerCase(), st = str_(p.status), admin = ctx.role === 'ADMIN';
+  var q = str_(p.q).toLowerCase(), st = str_(p.status), admin = ctx.role === 'ADMIN' || ctx.role === 'ACCOUNTS';
   var size = Math.min(Math.max(num_(p.size) || 20, 5), 50), page = Math.max(num_(p.page) || 1, 1);
   var by = {};
   all_('PURCHASE_ITEMS').forEach(function (l) { (by[l.PurchaseID] = by[l.PurchaseID] || []).push(l); });
@@ -106,7 +106,7 @@ function Pur_list_(ctx, p) {
 function Pur_get_(ctx, p) {
   var h = idx_('PURCHASES', 'PurchaseID')[str_(p.id)];
   must_(h, 'Purchase not found.');
-  var admin = ctx.role === 'ADMIN', total = 0;
+  var admin = ctx.role === 'ADMIN' || ctx.role === 'ACCOUNTS', total = 0;
   var lines = all_('PURCHASE_ITEMS').filter(function (l) { return l.PurchaseID === h.PurchaseID; }).map(function (l) {
     var pr = productById_(l.ProductID) || {};
     var o = { lineId: l.LineID, productId: l.ProductID, name: pr.Name || '', tracking: pr.TrackingType, qtyOrdered: l.QtyOrdered, qtyReceived: l.QtyReceived };
