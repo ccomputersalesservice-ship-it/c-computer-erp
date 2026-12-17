@@ -18,7 +18,7 @@ const companies = () => [CCS, ...new Set((RP.list || []).map(y => y.company).fil
 
 export default function Replace() {
   const empty = () => ({ mobile: '', name: '', date: todayStr(), product: 'SSD', size: '', brand: '', billNo: '', company: '', oldSerial: '', note: '' });
-  const [v, setV] = useState(empty()), [imgs, setImgs] = useState([]), [list, setList] = useState(null), [q, setQ] = useState(''), [f, setF] = useState(RP.f);
+  const [v, setV] = useState(empty()), [imgs, setImgs] = useState([]), [list, setList] = useState(null), [q, setQ] = useState(''), [f, setF] = useState(RP.f), [vf, setVf] = useState(RP.vf || '');
   const load = qq => api('rpl.list', { q: qq || '' }, { loader: false }).then(r => { RP.list = r; setList(r); }, e => setList({ err: e.message }));
   useEffect(() => { load(''); }, []);
   const qd = useRef(debounce(load, 300)).current;
@@ -37,7 +37,8 @@ export default function Replace() {
   });
   const rows = list && !list.err ? list : [];
   const cnt = {}; rows.forEach(x => { cnt[x.status] = (cnt[x.status] || 0) + 1; });
-  const vis = rows.filter(x => !f || x.status === f);
+  const vcnt = {}; rows.forEach(x => { const c = (x.company || '').trim(); if (c) vcnt[c] = (vcnt[c] || 0) + 1; });
+  const vis = rows.filter(x => (!f || x.status === f) && (!vf || (x.company || '').trim() === vf));
   return <Box>
     <PageHead title="Replacement" />
     <Card><CardContent><Stack gap={1.5}>
@@ -46,7 +47,7 @@ export default function Replace() {
       <Stack direction={{ xs: 'column', sm: 'row' }} gap={1.5}><TextField fullWidth type="date" label="Tarikh *" InputLabelProps={{ shrink: true }} value={v.date} onChange={e => S_('date', e.target.value)} /><Autocomplete fullWidth freeSolo options={PRODS} inputValue={v.product} onInputChange={(e, x) => S_('product', x)} renderInput={p => <TextField {...p} label="Product" />} /></Stack>
       <Box><Typography variant="subtitle2" sx={{ mb: .5 }}>Ketla GB</Typography><Stack direction="row" gap={.8} flexWrap="wrap" sx={{ mb: 1 }}>{SIZES.map(s => <Chip key={s} label={s} color={v.size === s ? 'primary' : 'default'} onClick={() => S_('size', s)} />)}</Stack><TextField fullWidth placeholder="Jem ke 256 GB" value={v.size} onChange={e => S_('size', e.target.value)} /></Box>
       <Stack direction={{ xs: 'column', sm: 'row' }} gap={1.5}><TextField fullWidth label="Brand / Model" placeholder="Jem ke EVM, Crucial" value={v.brand} onChange={e => S_('brand', e.target.value)} /><TextField fullWidth label="Bill no." value={v.billNo} onChange={e => S_('billNo', e.target.value)} /></Stack>
-      <Autocomplete freeSolo options={companies()} inputValue={v.company} onInputChange={(e, x) => S_('company', x)} renderInput={p => <TextField {...p} label="Kai company / service center" placeholder="Jem ke EVM Service Center, Rashi, Supertron" />} />
+      <Autocomplete freeSolo options={companies()} inputValue={v.company} onInputChange={(e, x) => S_('company', x)} renderInput={p => <TextField {...p} label="Vendor naam (kai vendor / company / service center)" placeholder="Jem ke EVM Service Center, Rashi, Supertron" />} />
       <Stack direction="row"><Chip label={CCS} color={v.company === CCS ? 'primary' : 'default'} onClick={() => S_('company', v.company === CCS ? '' : CCS)} /></Stack>
       <Stack direction={{ xs: 'column', sm: 'row' }} gap={1.5}><TextField fullWidth label="Juno serial no." value={v.oldSerial} onChange={e => S_('oldSerial', e.target.value)} /><TextField fullWidth label="Note" placeholder="Shu problem chhe" value={v.note} onChange={e => S_('note', e.target.value)} /></Stack>
       <Box><Typography variant="subtitle2">Bill / product no photo (vadhu ma vadhu 4)</Typography>
@@ -58,6 +59,7 @@ export default function Replace() {
       <Stack direction="row" gap={1} alignItems="center" sx={{ mb: 1 }}><Typography variant="h6" fontWeight={800} sx={{ flex: 1 }}>Replacement list</Typography><TextField size="small" placeholder="🔍 Naam / mobile / serial" value={q} onChange={e => { setQ(e.target.value); qd(e.target.value); }} sx={{ maxWidth: 240 }} /></Stack>
       {!list ? <Skel /> : list.err ? <small>{list.err}</small> : <>
         <Stack direction="row" gap={.8} flexWrap="wrap" sx={{ mb: 1.5 }}><Chip label={`Badha (${rows.length})`} color={!f ? 'primary' : 'default'} onClick={() => { RP.f = ''; setF(''); }} />{REP_ST.filter(k => cnt[k]).map(k => <Chip key={k} label={`${REP_SH[k]} (${cnt[k]})`} onClick={() => { RP.f = k; setF(k); }} sx={f === k ? { bgcolor: REP_CLR[k], color: '#fff' } : undefined} />)}</Stack>
+        {Object.keys(vcnt).length > 0 && <Stack direction="row" gap={.8} flexWrap="wrap" alignItems="center" sx={{ mb: 1.5 }}><Typography variant="caption" fontWeight={700}>🏭 Vendor wise:</Typography>{Object.keys(vcnt).sort((a, b) => vcnt[b] - vcnt[a]).map(k => <Chip key={k} size="small" label={`${k} (${vcnt[k]})`} color={vf === k ? 'secondary' : 'default'} onClick={() => { const n = vf === k ? '' : k; RP.vf = n; setVf(n); }} />)}</Stack>}
         {vis.length ? vis.map(x => <Stack key={x.id} direction="row" justifyContent="space-between" alignItems="flex-start" gap={1} sx={{ py: 1, borderBottom: '1px solid #f1f5f9', cursor: 'pointer' }} onClick={() => rpOpen(x, () => load(q))}>
           <Box><b>{x.name}</b> {x.mobile ? '· ' + x.mobile : ''}<br /><Typography variant="caption">{x.date}{rpTime(x) ? ' ' + rpTime(x) : ''} · {x.product} {x.size || ''} {x.brand || ''}{x.billNo ? ' · Bill ' + x.billNo : ''}{x.company ? ' · 🏭 ' + x.company : ''}{x.photos ? ' · 📷' + x.photos : ''}{x.by && <><br />👤 {x.by}</>}</Typography></Box>
           <Chip size="small" label={REP_SH[x.status] || x.status} sx={{ bgcolor: REP_CLR[x.status] || '#64748b', color: '#fff', fontWeight: 700 }} /></Stack>) : <small>Haju koi entry nathi</small>}
@@ -85,7 +87,7 @@ function OpenBody({ x, v }) {
     <table style={{ fontSize: 14 }}><tbody>{row('Tarikh', x.date + (rpTime(x) ? ' · ' + rpTime(x) : ''))}{row('Mobile', x.mobile)}{row('Product', x.product + ' ' + (x.size || ''))}{row('Brand', x.brand)}{row('Bill no.', x.billNo)}{row('Company', x.company)}{row('Juno serial', x.oldSerial)}{row('Navo serial', x.newSerial)}{row('Note', x.note)}{row('Entry', x.by)}</tbody></table>
     <Photos x={x} />
     <TextField select label="Status badlo" value={v.status} onChange={e => set('status', e.target.value)}>{REP_ST.map(s => <MenuItem key={s} value={s}>{REP_GU[s]}</MenuItem>)}</TextField>
-    <Autocomplete freeSolo options={companies()} inputValue={v.company} onInputChange={(e, y) => set('company', y)} renderInput={p => <TextField {...p} id="rpCo" label="Kai company / service center ne aapyu" />} />
+    <Autocomplete freeSolo options={companies()} inputValue={v.company} onInputChange={(e, y) => set('company', y)} renderInput={p => <TextField {...p} id="rpCo" label="Vendor naam (kai vendor / company / service center ne aapyu)" />} />
     <Stack direction="row"><Chip label={CCS} color={v.company === CCS ? 'primary' : 'default'} onClick={() => set('company', v.company === CCS ? '' : CCS)} /></Stack>
     <TextField label="Navo serial no. (replacement aave tyare)" value={v.newSerial} onChange={e => set('newSerial', e.target.value)} />
     <Box><Typography variant="subtitle2">Navo photo umero (jem ke service center ni slip, navu SSD)</Typography>
@@ -102,7 +104,7 @@ function rpOpen(x, reload) {
       <Button variant="contained" sx={{ bgcolor: '#16a34a' }} onClick={() => work(() => rpWaPdf(x))}>📲 WhatsApp PDF</Button>
       <Button variant="contained" sx={{ bgcolor: '#0b1f4b', color: '#f5b800' }} onClick={() => rpPrint(x)}>🖨 Print Receipt</Button>
       <Button variant="contained" color="success" onClick={() => work(async () => {
-        if (v.status === 'Sent to Company' && !v.company.trim()) { const e = document.getElementById('rpCo'); if (e) e.focus(); throw new Error('Kai company / service center ne aapyu te lakho'); }
+        if (v.status === 'Sent to Company' && !v.company.trim()) { const e = document.getElementById('rpCo'); if (e) e.focus(); throw new Error('Kai vendor / company / service center ne aapyu te lakho'); }
         await api('rpl.status', { id: x.id, status: v.status, newSerial: v.newSerial.trim(), company: v.company.trim(), images: v.NI }, { rid: rid() }); toast('Save ✓', 'ok'); close(); reload();
       })}>Save status</Button></>
   });

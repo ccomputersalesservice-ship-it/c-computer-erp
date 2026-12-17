@@ -248,6 +248,87 @@ function Ord_qty_(ctx, p) {
   return { orderId: o.OrderID, total: total };
 }
 
+// Admin or Accounts edits an OPEN order (Pending / Reserved / Processing / Ready): customer, price, qty, serial, add or remove products.
+// Stock follows exactly: removed or lowered items are released first, then added or raised items are reserved. All-or-nothing (any error undoes the whole edit).
+// A removed line is never erased: its OrderID is tagged 'X-<order>' so it drops out of the bill but the row stays for audit.
+function Ord_edit_(ctx, p) {
+  var o = idx_('SALES_ORDERS', 'OrderID')[str_(p.orderId)];
+  must_(o, 'Order not found.');
+  var hold = !!HOLDING[o.Status];
+  must_(o.Status === 'Pending' || hold, 'Bill can be edited only while the order is open (not ' + o.Status + ').');
+  var old = all_('SALES_ITEMS').filter(function (l) { return l.OrderID === o.OrderID; }), oldBy = {};
+  old.forEach(function (l) { oldBy[l.LineID] = l; });
+  var given = p.lines || [], pmap = idx_('PRODUCT_MASTER', 'ProductID');
+  must_(given.length >= 1 && given.length <= 60, 'Keep 1 to 60 products on the bill.');
+  var keep = {}, rel = [], res = [], used = {}, adds = [], notes = [];
+  given.forEach(function (g, i) {
+    var n = i + 1, price = (g.unitPrice === undefined || g.unitPrice === '' || g.unitPrice === null) ? null : num_(g.unitPrice);
+    must_(price === null || (price >= 0 && price < 100000000), 'Line ' + n + ': enter a valid price.');
+    if (str_(g.lineId)) {
+      var l = oldBy[str_(g.lineId)]; must_(l, 'Line ' + n + ' not found on this order.');
+      must_(!keep[l.LineID], 'Line ' + n + ' is repeated.'); keep[l.LineID] = l;
+      var prod = pmap[l.ProductID] || {};
+      if (prod.TrackingType === 'QTY') {
+        var nq = Math.floor(num_(g.qty === undefined ? l.Qty : g.qty)); must_(nq >= 1 && nq <= 100000, 'Line ' + n + ': enter quantity.');
+        if (nq !== Math.floor(num_(l.Qty))) { var oq = Math.floor(num_(l.Qty)); if (hold) (nq < oq ? rel : res).push({ k: 'qty', l: l, prod: prod, d: Math.abs(nq - oq) }); notes.push(l.LineID + ' qty ' + oq + '->' + nq); l.Qty = nq; save_('SALES_ITEMS', l); }
+      } else {
+        var code = str_(g.itemId);
+        if (code && code !== l.ItemID) {
+          var it = findItem_(code); must_(it && it.ProductID === l.ProductID, 'Line ' + n + ': item not found for this product.');
+          must_(it.Status === 'Available', 'Item ' + (it.MfrSerial || it.ItemID) + ' is not available (it is ' + it.Status + ').');
+          if (hold && l.ItemID) rel.push({ k: 'item', l: l, prod: prod });
+          res.push({ k: 'swap', l: l, prod: prod, it: it, hold: hold }); notes.push(l.LineID + ' serial ' + (l.MfrSerial || l.ItemID || '-') + '->' + (it.MfrSerial || it.ItemID));
+        }
+      }
+      if (price !== null && price !== num_(l.UnitPrice)) { notes.push(l.LineID + ' price ' + num_(l.UnitPrice) + '->' + price); l.UnitPrice = price; save_('SALES_ITEMS', l); }
+    } else {
+      var np = pmap[str_(g.productId)]; must_(np && np.Active === 'YES', 'Line ' + n + ': choose a product.');
+      var q = np.TrackingType === 'QTY' ? Math.floor(num_(g.qty)) : 1; must_(q >= 1 && q <= 100000, 'Line ' + n + ': enter quantity.');
+      var nit = null;
+      if (np.TrackingType !== 'QTY' && str_(g.itemId)) { nit = findItem_(g.itemId); must_(nit && nit.ProductID === np.ProductID, 'Line ' + n + ': item not found for this product.'); must_(nit.Status === 'Available', 'Item ' + (nit.MfrSerial || nit.ItemID) + ' is not available (it is ' + nit.Status + ').'); }
+      if (hold && np.TrackingType !== 'QTY') must_(nit, 'Line ' + n + ': choose the serial / item for ' + np.Name + '.');
+      adds.push({ prod: np, qty: q, it: nit, price: price === null ? 0 : price }); notes.push('add ' + np.Name + ' x' + q);
+    }
+  });
+  var removed = old.filter(function (l) { return !keep[l.LineID]; });
+  must_(removed.length < old.length || adds.length, 'Keep at least one product.');
+  // same serial twice on the final bill?
+  var seen = {};
+  function dupChk(code, nm) { if (!code) return; must_(!seen[code], 'Item ' + nm + ' is on the bill twice.'); seen[code] = 1; }
+  Object.keys(keep).forEach(function (k) { var l = keep[k], sw = res.filter(function (r) { return r.k === 'swap' && r.l === l; })[0]; dupChk(sw ? sw.it.ItemID : l.ItemID, sw ? (sw.it.MfrSerial || sw.it.ItemID) : (l.MfrSerial || l.ItemID)); });
+  adds.forEach(function (a) { if (a.it) dupChk(a.it.ItemID, a.it.MfrSerial || a.it.ItemID); });
+  // 1) releases
+  removed.forEach(function (l) {
+    var prod = pmap[l.ProductID] || {}, it = l.ItemID ? findItem_(l.ItemID) : null;
+    if (hold) { stockOp_(ctx, { pid: l.ProductID, type: 'RELEASE', qty: l.Qty, itemId: l.ItemID, mfr: l.MfrSerial, ref: o.OrderID, note: 'bill edit: removed' }); if (it) itemStatus_(it, 'Available', { OrderID: '' }); }
+    notes.push('removed ' + (prod.Name || l.ProductID) + ' x' + l.Qty);
+    l.OrderID = 'X-' + o.OrderID; save_('SALES_ITEMS', l);
+  });
+  rel.forEach(function (r) {
+    if (r.k === 'qty') stockOp_(ctx, { pid: r.l.ProductID, type: 'RELEASE', qty: r.d, ref: o.OrderID, note: 'bill edit: qty down' });
+    else { var it0 = findItem_(r.l.ItemID); stockOp_(ctx, { pid: r.l.ProductID, type: 'RELEASE', qty: 1, itemId: r.l.ItemID, mfr: r.l.MfrSerial, ref: o.OrderID, note: 'bill edit: serial changed' }); if (it0) itemStatus_(it0, 'Available', { OrderID: '' }); }
+  });
+  // 2) reserves
+  res.forEach(function (r) {
+    if (r.k === 'qty') stockOp_(ctx, { pid: r.l.ProductID, type: 'RESERVE', qty: r.d, ref: o.OrderID, note: 'bill edit: qty up' });
+    else if (r.hold) reserveLine_(ctx, r.l, r.prod, o.OrderID, r.it);
+    else { r.l.ItemID = r.it.ItemID; r.l.MfrSerial = r.it.MfrSerial; save_('SALES_ITEMS', r.l); }
+  });
+  adds.forEach(function (a) {
+    var ln = add_('SALES_ITEMS', { LineID: nextId_('SAL'), OrderID: o.OrderID, ProductID: a.prod.ProductID, Qty: a.qty, ItemID: a.it ? a.it.ItemID : '', MfrSerial: a.it ? a.it.MfrSerial : '', UnitPrice: a.price });
+    if (hold) reserveLine_(ctx, ln, a.prod, o.OrderID, a.it);
+  });
+  if (p.customer && (str_(p.customer.mobile) || str_(p.customer.name))) {
+    var cu = custUpsert_(ctx, p.customer);
+    if (cu.CustomerID !== o.CustomerID) { notes.push('customer ' + o.CustomerID + '->' + cu.CustomerID); o.CustomerID = cu.CustomerID; }
+  }
+  var total = 0;
+  all_('SALES_ITEMS').forEach(function (l) { if (l.OrderID === o.OrderID) total += num_(l.Qty) * num_(l.UnitPrice); });
+  o.Total = total; o.UpdatedAt = now_(); save_('SALES_ORDERS', o);
+  audit_(ctx, 'ORDER_EDITED', 'ORDER', o.OrderID, notes.join('; ').slice(0, 450));
+  return { orderId: o.OrderID, total: total };
+}
+
 /* ---------- POS sale -> monthly STAFF SHEET (day tab, CUSTOMER SALES rows 6-25). Columns are found by their header (row 5), so moving columns is safe. Only fills an EMPTY row, never overwrites. ---------- */
 var SS_MON_ = ['JANUARY', 'FEBRUARY', 'MARCH', 'APRIL', 'MAY', 'JUNE', 'JULY', 'AUGUST', 'SEPTEMBER', 'OCTOBER', 'NOVEMBER', 'DECEMBER'];
 function staffSheetId_(d) {

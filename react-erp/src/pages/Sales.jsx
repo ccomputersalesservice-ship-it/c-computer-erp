@@ -140,6 +140,7 @@ export async function openOrder(id) {
       {seesPrice() && o.status !== 'Cancelled' && <>
         <Button variant="contained" sx={{ bgcolor: '#16a34a' }} onClick={() => work(() => docPdfWa(invoiceHtml(o), ((o.customer || {}).name ? o.customer.name + ' - ' : '') + 'Invoice ' + o.orderId, (o.customer || {}).mobile, `Namaste ${(o.customer || {}).name || ''}, C COMPUTER thi tamaru bill (${o.orderId}) mokli chhe. Total ₹${Math.round(+o.total || 0)}. Aabhar! – C COMPUTER, 8160088439`))}>📲 WhatsApp PDF</Button>
         <Button variant="contained" sx={{ bgcolor: '#0b1f4b', color: '#f5b800' }} onClick={() => printInvoice(o)}>🖨 Print Invoice (A4)</Button>
+      {canQty && <Button variant="contained" sx={{ bgcolor: '#7c3aed' }} onClick={() => { close(); editBill(o, () => { S.thumbs = {}; if (S.route === 'sales' || S.route === 'dash') refresh(); }); }}>✏️ Edit bill</Button>}
       {canQty && <Button variant="contained" color="warning" onClick={() => work(async () => { const lines = o.lines.filter(l => l.tracking === 'QTY' && +v.qty[l.lineId] !== +l.qty).map(l => ({ lineId: l.lineId, qty: +v.qty[l.lineId] })); if (!lines.length) return toast('Qty badli nathi', 'bad'); await api('ord.qty', { orderId: o.orderId, lines }, { rid: _rid + 'Q' + Date.now() }); toast('Qty saved', 'ok'); after(close); })}>✏️ Save qty</Button>}
         <Button variant="contained" color="success" startIcon={<SaveIcon />} onClick={() => work(async () => { const lines = o.lines.map(l => ({ lineId: l.lineId, unitPrice: v.price[l.lineId] === '' ? 0 : +v.price[l.lineId] })); await api('ord.price', { orderId: o.orderId, lines }, { rid: _rid + 'P' + Date.now() }); toast('Price saved', 'ok'); after(close); })}>Save price</Button>
       </>}
@@ -147,6 +148,63 @@ export async function openOrder(id) {
       {isAdmin() && o.status === 'Cancelled' && <Button variant="contained" color="error" onClick={async () => { if (!(await confirmBox(`Delete ${o.orderId}? It will be removed from the Sales list. The record is kept safely for audit.`))) return; work(async () => { await api('ord.delete', { orderId: o.orderId }, { rid: rid() }); toast(o.orderId + ' deleted', 'ok'); after(close); }); }}>🗑 Delete order</Button>}
     </>
   });
+}
+/* ---------- edit an open bill: customer, products, qty, serial, price, add / remove ---------- */
+async function editBill(o, done) {
+  const free = {};
+  for (const l of o.lines) if (l.tracking !== 'QTY') { try { free[l.productId] = await api('serial.free', { productId: l.productId }); } catch (e) { free[l.productId] = []; } }
+  const st = {
+    cust: { name: (o.customer || {}).name || '', mobile: (o.customer || {}).mobile || '', address: (o.customer || {}).address || '' },
+    lines: o.lines.map(l => ({ lineId: l.lineId, productId: l.productId, name: l.name, tracking: l.tracking, qty: l.qty, itemId: l.itemId || '', serial: l.serial || '', price: l.unitPrice ? l.unitPrice : '' })),
+    removed: 0
+  };
+  const _rid = rid();
+  const Body = () => {
+    const [, setN] = useState(0), re = () => setN(n => n + 1);
+    const tot = st.lines.reduce((a, l) => a + (+l.price || 0) * (l.tracking === 'QTY' ? (+l.qty || 0) : 1), 0);
+    return <Stack gap={1.5} sx={{ pt: 1 }}>
+      <Alert severity="info" sx={{ py: 0 }}>Bill badli shako chho. Stock <b>aapo aap</b> barobar thai jase (kadhelo maal pacho aavse, umerelo maal reserve thase).</Alert>
+      <Stack direction={{ xs: 'column', sm: 'row' }} gap={1.2}>
+        <TextField size="small" fullWidth label="Customer name" value={st.cust.name} onChange={e => { st.cust.name = e.target.value; re(); }} />
+        <TextField size="small" fullWidth label="Mobile" inputProps={{ inputMode: 'numeric', maxLength: 13 }} value={st.cust.mobile} onChange={e => { st.cust.mobile = e.target.value; re(); }} />
+        <TextField size="small" fullWidth label="Address" value={st.cust.address} onChange={e => { st.cust.address = e.target.value; re(); }} />
+      </Stack>
+      {st.lines.map((l, i) => <Paper key={l.lineId || 'n' + i} variant="outlined" sx={{ p: 1.2 }}>
+        <Stack direction="row" gap={1.2} alignItems="center">
+          <Thumb id={l.productId} /><Box sx={{ flex: 1 }}><b>{l.name}</b>{!l.lineId && <Chip size="small" color="success" label="Navu" sx={{ ml: 1 }} />}</Box>
+          <IconButton color="error" title="Kadhi nakho" onClick={() => { if (st.lines.length < 2) return toast('Bill ma ochha ma ochhu 1 product joiye', 'bad'); st.lines.splice(i, 1); re(); }}><CloseIcon /></IconButton>
+        </Stack>
+        <Stack direction={{ xs: 'column', sm: 'row' }} gap={1.2} sx={{ mt: 1 }}>
+          {l.tracking === 'QTY'
+            ? <TextField size="small" type="number" label="Qty" sx={{ width: 110 }} inputProps={{ min: 1, step: 1 }} value={l.qty} onChange={e => { l.qty = e.target.value; re(); }} />
+            : <TextField select size="small" fullWidth label="Serial / Item" value={l.itemId} onChange={e => { l.itemId = e.target.value; re(); }}>
+              {l.lineId && l.itemId && !(free[l.productId] || []).some(f => f.itemId === l.itemId) && <MenuItem value={l.itemId}>{(l.serial || l.itemId) + ' (haal)'}</MenuItem>}
+              {!l.itemId && <MenuItem value="">-- choose --</MenuItem>}
+              {(free[l.productId] || []).filter(f => f.itemId === l.itemId || !st.lines.some(x => x !== l && x.itemId === f.itemId)).map(f => <MenuItem key={f.itemId} value={f.itemId}>{(f.serial || f.itemId) + (f.serial ? ' (' + f.itemId + ')' : '')}</MenuItem>)}
+            </TextField>}
+          <TextField size="small" type="number" label="Price ₹" sx={{ width: 140 }} inputProps={{ min: 0, step: 0.01, inputMode: 'decimal' }} value={l.price} onChange={e => { l.price = e.target.value; re(); }} />
+        </Stack>
+      </Paper>)}
+      <ProductPicker placeholder="+ Navo product umero (naam / barcode)" onPick={async p => {
+        let fr = []; if (p.TrackingType !== 'QTY') { try { fr = await api('serial.free', { productId: p.ProductID }); } catch (e) { fr = []; } if (!fr.length) return toast('Aa product no koi serial free nathi', 'bad'); free[p.ProductID] = fr; }
+        st.lines.push({ lineId: '', productId: p.ProductID, name: p.Name, tracking: p.TrackingType === 'QTY' ? 'QTY' : 'ITEM', qty: 1, itemId: '', serial: '', price: p.SellPrice || '' }); re();
+      }} />
+      <Typography align="right" variant="h6" fontWeight={800}>Total: {inr(tot)}</Typography>
+    </Stack>;
+  };
+  const m = openDialog('✏️ Edit bill - ' + o.orderId, () => <Body />, { maxWidth: 'md', actions: () => <>
+    <Button variant="outlined" color="inherit" onClick={() => m.close()}>Cancel</Button>
+    <Button variant="contained" color="success" onClick={() => work(async () => {
+      for (const l of st.lines) if (l.tracking !== 'QTY' && !l.itemId && o.status !== 'Pending') return toast(l.name + ': serial chuno', 'bad');
+      const lines = st.lines.map(l => {
+        const r = { unitPrice: l.price === '' ? 0 : +l.price };
+        if (l.lineId) { r.lineId = l.lineId; if (l.tracking === 'QTY') r.qty = +l.qty; else if (l.itemId) r.itemId = l.itemId; }
+        else { r.productId = l.productId; if (l.tracking === 'QTY') r.qty = +l.qty; else r.itemId = l.itemId; }
+        return r;
+      });
+      await api('ord.edit', { orderId: o.orderId, customer: st.cust, lines }, { rid: _rid + Date.now() });
+      toast('Bill badli gayu', 'ok'); m.close(); done && done();
+    })}>Save bill</Button></> });
 }
 function OrderView({ o, v, needAssign, free, canQty }) {
   const [, setN] = useState(0);
