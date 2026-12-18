@@ -131,6 +131,11 @@ function menuSampleProducts() {
 }
 
 function menuBackupNow() { ownerOnly_(); var r = Backup_make_(); SpreadsheetApp.getUi().alert('Backup saved in Drive:\n' + r.name); }
+// No-UI version: turns the daily 2 AM backup ON (run once from the editor).
+function enableDailyBackupNow() {
+  ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'dailyBackupTrigger') ScriptApp.deleteTrigger(t); });
+  ScriptApp.newTrigger('dailyBackupTrigger').timeBased().everyDays(1).atHour(2).create();
+}
 function menuDailyBackup() {
   ownerOnly_();
   ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'dailyBackupTrigger') ScriptApp.deleteTrigger(t); });

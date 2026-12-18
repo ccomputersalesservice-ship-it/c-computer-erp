@@ -7,7 +7,7 @@ import ImageIcon from '@mui/icons-material/ImageOutlined';
 import PrintIcon from '@mui/icons-material/PrintOutlined';
 import QrCodeScannerIcon from '@mui/icons-material/QrCodeScanner';
 import SaveIcon from '@mui/icons-material/SaveAlt';
-import { api, S, inr, nf, isAdmin, isAcct, LI, LT, rid, toast, work, dtm, todayStr, shrinkImage, busy, pickFile } from '../lib/core.js';
+import { api, S, inr, nf, isAdmin, isAcct, LI, LT, rid, toast, work, dtm, todayStr, shrinkImage, busy, pickFile, trkByCat } from '../lib/core.js';
 import { uploadPhoto, PhotoWidget } from './Products.jsx';
 import { printItemsNow } from './Print.jsx';
 import { confirmBox, PageHead, Skel, Pager, Thumb, DataTable, Stat, Grid, Pill, openDialog, openScanner, ProductPicker, Empty } from '../lib/ui.jsx';
@@ -131,7 +131,7 @@ function PurchaseForm({ params }) {
     setPending(ps => ps.filter((x, j) => j !== i));
   };
   const newManual = () => {
-    const cats = S.boot.categories, v = { n: '', c: cats.includes('Other') ? 'Other' : cats[0], t: 'QTY' };
+    const cats = S.boot.categories, v = { n: '', c: cats.includes('Other') ? 'Other' : cats[0], t: trkByCat(cats.includes('Other') ? 'Other' : cats[0]) };
     openDialog('Navu product', () => <NewManualBody v={v} />, {
       maxWidth: 'sm', actions: close => <><Button color="inherit" onClick={close}>Cancel</Button><Button variant="contained" onClick={() => work(async () => {
         if (!String(v.n || '').trim()) return toast('Product nu naam lakho', 'bad');
@@ -154,6 +154,12 @@ function PurchaseForm({ params }) {
     });
   };
   const save = () => work(async () => {
+    const lack = lines.filter(l => l.tr === 'ITEMID' && +l.qr > 0 && splitSerials(l.ser).length !== +l.qr);
+    if (lack.length) {
+      const msg = lack.map(l => (l.name || l.name0 || 'Product') + ': ' + splitSerials(l.ser).length + ' / ' + l.qr + ' serial').join(', ');
+      if (!isAdmin()) throw new Error('Serial puri nakho (jetli quantity etla serial scan karo): ' + msg + '. Serial na hoy to Admin ne kaho.');
+      if (!(await confirmBox('Aa product ma serial puri nathi (' + msg + '). Admin tarike serial vagar save karvu che? ERP potanu Item ID banavse.'))) return;
+    }
     const body = { vendor: head.vendor, billNo: head.billNo, date: head.date, note: [head.note, head.gst ? '[GST: price ma ' + head.gst + ']' : ''].filter(Boolean).join(' '), bills: bills.map(b => ({ dataUrl: b.dataUrl })), lines: lines.map(l => ({ productId: l.productId, qtyOrdered: +l.qo, qtyReceived: +l.qr, price: +l.price, serials: splitSerials(l.ser) })) };
     const r = await api('pur.create', body, { rid: PF.current.rid });
     PF.current.rid = rid();
@@ -231,8 +237,8 @@ function NewManualBody({ v }) {
 function NewFromBill({ v }) {
   const [, setN] = useState(0); const set = (k, x) => { v[k] = x; setN(n => n + 1); };
   return <Stack gap={2} sx={{ pt: 1 }}><TextField label="Name *" value={v.n} onChange={e => set('n', e.target.value)} />
-    <Stack direction={{ xs: 'column', sm: 'row' }} gap={2}><TextField select fullWidth label="Category" value={v.c} onChange={e => set('c', e.target.value)}>{S.boot.categories.map(c => <MenuItem key={c} value={c}>{c}</MenuItem>)}</TextField>
-      <TextField select fullWidth label="Tracking" value={v.t} onChange={e => set('t', e.target.value)}><MenuItem value="SERIAL">Manufacturer serial number</MenuItem><MenuItem value="ITEMID">Internal Item ID</MenuItem><MenuItem value="QTY">Quantity only</MenuItem></TextField></Stack>
+    <Stack direction={{ xs: 'column', sm: 'row' }} gap={2}><TextField select fullWidth label="Category" value={v.c} onChange={e => { set('c', e.target.value); if (!v._tt) set('t', trkByCat(e.target.value)); }}>{S.boot.categories.map(c => <MenuItem key={c} value={c}>{c}</MenuItem>)}</TextField>
+      <TextField select fullWidth label="Tracking" value={v.t} onChange={e => { v._tt = 1; set('t', e.target.value); }}><MenuItem value="SERIAL">Manufacturer serial number</MenuItem><MenuItem value="ITEMID">Internal Item ID</MenuItem><MenuItem value="QTY">Quantity only</MenuItem></TextField></Stack>
     <Stack direction="row" gap={1} alignItems="center" flexWrap="wrap"><Button variant="outlined" startIcon={<CameraAltIcon />} onClick={async () => { const f = await pickFile(true); if (f) set('file', f); }}>Camera</Button><Button variant="outlined" startIcon={<ImageIcon />} onClick={async () => { const f = await pickFile(false); if (f) set('file', f); }}>Gallery</Button><Button variant="outlined" href={`https://www.google.com/search?tbm=isch&q=${encodeURIComponent(v.n || '')}`} target="ccgimg" rel="noopener">🔍 Google</Button><Button variant="outlined" onClick={async () => { try { for (const it of await navigator.clipboard.read()) { const ty = it.types.find(x => /^image\//.test(x)); if (ty) return set('file', new File([await it.getType(ty)], 'p.png', { type: ty })); } toast('Copy karelu photo nathi. Google ma photo par right-click → Copy image.', 'bad'); } catch (e) { toast('Niche na dotted box ma click kari Ctrl+V karo', 'bad'); } }}>📋 Paste</Button>
       {v.file && <><img src={URL.createObjectURL(v.file)} alt="" style={{ height: 56, borderRadius: 8, border: '1px solid #e5e7eb' }} /> <small>✓ Photo taiyar</small></>}</Stack>
     <div contentEditable suppressContentEditableWarning tabIndex={0} onInput={e => { e.currentTarget.innerText = ''; }} onPaste={ev => { const it = [...((ev.clipboardData || {}).items || [])].find(x => /^image\//.test(x.type)); if (it) { ev.preventDefault(); set('file', it.getAsFile()); } }} style={{ border: '2px dashed #f59e0b', borderRadius: 8, padding: 10, textAlign: 'center', fontSize: 13, color: '#92400e', outline: 'none' }}>📋 Ahi click karo, pachi Ctrl+V dabavo - Google no Copy karelo photo aavi jase</div></Stack>;
@@ -325,6 +331,12 @@ export async function openPurchase(id) {
       {pend.length > 0 && <Button variant="contained" color="success" onClick={() => work(async () => {
         const lines = pend.map(l => ({ lineId: l.lineId, qty: +rec[l.lineId].qty, serials: l.tracking !== 'QTY' ? splitSerials(rec[l.lineId].ser) : [] })).filter(l => l.qty > 0);
         if (!lines.length) throw new Error('Enter quantity to receive.');
+        const lack2 = pend.filter(l => l.tracking === 'ITEMID' && +rec[l.lineId].qty > 0 && splitSerials(rec[l.lineId].ser).length !== +rec[l.lineId].qty);
+        if (lack2.length) {
+          const m2 = lack2.map(l => l.name + ': ' + splitSerials(rec[l.lineId].ser).length + ' / ' + rec[l.lineId].qty + ' serial').join(', ');
+          if (!isAdmin()) throw new Error('Serial puri nakho (jetli quantity etla serial scan karo): ' + m2 + '. Serial na hoy to Admin ne kaho.');
+          if (!(await confirmBox('Serial puri nathi (' + m2 + '). Admin tarike serial vagar receive karvu che?'))) return;
+        }
         const r = await api('pur.receive', { purchaseId: p.purchaseId, lines }, { rid: _rid }); toast('Goods received', 'ok'); close(); if (S.route === 'purchase') refresh();
         if (r.items.length) openDialog('Print stickers?', () => <Typography>{r.items.length} new item(s) registered.</Typography>, { maxWidth: 'xs', actions: c2 => <><Button variant="contained" startIcon={<PrintIcon />} onClick={() => { c2(); work(() => printItemsNow(r.items.map(i => i.itemId))); }}>{LT('printsticker')}</Button><Button onClick={c2}>{LT('close')}</Button></> });
       })}>Receive goods</Button>}
@@ -376,7 +388,7 @@ function MultiPickBody({ have, onDone, close }) {
         <Box sx={{ flex: 1 }}><b>{p.Name}</b><Typography variant="caption" display="block" color="text.secondary">{p.Category} · {p.Brand} {p.Model}{inList ? ' · already list ma' : ''}</Typography></Box>
       </Box>; })}
     </Box>
-    {!nw ? <Button variant="outlined" color="success" onClick={() => setNw({ n: q.trim(), c: cats.includes('Other') ? 'Other' : cats[0], t: 'QTY' })}>➕ List ma nathi? Navu product banavo</Button> :
+    {!nw ? <Button variant="outlined" color="success" onClick={() => setNw({ n: q.trim(), c: cats.includes('Other') ? 'Other' : cats[0], t: trkByCat(cats.includes('Other') ? 'Other' : cats[0]) })}>➕ List ma nathi? Navu product banavo</Button> :
       <Paper variant="outlined" sx={{ p: 1.5, borderColor: '#16a34a' }}><Stack gap={1}>
         <Typography fontWeight={800}>➕ Navu product</Typography>
         <TextField size="small" label="Product nu naam *" value={nw.n} onChange={e => setNw({ ...nw, n: e.target.value })} />

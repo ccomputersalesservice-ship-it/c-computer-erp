@@ -1,7 +1,7 @@
 /* ===== Purchase Invoice Import (PDF -> review -> approve). Admin only. Same steps as the live ERP. ===== */
 import React, { useEffect, useRef, useState } from 'react';
 import { Badge, LinearProgress, Box, Button, Checkbox, FormControlLabel, MenuItem, Paper, Stack, TextField, Typography, Alert, Chip, Autocomplete } from '@mui/material';
-import { api, S, inr, isAdmin, isAcct, LT, rid, toast, work, pickFile, debounce, loadThumbs, shrinkImage } from '../lib/core.js';
+import { api, S, inr, isAdmin, isAcct, LT, rid, toast, work, pickFile, debounce, loadThumbs, shrinkImage, trkByCat } from '../lib/core.js';
 import { openDialog, promptBox, confirmBox, Skel, Note, openScanner } from '../lib/ui.jsx';
 import { refresh, go } from '../lib/nav.js';
 import { findDupBill, dupText } from '../lib/dupbill.js';
@@ -203,13 +203,13 @@ function NewBody({ v }) {
       <Button size="small" variant="outlined" href={`https://www.google.com/search?tbm=isch&q=${encodeURIComponent(v.desc)}`} target="ccgimg" rel="noopener">🔍 Google</Button>
       <Button size="small" variant="outlined" onClick={async () => { try { for (const it of await navigator.clipboard.read()) { const ty = it.types.find(x => /^image\//.test(x)); if (ty) return setPh(new File([await it.getType(ty)], 'p.png', { type: ty })); } toast('Copy karelu photo nathi.', 'bad'); } catch (e) { toast('Paste mate "Allow" aapo', 'bad'); } }}>📋 Paste</Button>
       {v.phu && <><img src={v.phu} alt="" style={{ height: 48, borderRadius: 8, border: '1px solid #e5e7eb' }} /> ✅</>}</Stack></Box>
-    <Stack direction={{ xs: 'column', sm: 'row' }} gap={2}><TextField select fullWidth label="Category" value={v.c} onChange={e => set('c', e.target.value)}>{S.boot.categories.map(c => <MenuItem key={c} value={c}>{c}</MenuItem>)}</TextField>
-      <TextField select fullWidth label="Tracking" value={v.t} onChange={e => set('t', e.target.value)}><MenuItem value="SERIAL">Serial number</MenuItem><MenuItem value="ITEMID">Item ID (serial optional)</MenuItem><MenuItem value="QTY">Quantity only</MenuItem></TextField></Stack>
+    <Stack direction={{ xs: 'column', sm: 'row' }} gap={2}><TextField select fullWidth label="Category" value={v.c} onChange={e => { set('c', e.target.value); if (!v._tt) set('t', trkByCat(e.target.value)); }}>{S.boot.categories.map(c => <MenuItem key={c} value={c}>{c}</MenuItem>)}</TextField>
+      <TextField select fullWidth label="Tracking" value={v.t} onChange={e => { v._tt = 1; set('t', e.target.value); }}><MenuItem value="SERIAL">Serial number</MenuItem><MenuItem value="ITEMID">Item ID (serial optional)</MenuItem><MenuItem value="QTY">Quantity only</MenuItem></TextField></Stack>
   </Stack>;
 }
 function piNew(l, re) {
   const dtok = l.desc.split(/\s+/), gb = BR.find(b => dtok.some(t => t.toLowerCase() === b.toLowerCase())) || '', gm = (dtok.filter(t => /\d/.test(t) && /[A-Za-z]/.test(t) && !/^\d+(GB|TB|MB|W|MM|M|MTR)$/i.test(t)).join(' ') || '');
-  const v = { n: l.desc.slice(0, 120), b: gb, m: gm, c: S.boot.categories[0], t: 'SERIAL', desc: l.desc, phf: l._pend || null, phu: l._pendU || '' };
+  const v = { n: l.desc.slice(0, 120), b: gb, m: gm, c: S.boot.categories[0], t: trkByCat(S.boot.categories[0]), desc: l.desc, phf: l._pend || null, phu: l._pendU || '' };
   openDialog('New product from bill', () => <NewBody v={v} />, {
     maxWidth: 'sm', actions: close => <><Button color="inherit" onClick={close}>Cancel</Button><Button variant="contained" onClick={() => work(async () => {
       const r = await api('prod.save', { name: v.n, brand: v.b, model: v.m, category: v.c, trackingType: v.t, reorderLevel: 0, sellPrice: 0, costPrice: l.rate });

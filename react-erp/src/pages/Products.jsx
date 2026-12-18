@@ -7,7 +7,7 @@ import CameraAltIcon from '@mui/icons-material/CameraAlt';
 import ImageIcon from '@mui/icons-material/ImageOutlined';
 import PrintIcon from '@mui/icons-material/PrintOutlined';
 import CloseIcon from '@mui/icons-material/Close';
-import { api, S, inr, nf, isAdmin, LI, LT, rid, toast, work, debounce, shrinkImage, pickFile, swrListeners } from '../lib/core.js';
+import { api, S, inr, nf, isAdmin, LI, LT, rid, toast, work, debounce, shrinkImage, pickFile, swrListeners, trkByCat } from '../lib/core.js';
 import { PageHead, Skel, Pager, Thumb, openDialog, confirmBox, ProductPicker, Note, Loading, Empty } from '../lib/ui.jsx';
 import { go } from '../lib/nav.js';
 
@@ -55,6 +55,7 @@ export async function openProduct(id, prefill, onSaved) {
   const edit = isAdmin() || (!id && S.boot.staffAddProduct);
   const hasStock = id && (p.stock.physical + p.stock.sold + p.stock.returned + p.stock.damaged > 0);
   const v = { name: p.Name || '', category: p.Category || '', brand: p.Brand || '', model: p.Model || '', sku: p.SKU || '', barcode: p.Barcode || '', trackingType: p.TrackingType, reorderLevel: p.ReorderLevel, sellPrice: p.SellPrice, costPrice: p.CostPrice || 0, description: p.Description || '', active: p.Active === 'YES' ? 'YES' : 'NO' };
+  if (!id && !(prefill && prefill.TrackingType)) v.trackingType = trkByCat(v.category);
   const _rid = rid();
   const save = (close) => work(async () => {
     const body = { id: id || undefined, name: v.name, category: v.category, brand: v.brand, model: v.model, sku: v.sku, barcode: v.barcode, trackingType: v.trackingType, reorderLevel: v.reorderLevel, sellPrice: isAdmin() ? v.sellPrice : 0, costPrice: isAdmin() ? v.costPrice : undefined, description: v.description, active: id ? v.active === 'YES' : true };
@@ -75,11 +76,11 @@ function ProductForm({ p, id, v, edit, hasStock }) {
   const ro = !edit;
   const F = (k, label, o) => <TextField fullWidth label={label} value={v[k]} disabled={ro} onChange={e => set(k, e.target.value)} {...(o || {})} />;
   return <Stack gap={2} sx={{ pt: 1 }}>
-    <Stack direction={{ xs: 'column', sm: 'row' }} gap={2}>{F('name', LT('name') + ' *')}<TextField select fullWidth label={LT('category') + ' *'} value={v.category} disabled={ro} onChange={e => set('category', e.target.value)}>{catItems(false)}</TextField></Stack>
+    <Stack direction={{ xs: 'column', sm: 'row' }} gap={2}>{F('name', LT('name') + ' *')}<TextField select fullWidth label={LT('category') + ' *'} value={v.category} disabled={ro} onChange={e => { set('category', e.target.value); if (!id && !v._trk) set('trackingType', trkByCat(e.target.value)); }}>{catItems(false)}</TextField></Stack>
     <Stack direction={{ xs: 'column', sm: 'row' }} gap={2}>{F('brand', LT('brand'))}{F('model', LT('model'))}</Stack>
     <Stack direction={{ xs: 'column', sm: 'row' }} gap={2}>{F('sku', LT('sku'))}{F('barcode', LT('barcode') + ' (blank = auto)')}</Stack>
     <Stack direction={{ xs: 'column', sm: 'row' }} gap={2}>
-      <TextField select fullWidth label={LT('tracking')} value={v.trackingType} disabled={ro || hasStock} onChange={e => set('trackingType', e.target.value)}>
+      <TextField select fullWidth label={LT('tracking')} value={v.trackingType} disabled={ro || hasStock} onChange={e => { v._trk = 1; set('trackingType', e.target.value); }}>
         <MenuItem value="SERIAL">Manufacturer serial number (Laptop, Monitor, Printer...)</MenuItem><MenuItem value="ITEMID">Internal Item ID for every piece (RAM, SSD...)</MenuItem><MenuItem value="QTY">Quantity only (Mouse, Cable...)</MenuItem></TextField>
       {F('reorderLevel', LT('reorder'), { type: 'number', inputProps: { min: 0 } })}
       {isAdmin() && F('sellPrice', 'Selling price (default) ₹', { type: 'number', inputProps: { min: 0 } })}

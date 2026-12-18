@@ -266,3 +266,6 @@ export function qLoadJs(urls) {
     nx();
   });
 }
+
+/* default tracking by category for NEW products: serial-required vs quantity-only */
+export const trkByCat = cat => { const k = String(cat || '').toLowerCase(); if (/laptop|desktop|monitor|printer/.test(k)) return 'SERIAL'; if (/\b(ram|ssd|hdd|motherboard)\b/.test(k)) return 'ITEMID'; return 'QTY'; };

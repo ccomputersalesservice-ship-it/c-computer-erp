@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Box, Button, Checkbox, FormControlLabel, MenuItem, Select, Stack, Tab, Tabs, TextField, Typography, Chip, Alert } from '@mui/material';
 import PrintIcon from '@mui/icons-material/PrintOutlined';
-import { api, S, nf, isAdmin, isAcct, LI, LT, rid, toast, work, TRK, lastWriteAt } from '../lib/core.js';
+import { api, S, nf, isAdmin, isAcct, LI, LT, rid, toast, work, TRK, lastWriteAt, trkByCat } from '../lib/core.js';
 import { PageHead, Skel, Pager, Thumb, DataTable, Stat, Grid, openDialog, Loading, promptBox, confirmBox } from '../lib/ui.jsx';
 import { useList, useFilter, useDebounced } from '../lib/hooks.js';
 import { go, refresh } from '../lib/nav.js';
@@ -15,7 +15,7 @@ const MOVE_TYPES = ['PURCHASE_IN', 'OPENING_IN', 'RESERVE', 'RELEASE', 'DELIVER'
 export default function Stock() {
   const [tab, setTab] = useState(sf.tab);
   return <Box>
-    <PageHead title={LI('stock')}>{(isAdmin() || /nakul/i.test((S.user && S.user.name) || '')) && <><Button variant="outlined" onClick={hisabSync}>📥 Hisab Excel</Button> <Button variant="outlined" sx={{ ml: 1 }} onClick={serialAll}>🔢 Badha ek sathe serial</Button></>}</PageHead>
+    <PageHead title={LI('stock')}>{(isAdmin() || /nakul/i.test((S.user && S.user.name) || '')) && <><Button variant="outlined" onClick={hisabSync}>📥 Hisab Excel</Button> <Button variant="outlined" sx={{ ml: 1 }} onClick={serialAll}>🔢 Badha ek sathe serial</Button> {isAdmin() && <Button variant="outlined" color="warning" sx={{ ml: 1 }} onClick={serialCleanup}>🧹 Serial Cleanup</Button>}</>}</PageHead>
     <Tabs value={tab} onChange={(e, v) => { sf.tab = v; setTab(v); }} sx={{ mb: 2 }}><Tab value="stock" label={LI('stock')} /><Tab value="moves" label={LI('moves')} /></Tabs>
     {tab === 'stock' ? <StockTab /> : <MovesTab />}
   </Box>;
@@ -167,6 +167,26 @@ function serialAll() {
       </Stack>, { maxWidth: 'xs', actions: c2 => <><Button color="inherit" onClick={c2}>Close</Button><Button variant="contained" startIcon={<PrintIcon />} onClick={() => printOwnStickers(items)}>Sticker print ({items.length})</Button></> });
     })}>Haa, badha na serial banavo</Button>
   </> });
+}
+/* Serial Cleanup: products with stock but no serial, split in (a) really need serial, (b) quantity-only is fine. Nothing changes until the owner taps a button per product. */
+function serialCleanup() {
+  const st = { rows: null };
+  openDialog('🧹 Serial Cleanup', () => <CleanupBody st={st} />, { maxWidth: 'md' });
+}
+function CleanupBody({ st }) {
+  const [, setN] = useState(0), re = () => setN(n => n + 1), [tab, setTab] = useState('a');
+  useEffect(() => { erpAllStock().then(r => { st.rows = r.filter(p => p.TrackingType === 'QTY' && ((p.stock && p.stock.physical) || 0) > 0); re(); }).catch(e => toast(e.message, 'bad')); }, []);
+  if (!st.rows) return <Skel />;
+  const need = p => trkByCat(p.Category) !== 'QTY';
+  const A = st.rows.filter(need), B = st.rows.filter(p => !need(p)), L = tab === 'a' ? A : B;
+  return <Stack gap={1.2} sx={{ pt: 1 }}>
+    <Alert severity="info">Stock chhe pan serial nathi: <b>{st.rows.length}</b> product. Aapoaap kai badlatu nathi. Darek product mate tame j button dabavo.</Alert>
+    <Stack direction="row" gap={1}><Button variant={tab === 'a' ? 'contained' : 'outlined'} onClick={() => setTab('a')}>(a) Serial joiye ({A.length})</Button><Button variant={tab === 'b' ? 'contained' : 'outlined'} onClick={() => setTab('b')}>(b) Quantity only chale ({B.length})</Button></Stack>
+    {tab === 'b' && <Typography variant="body2" color="text.secondary">Aa badha (cable, mouse vagere) Quantity only j chale. Kai karvanu nathi. Koi ma serial joiye to "Serial banavo" dabavo.</Typography>}
+    <Box sx={{ maxHeight: 420, overflow: 'auto', border: '1px solid #e5e7eb', borderRadius: 1 }}>{L.length ? L.map(p => <Stack key={p.ProductID} direction="row" alignItems="center" gap={1} sx={{ p: 1, borderBottom: '1px solid #f1f5f9' }}>
+      <Box sx={{ flex: 1 }}><b>{p.Name}</b><br /><Typography variant="caption">{p.Category} · stock {nf(p.stock.available)}{p.stock.reserved ? ' · reserved ' + nf(p.stock.reserved) : ''}</Typography></Box>
+      <Button size="small" variant="outlined" color="warning" onClick={() => stockSerialize(p, () => { st.rows = null; re(); erpAllStock().then(r => { st.rows = r.filter(q => q.TrackingType === 'QTY' && ((q.stock && q.stock.physical) || 0) > 0); re(); }); })}>🔢 Serial banavo</Button></Stack>) : <Typography sx={{ p: 2 }}>Kai nathi ✓</Typography>}</Box>
+  </Stack>;
 }
 export function stockSerialize(p, closeParent) {
   const qty = p.TrackingType === 'QTY';
