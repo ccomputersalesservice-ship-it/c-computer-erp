@@ -43,6 +43,8 @@ export default function Replace() {
     const t = s => String(s || '').trim();
     if (t(v.name).length < 2) return toast('Customer naam lakho', 'bad');
     if (t(v.mobile) && t(v.mobile).length !== 10) return toast('Mobile 10 ank no lakho', 'bad');
+    if (t(v.oldSerial).length < 3) return toast('Juno serial no. lakho - serial vagar save nahi thay', 'bad');
+    if (!imgs.length) return toast('Serial number no photo pado - photo vagar save nahi thay', 'bad');
     const r = await api('rpl.save', { name: t(v.name), mobile: t(v.mobile), date: t(v.date), product: t(v.product), size: t(v.size), brand: t(v.brand), billNo: t(v.billNo), company: t(v.company), oldSerial: t(v.oldSerial), note: t(v.note), images: imgs }, { rid: rid() });
     toast('Save thayu ✓ ' + r.id, 'ok'); setV(empty()); setImgs([]); load(q); RP.tab = 'old'; setTab('old');
   });
@@ -61,8 +63,8 @@ export default function Replace() {
       <Stack direction={{ xs: 'column', sm: 'row' }} gap={1.5}><TextField fullWidth label="Brand / Model" placeholder="Jem ke EVM, Crucial" value={v.brand} onChange={e => S_('brand', e.target.value)} /><TextField fullWidth label="Bill no." value={v.billNo} onChange={e => S_('billNo', e.target.value)} /></Stack>
       <Autocomplete freeSolo options={companies()} inputValue={v.company} onInputChange={(e, x) => S_('company', x)} renderInput={p => <TextField {...p} label="Vendor naam (kai vendor / company / service center)" placeholder="Jem ke EVM Service Center, Rashi, Supertron" />} />
       <Stack direction="row"><Chip label={CCS} color={v.company === CCS ? 'primary' : 'default'} onClick={() => S_('company', v.company === CCS ? '' : CCS)} /></Stack>
-      <Stack direction={{ xs: 'column', sm: 'row' }} gap={1.5}><TextField fullWidth label="Juno serial no." value={v.oldSerial} onChange={e => S_('oldSerial', e.target.value)} /><TextField fullWidth label="Note" placeholder="Shu problem chhe" value={v.note} onChange={e => S_('note', e.target.value)} /></Stack>
-      <Box><Typography variant="subtitle2">Bill / product no photo (vadhu ma vadhu 4)</Typography>
+      <Stack direction={{ xs: 'column', sm: 'row' }} gap={1.5}><TextField fullWidth label="Juno serial no. *" required value={v.oldSerial} onChange={e => S_('oldSerial', e.target.value)} /><TextField fullWidth label="Note" placeholder="Shu problem chhe" value={v.note} onChange={e => S_('note', e.target.value)} /></Stack>
+      <Box><Typography variant="subtitle2">Serial number no photo * (jaruri - bill / product no photo pan umerai, vadhu ma vadhu 4)</Typography>
         <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(100px,1fr))', gap: 1, my: 1 }}>{imgs.length ? imgs.map((u, i) => <Box key={i} sx={{ position: 'relative', borderRadius: 2, overflow: 'hidden', border: '1px solid #e5e7eb', aspectRatio: '3/4' }}><img src={u} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} /><IconButton size="small" onClick={() => setImgs(imgs.filter((x, j) => j !== i))} sx={{ position: 'absolute', top: 4, right: 4, bgcolor: '#dc2626', color: '#fff' }}><CloseIcon fontSize="small" /></IconButton></Box>) : <small style={{ color: '#64748b' }}>Haju photo nathi</small>}</Box>
         <Stack direction="row" gap={1}><Button variant="contained" onClick={async () => { const x = await pickFile(true); if (x) add([x]); }}>📷 Photo pado</Button><Button variant="outlined" onClick={async () => { const fs = await pickFile(false, 'image/*', true); if (fs && fs.length) add(fs); }}>🖼 Upload</Button></Stack></Box>
       <Button fullWidth size="large" variant="contained" color="success" onClick={save} sx={{ py: 1.5 }}>💾 Save Replacement</Button>
