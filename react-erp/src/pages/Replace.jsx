@@ -12,13 +12,24 @@ const REP_SH = { 'Received': '🏪 Shop ma', 'Sent to Company': '🏭 Service ce
 const REP_CLR = { 'Received': '#f59e0b', 'Sent to Company': '#3b82f6', 'Replacement Received': '#8b5cf6', 'Given to Customer': '#16a34a', 'Rejected': '#dc2626' };
 const SIZES = ['120 GB', '128 GB', '240 GB', '256 GB', '480 GB', '512 GB', '1 TB', '2 TB'];
 const PRODS = ['SSD', 'HDD', 'RAM', 'Pendrive', 'Memory Card', 'Keyboard', 'Mouse', 'Monitor'];
-const RP = { list: [], f: '' };
+const RP = { list: [], f: '', tab: 'old' };
+const RTH = {};
+function RowThumb({ x }) {
+  const [u, setU] = useState(RTH[x.id] || null), r = useRef(null);
+  useEffect(() => {
+    if (u || !x.photos || !r.current) return;
+    const o = new IntersectionObserver(es => { if (es[0].isIntersecting) { o.disconnect(); api('rpl.photo', { id: x.id }, { loader: false }).then(p => { if (p && p[0]) { RTH[x.id] = p[0]; setU(p[0]); } }, () => { }); } });
+    o.observe(r.current); return () => o.disconnect();
+  }, []);
+  if (!x.photos) return null;
+  return <Box ref={r} sx={{ width: 56, height: 56, flex: '0 0 56px', borderRadius: 1.5, overflow: 'hidden', bgcolor: '#f1f5f9', border: '1px solid #e5e7eb' }}>{u && <img src={u} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />}</Box>;
+}
 const CCS = '🏪 C Computer Stock';
 const companies = () => [CCS, ...new Set((RP.list || []).map(y => y.company).filter(y => y && y !== CCS))];
 
 export default function Replace() {
   const empty = () => ({ mobile: '', name: '', date: todayStr(), product: 'SSD', size: '', brand: '', billNo: '', company: '', oldSerial: '', note: '' });
-  const [v, setV] = useState(empty()), [imgs, setImgs] = useState([]), [list, setList] = useState(null), [q, setQ] = useState(''), [f, setF] = useState(RP.f), [vf, setVf] = useState(RP.vf || '');
+  const [v, setV] = useState(empty()), [imgs, setImgs] = useState([]), [list, setList] = useState(null), [q, setQ] = useState(''), [tab, setTab] = useState(RP.tab || 'old'), [f, setF] = useState(RP.f), [vf, setVf] = useState(RP.vf || '');
   const load = qq => api('rpl.list', { q: qq || '' }, { loader: false }).then(r => { RP.list = r; setList(r); }, e => setList({ err: e.message }));
   useEffect(() => { load(''); }, []);
   const qd = useRef(debounce(load, 300)).current;
@@ -33,7 +44,7 @@ export default function Replace() {
     if (t(v.name).length < 2) return toast('Customer naam lakho', 'bad');
     if (t(v.mobile) && t(v.mobile).length !== 10) return toast('Mobile 10 ank no lakho', 'bad');
     const r = await api('rpl.save', { name: t(v.name), mobile: t(v.mobile), date: t(v.date), product: t(v.product), size: t(v.size), brand: t(v.brand), billNo: t(v.billNo), company: t(v.company), oldSerial: t(v.oldSerial), note: t(v.note), images: imgs }, { rid: rid() });
-    toast('Save thayu ✓ ' + r.id, 'ok'); setV(empty()); setImgs([]); load(q);
+    toast('Save thayu ✓ ' + r.id, 'ok'); setV(empty()); setImgs([]); load(q); RP.tab = 'old'; setTab('old');
   });
   const rows = list && !list.err ? list : [];
   const cnt = {}; rows.forEach(x => { cnt[x.status] = (cnt[x.status] || 0) + 1; });
@@ -41,7 +52,8 @@ export default function Replace() {
   const vis = rows.filter(x => (!f || x.status === f) && (!vf || (x.company || '').trim() === vf));
   return <Box>
     <PageHead title="Replacement" />
-    <Card><CardContent><Stack gap={1.5}>
+    <Stack direction="row" gap={1} sx={{ mb: 2 }}><Button fullWidth size="large" variant={tab === 'old' ? 'contained' : 'outlined'} onClick={() => { RP.tab = 'old'; setTab('old'); }} sx={{ fontWeight: 800 }}>📋 Old Entry</Button><Button fullWidth size="large" variant={tab === 'new' ? 'contained' : 'outlined'} color="success" onClick={() => { RP.tab = 'new'; setTab('new'); }} sx={{ fontWeight: 800 }}>➕ New Entry</Button></Stack>
+    {tab === 'new' && <Card><CardContent><Stack gap={1.5}>
       <Typography variant="h6" fontWeight={800}>➕ Navi Replacement entry</Typography>
       <Stack direction={{ xs: 'column', sm: 'row' }} gap={1.5}><TextField fullWidth label="Customer mobile" placeholder="10 ank" inputProps={{ inputMode: 'numeric', maxLength: 10 }} value={v.mobile} onChange={e => { const m = e.target.value.replace(/\D/g, '').slice(0, 10); S_('mobile', m); mob(m); }} /><TextField fullWidth label="Customer naam *" value={v.name} onChange={e => S_('name', e.target.value)} /></Stack>
       <Stack direction={{ xs: 'column', sm: 'row' }} gap={1.5}><TextField fullWidth type="date" label="Tarikh *" InputLabelProps={{ shrink: true }} value={v.date} onChange={e => S_('date', e.target.value)} /><Autocomplete fullWidth freeSolo options={PRODS} inputValue={v.product} onInputChange={(e, x) => S_('product', x)} renderInput={p => <TextField {...p} label="Product" />} /></Stack>
@@ -54,17 +66,17 @@ export default function Replace() {
         <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(100px,1fr))', gap: 1, my: 1 }}>{imgs.length ? imgs.map((u, i) => <Box key={i} sx={{ position: 'relative', borderRadius: 2, overflow: 'hidden', border: '1px solid #e5e7eb', aspectRatio: '3/4' }}><img src={u} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} /><IconButton size="small" onClick={() => setImgs(imgs.filter((x, j) => j !== i))} sx={{ position: 'absolute', top: 4, right: 4, bgcolor: '#dc2626', color: '#fff' }}><CloseIcon fontSize="small" /></IconButton></Box>) : <small style={{ color: '#64748b' }}>Haju photo nathi</small>}</Box>
         <Stack direction="row" gap={1}><Button variant="contained" onClick={async () => { const x = await pickFile(true); if (x) add([x]); }}>📷 Photo pado</Button><Button variant="outlined" onClick={async () => { const fs = await pickFile(false, 'image/*', true); if (fs && fs.length) add(fs); }}>🖼 Upload</Button></Stack></Box>
       <Button fullWidth size="large" variant="contained" color="success" onClick={save} sx={{ py: 1.5 }}>💾 Save Replacement</Button>
-    </Stack></CardContent></Card>
-    <Card sx={{ mt: 2 }}><CardContent>
+    </Stack></CardContent></Card>}
+    {tab === 'old' && <Card><CardContent>
       <Stack direction="row" gap={1} alignItems="center" sx={{ mb: 1 }}><Typography variant="h6" fontWeight={800} sx={{ flex: 1 }}>Replacement list</Typography><TextField size="small" placeholder="🔍 Naam / mobile / serial" value={q} onChange={e => { setQ(e.target.value); qd(e.target.value); }} sx={{ maxWidth: 240 }} /></Stack>
       {!list ? <Skel /> : list.err ? <small>{list.err}</small> : <>
         <Stack direction="row" gap={.8} flexWrap="wrap" sx={{ mb: 1.5 }}><Chip label={`Badha (${rows.length})`} color={!f ? 'primary' : 'default'} onClick={() => { RP.f = ''; setF(''); }} />{REP_ST.filter(k => cnt[k]).map(k => <Chip key={k} label={`${REP_SH[k]} (${cnt[k]})`} onClick={() => { RP.f = k; setF(k); }} sx={f === k ? { bgcolor: REP_CLR[k], color: '#fff' } : undefined} />)}</Stack>
         {Object.keys(vcnt).length > 0 && <Stack direction="row" gap={.8} flexWrap="wrap" alignItems="center" sx={{ mb: 1.5 }}><Typography variant="caption" fontWeight={700}>🏭 Vendor wise:</Typography>{Object.keys(vcnt).sort((a, b) => vcnt[b] - vcnt[a]).map(k => <Chip key={k} size="small" label={`${k} (${vcnt[k]})`} color={vf === k ? 'secondary' : 'default'} onClick={() => { const n = vf === k ? '' : k; RP.vf = n; setVf(n); }} />)}</Stack>}
         {vis.length ? vis.map(x => <Stack key={x.id} direction="row" justifyContent="space-between" alignItems="flex-start" gap={1} sx={{ py: 1, borderBottom: '1px solid #f1f5f9', cursor: 'pointer' }} onClick={() => rpOpen(x, () => load(q))}>
-          <Box><b>{x.name}</b> {x.mobile ? '· ' + x.mobile : ''}<br /><Typography variant="caption">{x.date}{rpTime(x) ? ' ' + rpTime(x) : ''} · {x.product} {x.size || ''} {x.brand || ''}{x.billNo ? ' · Bill ' + x.billNo : ''}{x.company ? ' · 🏭 ' + x.company : ''}{x.photos ? ' · 📷' + x.photos : ''}{x.by && <><br />👤 {x.by}</>}</Typography></Box>
+          <RowThumb x={x} /><Box sx={{ flex: 1 }}><b>{x.name}</b> {x.mobile ? '· ' + x.mobile : ''}<br /><Typography variant="caption">{x.date}{rpTime(x) ? ' ' + rpTime(x) : ''} · {x.product} {x.size || ''} {x.brand || ''}{x.billNo ? ' · Bill ' + x.billNo : ''}{x.company ? ' · 🏭 ' + x.company : ''}{x.photos ? ' · 📷' + x.photos : ''}{x.by && <><br />👤 {x.by}</>}</Typography></Box>
           <Chip size="small" label={REP_SH[x.status] || x.status} sx={{ bgcolor: REP_CLR[x.status] || '#64748b', color: '#fff', fontWeight: 700 }} /></Stack>) : <small>Haju koi entry nathi</small>}
       </>}
-    </CardContent></Card>
+    </CardContent></Card>}
   </Box>;
 }
 
