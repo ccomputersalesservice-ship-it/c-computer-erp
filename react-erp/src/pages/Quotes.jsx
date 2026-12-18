@@ -279,7 +279,13 @@ function qChangePhoto(l) {
   const m = openDialog('Photo badlo - ' + String(l.name).slice(0, 40), () => <Stack gap={1.5} sx={{ pt: 1 }}>
     <Button variant="contained" onClick={() => work(async () => { const f = await pickFile(false); if (!f) return; const du = await shrinkImage(f, 220, 0.7); qPhSet(l.name, du); m.close(); reQ(); toast('Photo badli', 'ok'); })}>Mara phone / computer no photo</Button>
     <Typography variant="caption" fontWeight={700}>Athva Google ma thi photo:</Typography>
-    <Button variant="outlined" onClick={() => window.open('https://www.google.com/search?tbm=isch&q=' + encodeURIComponent(String(l.name).replace(/\s+/g, ' ').trim()), '_blank', 'noopener')}>🔍 Google ma photo shodho (navo tab khule)</Button>
+    <Button variant="outlined" onClick={() => {
+      window.open('https://www.google.com/search?tbm=isch&q=' + encodeURIComponent(String(l.name).replace(/\s+/g, ' ').trim()), '_blank', 'noopener');
+      /* when the owner comes back from Google: if he copied an image, take it automatically (no paste needed) */
+      const h = async () => { window.removeEventListener('focus', h); try { const its = await navigator.clipboard.read(); for (const it of its) { const ty = it.types.find(t => /^image\//.test(t)); if (ty) { const bl = await it.getType(ty); const du = await shrinkImage(bl, 220, 0.7); qPhSet(l.name, du); m.close(); reQ(); toast('Photo badli (Google thi)', 'ok'); return; } } } catch (er) { } };
+      window.addEventListener('focus', h); setTimeout(() => window.removeEventListener('focus', h), 600000);
+    }}>🔍 Google ma photo shodho (navo tab khule)</Button>
+    <Typography variant="caption" color="text.secondary">Google ma photo par right click > <b>Copy image</b>, pachi ahi pacha aavo. Photo jaate aavi jashe. Na aave to niche na box ma Paste karo.</Typography>
     <Box tabIndex={0} contentEditable suppressContentEditableWarning onInput={e => { e.currentTarget.innerHTML = ''; }}
       onPaste={e => { e.preventDefault(); const cd = e.clipboardData; const it = Array.from(cd.items || []).find(x => x.kind === 'file' && /^image\//.test(x.type)); const txt = (cd.getData('text/plain') || '').trim();
         if (it) { const f = it.getAsFile(); return work(async () => { const du = await shrinkImage(f, 220, 0.7); qPhSet(l.name, du); m.close(); reQ(); toast('Photo badli', 'ok'); }); }
