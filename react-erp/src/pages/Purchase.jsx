@@ -297,7 +297,7 @@ function editPurchase(p, closeParent) {
     if (v.add.length) {
       for (const x of v.add) if (!(+x.price > 0)) throw new Error(x.p.Name + ': purchase price lakho.');
       const ra = await api('pur.addlines', { id: p.purchaseId, lines: v.add.map(x => ({ productId: x.p.ProductID, qty: +x.qty, price: +x.price, serials: splitSerials(x.ser) })) }, { rid: rid() });
-      if (ra.items && ra.items.length) toast(ra.items.length + ' navi item stock ma umeri. Sticker print Purchase mathi karo.', 'ok');
+      if (ra.items && ra.items.length) { toast(ra.items.length + ' navi item stock ma umeri', 'ok'); setTimeout(() => openDialog('Sticker print karo?', () => <Typography>{ra.items.length} navi piece ne serial malya:<br />{ra.items.map(i => (i.productName || '') + ' - ' + (i.serial || i.itemId)).join(', ')}</Typography>, { maxWidth: 'xs', actions: c2 => <><Button variant="contained" startIcon={<PrintIcon />} onClick={() => { c2(); work(() => printItemsNow(ra.items.map(i => i.itemId))); }}>{LT('printsticker')}</Button><Button onClick={c2}>{LT('close')}</Button></> }), 500); }
     }
     for (const l of v.ln) if (l.name.trim() && l.name.trim() !== l.name0) { await api('prod.rename', { productId: l.pid, name: l.name.trim() }, { rid: rid() }); S.thumbs = {}; }
     toast('Bill badlayu', 'ok'); close(); closeParent(); if (S.route === 'purchase') refresh(); setTimeout(() => openPurchase(p.purchaseId), 300);
