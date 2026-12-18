@@ -21,6 +21,7 @@ function Rpl_save_(ctx, p) {
 function Rpl_list_(ctx, p) {
   var q = str_(p.q).toLowerCase();
   return all_('REPLACE').slice().reverse().filter(function (x) {
+    if (x.Status === 'Deleted') return false;
     return !q || (x.CustName + ' ' + x.Mobile + ' ' + x.BillNo + ' ' + x.OldSerial + ' ' + x.NewSerial + ' ' + x.RepID).toLowerCase().indexOf(q) >= 0;
   }).slice(0, 200).map(function (x) {
     return { id: x.RepID, date: x.Date, name: x.CustName, mobile: x.Mobile, product: x.Product, size: x.SizeGB, brand: x.Brand, billNo: x.BillNo,
@@ -46,4 +47,14 @@ function Rpl_status_(ctx, p) {
 function Rpl_photo_(ctx, p) {
   var x = idx_('REPLACE', 'RepID')[str_(p.id)]; must_(x && x.FileIDs, 'Photo nathi.');
   return x.FileIDs.split(',').map(function (id) { var b = DriveApp.getFileById(id).getBlob(); return 'data:' + b.getContentType() + ';base64,' + Utilities.base64Encode(b.getBytes()); });
+}
+
+// Admin only. Soft delete: the row and its photos stay in the sheet / Drive; it is only hidden from the list.
+function Rpl_delete_(ctx, p) {
+  must_(ctx.role === 'ADMIN', 'Only Admin can delete.');
+  var x = idx_('REPLACE', 'RepID')[str_(p.id)]; must_(x && x.Status !== 'Deleted', 'Replacement entry nathi malti.');
+  var log = []; try { log = JSON.parse(x.Log || '[]'); } catch (e) { }
+  log.push({ t: now_(), by: ctx.name, s: 'Deleted', prev: x.Status }); x.Log = JSON.stringify(log); x.Status = 'Deleted';
+  save_('REPLACE', x); audit_(ctx, 'rpl.delete', 'REPLACE', x.RepID, x.CustName);
+  return { ok: true };
 }

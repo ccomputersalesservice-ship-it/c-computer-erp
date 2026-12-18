@@ -213,6 +213,7 @@ function routes_() {
     'rpl.list':       { r: 'USER',   f: Rpl_list_ },
     'rpl.status':     { r: 'USER',   w: true, f: Rpl_status_ },
     'rpl.photo':      { r: 'USER',   f: Rpl_photo_ },
+    'rpl.delete':     { r: 'ADMIN',  w: true, f: Rpl_delete_ },
     'ai.key.save':    { r: 'ADMIN',  w: true, f: Ai_keySave_ },
     'ai.key.status':  { r: 'ADMIN',  f: Ai_keyStatus_ },
     'ai.chat':        { r: 'USER',   f: Ai_chat_ },

@@ -2,8 +2,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Autocomplete, Box, Button, MenuItem, Paper, Stack, TextField, Typography, Chip, IconButton, Card, CardContent } from '@mui/material';
 import CloseIcon from '@mui/icons-material/Close';
-import { api, rid, toast, work, shrinkImage, pickFile, debounce, todayStr } from '../lib/core.js';
-import { PageHead, Skel, openDialog, Loading } from '../lib/ui.jsx';
+import { api, rid, toast, work, shrinkImage, pickFile, debounce, todayStr, isAdmin } from '../lib/core.js';
+import { PageHead, Skel, openDialog, Loading, confirmBox } from '../lib/ui.jsx';
 import { rpTime, rpHtml, REP_GU } from '../docs/replace.js';
 import { docPdfWa } from '../docs/invoice.jsx';
 
@@ -113,6 +113,7 @@ function rpOpen(x, reload) {
   const v = { status: x.status, company: x.company || '', newSerial: x.newSerial || '', NI: [] };
   openDialog(x.id + ' · ' + x.name, () => <OpenBody x={x} v={v} />, {
     maxWidth: 'sm', actions: close => <>
+      {isAdmin() && <Button color="error" onClick={async () => { if (!(await confirmBox('Aa replacement entry (' + x.id + ' · ' + x.name + ') delete karvi che? List ma thi hatai jase.'))) return; work(async () => { await api('rpl.delete', { id: x.id }, { rid: rid() }); toast('Delete thayu', 'ok'); close(); reload(); }); }}>🗑 Delete</Button>}
       <Button variant="contained" sx={{ bgcolor: '#16a34a' }} onClick={() => work(() => rpWaPdf(x))}>📲 WhatsApp PDF</Button>
       <Button variant="contained" sx={{ bgcolor: '#0b1f4b', color: '#f5b800' }} onClick={() => rpPrint(x)}>🖨 Print Receipt</Button>
       <Button variant="contained" color="success" onClick={() => work(async () => {
