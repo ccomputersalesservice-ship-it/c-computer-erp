@@ -129,7 +129,15 @@ function PurImp_mailFetch_() {
   return added;
 }
 /** Time trigger (every hour). Only fetches bill PDFs into the ERP inbox. */
-function mailBillsTrigger() { try { PurImp_mailFetch_(); } catch (e) { } }
+/* A trigger runs outside the API router, so the rows added here must be written with flush_() (the router does that for API calls).
+   Without it the PURIMP_MAIL rows were never saved and the same bill PDFs were saved to Drive again every hour. */
+function mailBillsTrigger() {
+  var lk = LockService.getScriptLock();
+  if (!lk.tryLock(20000)) return;
+  try { resetMemo_(); PurImp_mailFetch_(); flush_(); }
+  catch (e) { discard_(); try { console.error(String(e && e.stack || e)); } catch (e2) { } }
+  finally { try { lk.releaseLock(); } catch (e3) { } }
+}
 function mailTriggerOn_() {
   var on = ScriptApp.getProjectTriggers().some(function (t) { return t.getHandlerFunction() === 'mailBillsTrigger'; });
   if (!on) ScriptApp.newTrigger('mailBillsTrigger').timeBased().everyHours(1).create();
