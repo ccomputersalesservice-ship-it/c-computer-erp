@@ -15,6 +15,11 @@ import { api, S, isAdmin, isAcct, rid, toast, work, dtm, shrinkImage, shrinkPair
 import { PageHead, Skel, DataTable, openDialog, openScanner, promptBox, Loading } from '../lib/ui.jsx';
 import { refresh } from '../lib/nav.js';
 
+
+const BR_BASE = ['Dell', 'HP', 'Lenovo', 'Acer', 'Asus', 'MSI', 'Apple', 'Samsung', 'Zebronics', 'Logitech', 'Intel', 'AMD', 'Gigabyte', 'Cooler Master', 'Corsair', 'Western Digital', 'Seagate', 'Kingston', 'Crucial', 'EVM', 'Ant Esports', 'Frontech', 'i3 PC', 'i5 PC', 'i7 PC', 'Ryzen 5 PC', 'Ryzen 7 PC', 'Gaming PC', 'Office PC', 'Laptop', 'Desktop', 'Monitor', 'SSD', 'RAM', 'Graphics Card', 'Motherboard', 'SMPS', 'Cabinet'];
+const brTitles = () => { let h = []; try { h = JSON.parse(localStorage.getItem('brecTitles') || '[]'); } catch (e) { } return Array.from(new Set(h.concat(BR_BASE))); };
+const brRemember = t => { t = String(t || '').trim(); if (t.length < 2) return; try { let h = JSON.parse(localStorage.getItem('brecTitles') || '[]'); h = [t].concat(h.filter(x => x.toLowerCase() !== t.toLowerCase())).slice(0, 60); localStorage.setItem('brecTitles', JSON.stringify(h)); } catch (e) { } };
+
 const BR_KINDS = [['SET', 'Aakho Set', 'CPU + Monitor + Keyboard + Mouse'], ['CPU', 'Fakt CPU', 'Cabinet vala PC (monitor vagar)'], ['LAPTOP', 'Laptop', 'Laptop + Charger'], ['OTHER', 'Biju / Part', 'Koi pan ek ke vadhu part']];
 const BR_BRANDS = {
   cpu: ['Intel', 'AMD'], mb: ['Gigabyte', 'Asus', 'MSI', 'ASRock', 'Biostar', 'Zebronics', 'Intel'], ram: ['Crucial', 'Kingston', 'Adata', 'Corsair', 'Samsung', 'Hynix', 'Transcend'],
@@ -193,7 +198,7 @@ function NewRec({ st }) {
   return <Stack gap={1.5}>
     <Alert severity="info"><b>{kindName(st.kind)}</b> &nbsp; <Button size="small" onClick={() => { st.kind = ''; re(); }}>badlo</Button></Alert>
     <Stack direction={{ xs: 'column', sm: 'row' }} gap={1.5}><TextField fullWidth label="Customer nu naam *" value={st.cn} onChange={e => H('cn', e.target.value)} autoComplete="off" /><TextField fullWidth label="Mobile" inputProps={{ inputMode: 'numeric', maxLength: 10 }} value={st.cm} onChange={e => H('cm', e.target.value)} autoComplete="off" /></Stack>
-    <Stack direction={{ xs: 'column', sm: 'row' }} gap={1.5}><TextField fullWidth label="Brand / Title (example: Dell, i5 PC)" value={st.ti} onChange={e => H('ti', e.target.value)} /><TextField fullWidth label="Note" value={st.no} onChange={e => H('no', e.target.value)} /></Stack>
+    <Stack direction={{ xs: 'column', sm: 'row' }} gap={1.5}><Autocomplete fullWidth freeSolo autoHighlight options={brTitles()} inputValue={st.ti || ''} onInputChange={(e, x) => H('ti', x)} onBlur={() => brRemember(st.ti)} renderInput={p => <TextField {...p} label="Brand / Title (example: Dell, i5 PC)" />} /><TextField fullWidth label="Note" value={st.no} onChange={e => H('no', e.target.value)} /></Stack>
     {st.kind !== 'OTHER' && <Box sx={{ p: 1.5, borderRadius: 2, border: '2px solid ' + (st.ch ? '#16a34a' : '#dc2626'), bgcolor: st.ch ? '#f0fdf4' : '#fef2f2' }}>
       <Stack direction="row" gap={1.5} alignItems="center" flexWrap="wrap">
         {st.ch ? <img src={st.cht} alt="" style={{ width: 64, height: 64, objectFit: 'cover', borderRadius: 8 }} /> : null}
