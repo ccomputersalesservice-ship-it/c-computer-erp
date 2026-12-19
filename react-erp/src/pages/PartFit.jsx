@@ -24,7 +24,7 @@ export default function PartFit() {
     return () => { on = false; clearTimeout(t); };
   }, [f.kind, f.q]);
   const takePhoto = async () => { const file = await pickFile(true); if (!file) return; const [img, th] = await Promise.all([shrinkImage(file, 1400, .8), shrinkImage(file, 160, .6)]); set({ photo: img, thumb: th }); };
-  const ready = f.kind && (f.kind === 'WALKIN' ? +f.price > 0 : f.pick) && (f.code.trim().length >= 3 || (f.prod && f.photo));
+  const ready = f.kind && (f.kind === 'WALKIN' ? +f.price > 0 : f.pick) && f.photo && (f.code.trim().length >= 3 || f.prod);
   const done = async () => {
     if (busy) return; setBusy(true);
     try {
@@ -54,12 +54,13 @@ export default function PartFit() {
       <Stack direction="row" gap={1} alignItems="center"><TextField fullWidth size="small" label="Serial number" value={f.code} onChange={e => set({ code: e.target.value })} />
         <IconButton color="primary" onClick={() => openScanner(c => set({ code: c }), 'Serial scan')}><QrCodeScannerIcon /></IconButton></Stack>
       <Typography fontWeight={800}>3. Serial / part no photo</Typography>
-      <Button variant="outlined" onClick={takePhoto}>{f.photo ? '📷 Photo badlo (levayo ✓)' : '📷 Photo lo' + (f.code.trim() ? ' (serial sathe)' : ' *')}</Button>
+      <Button variant="outlined" onClick={takePhoto}>{f.photo ? '📷 Photo badlo (levayo ✓)' : '📷 Serial / part no photo lo *'}</Button>
       {f.photo && <Box component="img" src={f.thumb || f.photo} alt="" sx={{ height: 70, borderRadius: 1, border: '1px solid #e5e7eb', alignSelf: 'flex-start' }} />}
       {!f.code.trim() && <><Alert severity="warning">Serial nathi? Product pasand karo ane photo lo. Tamara naam par "Serial Pending" task banshe, aaje j serial nakhvo padse.</Alert>
         <ProductPicker placeholder="Product shodho (serial na hoy to j)" onPick={p => set({ prod: p })} />{f.prod && <Chip label={f.prod.Name} onDelete={() => set({ prod: null })} />}</>}
       <Stack direction="row" gap={1}><TextField select size="small" label="Warranty" value={f.months} onChange={e => set({ months: +e.target.value })} sx={{ minWidth: 140 }}>{[0, 3, 6, 12, 24, 36].map(m => <MenuItem key={m} value={m}>{m ? m + ' mahina' : 'Warranty nathi'}</MenuItem>)}</TextField>
         <TextField size="small" fullWidth label="Note (optional)" value={f.note} onChange={e => set({ note: e.target.value })} /></Stack>
+      {!ready && f.kind && <Alert severity="info">DONE chalu karva: {[(f.kind !== 'WALKIN' && !f.pick) && 'upar record pasand karo', (f.kind === 'WALKIN' && !(+f.price > 0)) && 'vechan bhaav lakho', !(f.code.trim().length >= 3 || f.prod) && 'serial number lakho (ke product pasand karo)', !f.photo && 'photo lo'].filter(Boolean).join(' · ')}</Alert>}
       <Button variant="contained" color="success" size="large" disabled={!ready || busy} onClick={done} sx={{ fontWeight: 800 }}>✅ DONE — Part lagavyo</Button>
       {f.kind === 'BREC' && <Typography variant="caption" color="text.secondary">Build Record ma part ni nondh thase. Stock minus Hisab step ma j thase (double minus na thay etle).</Typography>}
     </Stack></Paper>
