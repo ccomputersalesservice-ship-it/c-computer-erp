@@ -6,7 +6,7 @@ import { api, rid, toast, work, shrinkImage, pickFile, debounce } from '../lib/c
 import { PageHead, Skel, ProductPicker, openScanner, barcodeFromImage } from '../lib/ui.jsx';
 
 const KINDS = [['SERVICE', '🛠 Service job'], ['BREC', '🖥 Build Record'], ['WALKIN', '🛒 Walk-in']];
-const F0 = () => ({ kind: '', pick: null, q: '', rows: null, name: '', mobile: '', code: '', photoMode: false, prod: null, photo: '', thumb: '', months: 12, note: '', price: '' });
+const F0 = () => ({ kind: '', pick: null, q: '', rows: null, name: '', mobile: '', code: '', photoMode: false, prod: null, photo: '', thumb: '', months: 12, note: '', price: '', pname: '', items: [] });
 const dtShort = s => String(s || '').slice(0, 16).replace('T', ' ');
 
 export default function PartFit() {
@@ -36,17 +36,34 @@ export default function PartFit() {
     const blob = await new Promise(r => c.toBlob(r, 'image/png')); await useFile(new File([blob], 'screen.png', { type: 'image/png' }));
   } catch (e) { toast('Screenshot lidho nahi. Upload ke Paste vaapro.', 'bad'); } };
   const uploadPhoto = async () => { const file = await pickFile(false); await useFile(file); };
-  const ready = f.kind && (f.kind === 'WALKIN' ? +f.price > 0 : f.pick) && f.photo && (f.code.trim().length >= 3 || f.prod);
+  useEffect(() => {
+    const c = f.code.trim(); if (c.length < 4) { if (f.pname) set({ pname: '' }); return; }
+    let on = true; const t = setTimeout(() => { api('scan', { code: c }, { loader: false }).then(r => on && set({ pname: r && r.product ? r.product.Name : 'Stock ma nathi (navo serial)' })).catch(() => { }); }, 400);
+    return () => { on = false; clearTimeout(t); };
+  }, [f.code]);
+  const targetOk = f.kind && (f.kind === 'WALKIN' || f.pick);
+  const curOk = !!(f.photo && (f.code.trim().length >= 3 || f.prod) && (f.kind !== 'WALKIN' || +f.price > 0));
+  const mk = () => ({ code: f.code.trim(), prod: f.prod, photo: f.photo, thumb: f.thumb, months: f.months, note: f.note, price: f.price, pname: f.code.trim() ? f.pname : (f.prod ? f.prod.Name : '') });
+  const addItem = () => {
+    const c = f.code.trim(); if (c && f.items.some(i => i.code.toLowerCase() === c.toLowerCase())) { toast('Aa serial list ma pehla thi j che.', 'bad'); return; }
+    setF(x => ({ ...x, items: [...x.items, mk()], code: '', prod: null, photo: '', thumb: '', note: '', price: '', pname: '' }));
+  };
+  const ready = targetOk && (f.items.length > 0 || curOk);
   const done = async () => {
     if (busy) return; setBusy(true);
-    try {
-      const body = { target: f.kind, targetId: f.pick ? f.pick.id : '', custName: f.kind === 'WALKIN' ? f.name : (f.pick && f.pick.name) || '', custMobile: f.kind === 'WALKIN' ? f.mobile : (f.pick && f.pick.mobile) || '', months: f.months, note: f.note, price: f.kind === 'WALKIN' ? +f.price || 0 : undefined };
-      if (f.code.trim()) body.code = f.code.trim(); else body.productId = f.prod.ProductID;
-      if (f.photo) { body.photo = f.photo; body.thumb = f.thumb; }
-      const r = await api('part.fit', body, { rid: rid() });
-      toast(r.status === 'Done' ? '✅ Part lagavyo' + (r.until ? ' · warranty ' + r.until + ' sudhi' : '') : '⏳ Serial Pending banyu — aaje j serial nakho', r.status === 'Done' ? 'ok' : 'bad');
-      setF(F0()); load();
-    } catch (e) { toast(e.message, 'bad'); } finally { setBusy(false); }
+    const all = [...f.items, ...(curOk ? [mk()] : [])], left = []; let ok = 0, pendN = 0, msg = '';
+    for (const it of all) {
+      try {
+        const body = { target: f.kind, targetId: f.pick ? f.pick.id : '', custName: f.kind === 'WALKIN' ? f.name : (f.pick && f.pick.name) || '', custMobile: f.kind === 'WALKIN' ? f.mobile : (f.pick && f.pick.mobile) || '', months: it.months, note: it.note, price: f.kind === 'WALKIN' ? +it.price || 0 : undefined };
+        if (it.code) body.code = it.code; else body.productId = it.prod.ProductID;
+        body.photo = it.photo; body.thumb = it.thumb;
+        const r = await api('part.fit', body, { rid: rid() });
+        if (r.status === 'Done') ok++; else pendN++;
+      } catch (e) { left.push(it); msg = e.message; }
+    }
+    if (left.length) { setF(x => ({ ...x, items: left, code: '', prod: null, photo: '', thumb: '', note: '', price: '', pname: '' })); toast((ok + pendN ? ok + pendN + ' part thaya. ' : '') + left.length + ' baki: ' + msg, 'bad'); }
+    else { toast('✅ ' + ok + ' part lagavya' + (pendN ? ' · ⏳ ' + pendN + ' Serial Pending' : ''), ok ? 'ok' : 'bad'); setF(F0()); }
+    load(); setBusy(false);
   };
   const finish = p => { const code = window.prompt('Serial nakho: ' + p.product); if (!code) return; work(async () => { await api('part.serial', { id: p.id, code: code.trim() }, { rid: rid() }); toast('✅ Serial jodai gayo', 'ok'); load(); }); };
   return <Box>
@@ -65,15 +82,21 @@ export default function PartFit() {
       <Typography fontWeight={800} sx={{ mt: 1 }}>2. Serial number lakho ke scan karo</Typography>
       <Stack direction="row" gap={1} alignItems="center"><TextField fullWidth size="small" label="Serial number" value={f.code} onChange={e => set({ code: e.target.value })} />
         <IconButton color="primary" onClick={() => openScanner(c => set({ code: c }), 'Serial scan')}><QrCodeScannerIcon /></IconButton></Stack>
+      {f.code.trim().length >= 4 && f.pname && <Typography variant="body2" sx={{ fontWeight: 700, color: /nathi/.test(f.pname) ? 'warning.main' : 'success.main' }}>📦 {f.pname}</Typography>}
       <Typography fontWeight={800}>3. Serial / part no photo</Typography>
       <Stack direction="row" gap={1}><Button fullWidth variant="outlined" onClick={takePhoto}>{f.photo ? '📷 Photo badlo (levayo ✓)' : '📷 Serial / part no photo lo *'}</Button><Button variant="outlined" onClick={shotBtn} sx={{ whiteSpace: 'nowrap' }}>🖥 Screenshot</Button><Button variant="outlined" onClick={uploadPhoto} sx={{ whiteSpace: 'nowrap' }}>🖼 Upload</Button><Button variant="outlined" onClick={pasteBtn} sx={{ whiteSpace: 'nowrap' }}>📋 Paste</Button></Stack>
       {f.photo && <Box component="img" src={f.thumb || f.photo} alt="" sx={{ height: 70, borderRadius: 1, border: '1px solid #e5e7eb', alignSelf: 'flex-start' }} />}
       {!f.code.trim() && <><Alert severity="warning">Serial nathi? Product pasand karo ane photo lo. Tamara naam par "Serial Pending" task banshe, aaje j serial nakhvo padse.</Alert>
         <ProductPicker placeholder="Product shodho (serial na hoy to j)" onPick={p => set({ prod: p })} />{f.prod && <Chip label={f.prod.Name} onDelete={() => set({ prod: null })} />}</>}
+      <Button variant="outlined" color="primary" disabled={!curOk} onClick={addItem} sx={{ fontWeight: 800 }}>➕ Aa part list ma umero (biju part lagavva)</Button>
+      {f.items.length > 0 && <Box sx={{ overflowX: 'auto' }}><Typography fontWeight={800} sx={{ mb: .5 }}>🧾 Part ni list ({f.items.length})</Typography>
+        <Box component="table" sx={{ width: '100%', borderCollapse: 'collapse', '& td,& th': { border: '1px solid #e5e7eb', p: .8, fontSize: 13, textAlign: 'left' } }}>
+          <thead><tr><th>#</th><th>Photo</th><th>Serial number</th><th>Product naam</th>{f.kind === 'WALKIN' && <th>₹</th>}<th></th></tr></thead>
+          <tbody>{f.items.map((it, i) => <tr key={i}><td>{i + 1}</td><td><Box component="img" src={it.thumb || it.photo} alt="" sx={{ height: 40, borderRadius: .5 }} /></td><td>{it.code || '⏳ pending'}</td><td>{it.pname || '-'}</td>{f.kind === 'WALKIN' && <td>{it.price}</td>}<td><Button size="small" color="error" onClick={() => setF(x => ({ ...x, items: x.items.filter((_, j) => j !== i) }))}>✕</Button></td></tr>)}</tbody></Box></Box>}
       <Stack direction="row" gap={1}><TextField select size="small" label="Warranty" value={f.months} onChange={e => set({ months: +e.target.value })} sx={{ minWidth: 140 }}>{[0, 3, 6, 12, 24, 36].map(m => <MenuItem key={m} value={m}>{m ? m + ' mahina' : 'Warranty nathi'}</MenuItem>)}</TextField>
         <TextField size="small" fullWidth label="Note (optional)" value={f.note} onChange={e => set({ note: e.target.value })} /></Stack>
-      {!ready && f.kind && <Alert severity="info">DONE chalu karva: {[(f.kind !== 'WALKIN' && !f.pick) && 'upar record pasand karo', (f.kind === 'WALKIN' && !(+f.price > 0)) && 'vechan bhaav lakho', !(f.code.trim().length >= 3 || f.prod) && 'serial number lakho (ke product pasand karo)', !f.photo && 'photo lo'].filter(Boolean).join(' · ')}</Alert>}
-      <Button variant="contained" color="success" size="large" disabled={!ready || busy} onClick={done} sx={{ fontWeight: 800 }}>✅ DONE — Part lagavyo</Button>
+      {!ready && f.kind && <Alert severity="info">DONE chalu karva: {[(f.kind !== 'WALKIN' && !f.pick) && 'upar record pasand karo', (f.kind === 'WALKIN' && !(+f.price > 0) && f.items.length === 0) && 'vechan bhaav lakho', !(f.code.trim().length >= 3 || f.prod || f.items.length) && 'serial number lakho (ke product pasand karo)', !f.photo && !f.items.length && 'photo lo'].filter(Boolean).join(' · ')}</Alert>}
+      <Button variant="contained" color="success" size="large" disabled={!ready || busy} onClick={done} sx={{ fontWeight: 800 }}>✅ DONE — {f.items.length + (curOk ? 1 : 0) > 1 ? (f.items.length + (curOk ? 1 : 0)) + ' part lagavya' : 'Part lagavyo'}</Button>
       {f.kind === 'BREC' && <Typography variant="caption" color="text.secondary">Build Record ma part ni nondh thase. Stock minus Hisab step ma j thase (double minus na thay etle).</Typography>}
     </Stack></Paper>
     {pend && pend.rows.length > 0 && <Paper variant="outlined" sx={{ p: 2, mb: 2, borderColor: '#dc2626' }}><Typography fontWeight={800} color="error" sx={{ mb: 1 }}>⏳ Serial Pending ({pend.count})</Typography>
