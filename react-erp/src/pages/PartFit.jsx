@@ -81,7 +81,7 @@ export default function PartFit() {
       {(f.kind === 'SERVICE' || f.kind === 'BREC') && <>
         {f.pick ? <Alert severity="success" action={<Button size="small" onClick={() => set({ pick: null })}>Badlo</Button>}>{f.pick.label}</Alert> : <>
           <TextField size="small" label={f.kind === 'SERVICE' ? 'Service job shodho (naam / mobile / job no.)' : 'Build Record shodho (naam / mobile / no.)'} value={f.q} onChange={e => set({ q: e.target.value })} />
-          {!f.rows ? <Skel /> : f.rows.map(r => <Button key={r.id} variant="outlined" sx={{ justifyContent: 'flex-start', textTransform: 'none' }} onClick={() => set({ pick: r })}>{r.label}</Button>)}</>}
+          {!f.rows ? <Skel /> : !f.rows.length ? <Alert severity="warning">Aa naam no koi record malyo nahi. Naam nu fakat ek shabd lakho (jem ke GK ke FASHION) ke box khali karo, to chhella records dekhashe.</Alert> : f.rows.map(r => <Button key={r.id} variant="outlined" sx={{ justifyContent: 'flex-start', textTransform: 'none' }} onClick={() => set({ pick: r })}>{r.label}</Button>)}</>}
       </>}
       {f.kind === 'WALKIN' && <Stack direction={{ xs: 'column', sm: 'row' }} gap={1}><TextField size="small" fullWidth label="Customer naam (optional)" value={f.name} onChange={e => set({ name: e.target.value })} /><TextField size="small" fullWidth label="Mobile (optional)" value={f.mobile} inputProps={{ inputMode: 'numeric', maxLength: 10 }} onChange={e => set({ mobile: e.target.value.replace(/\D/g, '') })} /></Stack>}
       {f.kind === 'WALKIN' && <TextField size="small" label="Vechan bhaav ₹ *" type="number" value={f.price} inputProps={{ min: 1 }} onChange={e => set({ price: e.target.value })} />}
