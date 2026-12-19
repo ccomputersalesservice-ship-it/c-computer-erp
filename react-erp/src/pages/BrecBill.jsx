@@ -20,7 +20,7 @@ export function openBrecBill(b) {
   /* one line per active part; if a part has no photo, use the photo of its old (replaced) part with the same name */
   const rows = b.parts.filter(x => !SKIP.test(String(x.part || '').trim())).map(x => {
     const old = !x.thumb ? (b.history || []).filter(h => h.part === x.part && h.thumb).pop() : null;
-    return { part: x.part, brand: x.brand || '', model: x.spec || '', serial: '', price: '', photoId: x.thumb ? x.partId : old ? old.partId : '', thumb: x.thumb || (old && old.thumb) || '', state: 'wait', msg: '' };
+    return { part: x.part, brand: x.brand || '', model: x.spec || '', serial: String(x.serial || '').toUpperCase(), price: '', photoId: x.thumb ? x.partId : old ? old.partId : '', thumb: x.thumb || (old && old.thumb) || '', state: 'wait', msg: '' };
   });
   let rerender = () => { };
   const Body = () => {
@@ -35,9 +35,9 @@ export function openBrecBill(b) {
           r.state = 'read'; rerender();
           try {
             const a = await aiRead(r.photoId);
-            if (a) { if (a.brand) r.brand = a.brand; const m = [a.model, a.spec].filter(Boolean).join(' '); if (m) r.model = m; if (a.serial) r.serial = a.serial; }
+            if (a) { if (a.brand) r.brand = a.brand; const m = [a.model, a.spec].filter(Boolean).join(' '); if (m) r.model = m; if (a.serial && !r.serial) r.serial = a.serial; }
             if (!a || !(a.brand || a.model || a.serial)) r.msg = 'AI ne photo ma kai vanchayu nahi';
-            else if (!a.serial) r.msg = 'Serial na vanchayo - check karo';
+            else if (!a.serial && !r.serial) r.msg = 'Serial na vanchayo - check karo';
           } catch (e) { r.msg = 'AI error: ' + (e && e.message || e); }
           /* AI did not give a serial: read the barcode / our CC sticker straight from the full photo */
           if (!r.serial && !dead) {
