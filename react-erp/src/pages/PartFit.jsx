@@ -24,12 +24,13 @@ export default function PartFit() {
     return () => { on = false; clearTimeout(t); };
   }, [f.kind, f.q]);
   const takePhoto = async () => { const file = await pickFile(true); if (!file) return; const [img, th] = await Promise.all([shrinkImage(file, 1400, .8), shrinkImage(file, 160, .6)]); set({ photo: img, thumb: th }); };
-  const ready = f.kind && (f.kind === 'WALKIN' ? +f.price > 0 : f.pick) && (f.photoMode ? (f.prod && f.photo) : f.code.trim().length >= 3);
+  const ready = f.kind && (f.kind === 'WALKIN' ? +f.price > 0 : f.pick) && (f.code.trim().length >= 3 || (f.prod && f.photo));
   const done = async () => {
     if (busy) return; setBusy(true);
     try {
       const body = { target: f.kind, targetId: f.pick ? f.pick.id : '', custName: f.kind === 'WALKIN' ? f.name : (f.pick && f.pick.name) || '', custMobile: f.kind === 'WALKIN' ? f.mobile : (f.pick && f.pick.mobile) || '', months: f.months, note: f.note, price: f.kind === 'WALKIN' ? +f.price || 0 : undefined };
-      if (f.photoMode) { body.productId = f.prod.ProductID; body.photo = f.photo; body.thumb = f.thumb; } else body.code = f.code.trim();
+      if (f.code.trim()) body.code = f.code.trim(); else body.productId = f.prod.ProductID;
+      if (f.photo) { body.photo = f.photo; body.thumb = f.thumb; }
       const r = await api('part.fit', body, { rid: rid() });
       toast(r.status === 'Done' ? '✅ Part lagavyo' + (r.until ? ' · warranty ' + r.until + ' sudhi' : '') : '⏳ Serial Pending banyu — aaje j serial nakho', r.status === 'Done' ? 'ok' : 'bad');
       setF(F0()); load();
@@ -49,13 +50,14 @@ export default function PartFit() {
       </>}
       {f.kind === 'WALKIN' && <Stack direction={{ xs: 'column', sm: 'row' }} gap={1}><TextField size="small" fullWidth label="Customer naam (optional)" value={f.name} onChange={e => set({ name: e.target.value })} /><TextField size="small" fullWidth label="Mobile (optional)" value={f.mobile} inputProps={{ inputMode: 'numeric', maxLength: 10 }} onChange={e => set({ mobile: e.target.value.replace(/\D/g, '') })} /></Stack>}
       {f.kind === 'WALKIN' && <TextField size="small" label="Vechan bhaav ₹ *" type="number" value={f.price} inputProps={{ min: 1 }} onChange={e => set({ price: e.target.value })} />}
-      <Typography fontWeight={800} sx={{ mt: 1 }}>2. Serial scan karo</Typography>
-      {!f.photoMode ? <Stack direction="row" gap={1} alignItems="center"><TextField fullWidth size="small" label="Serial / Item ID" value={f.code} onChange={e => set({ code: e.target.value })} />
+      <Typography fontWeight={800} sx={{ mt: 1 }}>2. Serial number lakho ke scan karo</Typography>
+      <Stack direction="row" gap={1} alignItems="center"><TextField fullWidth size="small" label="Serial number" value={f.code} onChange={e => set({ code: e.target.value })} />
         <IconButton color="primary" onClick={() => openScanner(c => set({ code: c }), 'Serial scan')}><QrCodeScannerIcon /></IconButton></Stack>
-        : <Stack gap={1}><ProductPicker placeholder="Product shodho" onPick={p => set({ prod: p })} />{f.prod && <Chip label={f.prod.Name} onDelete={() => set({ prod: null })} />}
-          <Button variant="outlined" onClick={takePhoto}>{f.photo ? '📷 Photo badlo (levayo ✓)' : '📷 Part no photo lo *'}</Button>
-          <Alert severity="warning">Serial vagar photo thi umero to tamara naam par "Serial Pending" task banshe. Aaje j serial nakhvo padse.</Alert></Stack>}
-      <Button size="small" onClick={() => set({ photoMode: !f.photoMode, code: '', prod: null, photo: '' })}>{f.photoMode ? '← Serial thi umero' : 'Serial nathi? Photo thi umero'}</Button>
+      <Typography fontWeight={800}>3. Serial / part no photo</Typography>
+      <Button variant="outlined" onClick={takePhoto}>{f.photo ? '📷 Photo badlo (levayo ✓)' : '📷 Photo lo' + (f.code.trim() ? ' (serial sathe)' : ' *')}</Button>
+      {f.photo && <Box component="img" src={f.thumb || f.photo} alt="" sx={{ height: 70, borderRadius: 1, border: '1px solid #e5e7eb', alignSelf: 'flex-start' }} />}
+      {!f.code.trim() && <><Alert severity="warning">Serial nathi? Product pasand karo ane photo lo. Tamara naam par "Serial Pending" task banshe, aaje j serial nakhvo padse.</Alert>
+        <ProductPicker placeholder="Product shodho (serial na hoy to j)" onPick={p => set({ prod: p })} />{f.prod && <Chip label={f.prod.Name} onDelete={() => set({ prod: null })} />}</>}
       <Stack direction="row" gap={1}><TextField select size="small" label="Warranty" value={f.months} onChange={e => set({ months: +e.target.value })} sx={{ minWidth: 140 }}>{[0, 3, 6, 12, 24, 36].map(m => <MenuItem key={m} value={m}>{m ? m + ' mahina' : 'Warranty nathi'}</MenuItem>)}</TextField>
         <TextField size="small" fullWidth label="Note (optional)" value={f.note} onChange={e => set({ note: e.target.value })} /></Stack>
       <Button variant="contained" color="success" size="large" disabled={!ready || busy} onClick={done} sx={{ fontWeight: 800 }}>✅ DONE — Part lagavyo</Button>
