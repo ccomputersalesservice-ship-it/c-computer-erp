@@ -251,9 +251,9 @@ export async function barcodeFromImage(src) {
   for (const forceZ of ('BarcodeDetector' in window) ? [false, true] : [true]) {
     let det; try { det = await scDetector(forceZ); } catch (e) { continue; }
     for (const deg of [0, 90, 270, 180, 25, -25, 35, -35, 15, -15, 45, -45, 10, -10]) {
-      const rad = deg * Math.PI / 180, cs = Math.abs(Math.cos(rad)), sn = Math.abs(Math.sin(rad)), w = img.naturalWidth, h = img.naturalHeight;
+      const up = Math.min(4, Math.max(1, 1000 / Math.max(1, img.naturalWidth))), rad = deg * Math.PI / 180, cs = Math.abs(Math.cos(rad)), sn = Math.abs(Math.sin(rad)), w = Math.round(img.naturalWidth * up), h = Math.round(img.naturalHeight * up);
       const c = document.createElement('canvas'); c.width = Math.round(w * cs + h * sn); c.height = Math.round(w * sn + h * cs); const x = c.getContext('2d');
-      x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.translate(c.width / 2, c.height / 2); x.rotate(rad); x.drawImage(img, -w / 2, -h / 2);
+      x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.translate(c.width / 2, c.height / 2); x.rotate(rad); x.imageSmoothingQuality = 'high'; x.drawImage(img, -w / 2, -h / 2, w, h);
       try { const res = await det.detect(c); if (res && res[0] && res[0].rawValue) return String(res[0].rawValue).trim(); } catch (e) { }
     }
   }

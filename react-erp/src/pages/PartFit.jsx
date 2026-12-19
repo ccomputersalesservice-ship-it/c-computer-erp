@@ -29,6 +29,7 @@ export default function PartFit() {
   useEffect(() => { const onP = e => { const it = [...((e.clipboardData || {}).items || [])].find(x => /^image\//.test(x.type)); if (it) { e.preventDefault(); useFile(it.getAsFile()); } }; document.addEventListener('paste', onP); return () => document.removeEventListener('paste', onP); }, []);
   const pasteBtn = async () => { try { for (const it of await navigator.clipboard.read()) { const ty = it.types.find(x => /^image\//.test(x)); if (ty) { await useFile(new File([await it.getType(ty)], 'paste.png', { type: ty })); return; } } toast('Clipboard ma photo nathi. Pehla screenshot copy karo.', 'bad'); } catch (e) { toast('Paste na thayu. Ctrl+V dabavo.', 'bad'); } };
   const takePhoto = async () => { const file = await pickFile(true); await useFile(file); };
+  const uploadPhoto = async () => { const file = await pickFile(false); await useFile(file); };
   const ready = f.kind && (f.kind === 'WALKIN' ? +f.price > 0 : f.pick) && f.photo && (f.code.trim().length >= 3 || f.prod);
   const done = async () => {
     if (busy) return; setBusy(true);
@@ -59,7 +60,7 @@ export default function PartFit() {
       <Stack direction="row" gap={1} alignItems="center"><TextField fullWidth size="small" label="Serial number" value={f.code} onChange={e => set({ code: e.target.value })} />
         <IconButton color="primary" onClick={() => openScanner(c => set({ code: c }), 'Serial scan')}><QrCodeScannerIcon /></IconButton></Stack>
       <Typography fontWeight={800}>3. Serial / part no photo</Typography>
-      <Stack direction="row" gap={1}><Button fullWidth variant="outlined" onClick={takePhoto}>{f.photo ? '📷 Photo badlo (levayo ✓)' : '📷 Serial / part no photo lo *'}</Button><Button variant="outlined" onClick={pasteBtn} sx={{ whiteSpace: 'nowrap' }}>📋 Paste</Button></Stack>
+      <Stack direction="row" gap={1}><Button fullWidth variant="outlined" onClick={takePhoto}>{f.photo ? '📷 Photo badlo (levayo ✓)' : '📷 Serial / part no photo lo *'}</Button><Button variant="outlined" onClick={uploadPhoto} sx={{ whiteSpace: 'nowrap' }}>🖼 Upload</Button><Button variant="outlined" onClick={pasteBtn} sx={{ whiteSpace: 'nowrap' }}>📋 Paste</Button></Stack>
       {f.photo && <Box component="img" src={f.thumb || f.photo} alt="" sx={{ height: 70, borderRadius: 1, border: '1px solid #e5e7eb', alignSelf: 'flex-start' }} />}
       {!f.code.trim() && <><Alert severity="warning">Serial nathi? Product pasand karo ane photo lo. Tamara naam par "Serial Pending" task banshe, aaje j serial nakhvo padse.</Alert>
         <ProductPicker placeholder="Product shodho (serial na hoy to j)" onPick={p => set({ prod: p })} />{f.prod && <Chip label={f.prod.Name} onDelete={() => set({ prod: null })} />}</>}
