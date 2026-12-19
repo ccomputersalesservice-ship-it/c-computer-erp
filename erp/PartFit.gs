@@ -49,7 +49,7 @@ function pfAttach_(ctx, it, prod, t, p) {
     return t.id;
   }
   // BREC: part row only; stock minus stays in the existing Hisab step (avoids double minus)
-  Brec_add_(ctx, { id: t.id, parts: [{ part: prod.Category || 'Part', brand: prod.Brand || '', spec: prod.Name.slice(0, 60), serial: it.MfrSerial || it.ItemID }] });
+  Brec_add_(ctx, { id: t.id, parts: [{ part: prod.Category || 'Part', brand: prod.Brand || '', spec: prod.Name.slice(0, 60), serial: it.MfrSerial || it.ItemID, dataUrl: str_(p.photo), thumbUrl: str_(p.thumb) }] });
   return t.id;
 }
 function pfRow_(f) {
