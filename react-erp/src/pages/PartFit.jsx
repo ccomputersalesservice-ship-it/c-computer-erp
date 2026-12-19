@@ -6,7 +6,7 @@ import { api, rid, toast, work, shrinkImage, pickFile, debounce } from '../lib/c
 import { PageHead, Skel, ProductPicker, openScanner, barcodeFromImage } from '../lib/ui.jsx';
 
 const KINDS = [['SERVICE', '🛠 Service job'], ['BREC', '🖥 Build Record'], ['WALKIN', '🛒 Walk-in']];
-const F0 = () => ({ kind: '', pick: null, q: '', rows: null, name: '', mobile: '', code: '', photoMode: false, prod: null, photo: '', thumb: '', months: 12, note: '', price: '', pname: '', items: [] });
+const F0 = () => ({ kind: '', pick: null, q: '', rows: null, name: '', mobile: '', code: '', photoMode: false, prod: null, photo: '', thumb: '', months: 12, note: '', price: '', pname: '', items: [], free: null });
 const dtShort = s => String(s || '').slice(0, 16).replace('T', ' ');
 
 export default function PartFit() {
@@ -47,6 +47,15 @@ export default function PartFit() {
     let on = true; const t = setTimeout(() => { api('scan', { code: c }, { loader: false }).then(r => on && set({ pname: r && r.product ? r.product.Name : 'Stock ma nathi (navo serial)' })).catch(() => { }); }, 400);
     return () => { on = false; clearTimeout(t); };
   }, [f.code]);
+  useEffect(() => {
+    if (!f.prod) { if (f.free) set({ free: null }); return; }
+    let on = true; set({ free: null });
+    api('serial.free', { productId: f.prod.ProductID }, { loader: false }).then(r => {
+      if (!on) return; r = r || [];
+      setF(x => (x.prod && x.prod.ProductID === f.prod.ProductID) ? { ...x, free: r, code: (r.length === 1 && !x.code.trim()) ? (r[0].serial || r[0].itemId) : x.code } : x);
+    }).catch(() => on && set({ free: [] }));
+    return () => { on = false; };
+  }, [f.prod]);
   const targetOk = f.kind && (f.kind === 'WALKIN' || f.pick);
   const curOk = !!(f.photo && (f.code.trim().length >= 3 || f.prod) && (f.kind !== 'WALKIN' || +f.price > 0));
   const mk = () => ({ code: f.code.trim(), prod: f.prod, photo: f.photo, thumb: f.thumb, months: f.months, note: f.note, price: f.price, pname: f.code.trim() ? f.pname : (f.prod ? f.prod.Name : '') });
@@ -97,7 +106,9 @@ export default function PartFit() {
       <Stack direction="row" gap={1}><Button fullWidth variant="outlined" onClick={takePhoto}>{f.photo ? '📷 Photo badlo (levayo ✓)' : '📷 Serial / part no photo lo *'}</Button><Button variant="outlined" onClick={shotBtn} sx={{ whiteSpace: 'nowrap' }}>🖥 Screenshot</Button><Button variant="outlined" onClick={uploadPhoto} sx={{ whiteSpace: 'nowrap' }}>🖼 Upload</Button><Button variant="outlined" onClick={pasteBtn} sx={{ whiteSpace: 'nowrap' }}>📋 Paste</Button></Stack>
       {f.photo && <Box component="img" src={f.thumb || f.photo} alt="" sx={{ height: 70, borderRadius: 1, border: '1px solid #e5e7eb', alignSelf: 'flex-start' }} />}
       {!f.code.trim() && <><Alert severity="warning">Serial nathi? Product pasand karo ane photo lo. Tamara naam par "Serial Pending" task banshe, aaje j serial nakhvo padse.</Alert>
-        <ProductPicker placeholder="Product shodho (serial na hoy to j)" onPick={p => set({ prod: p })} />{f.prod && <Chip label={f.prod.Name} onDelete={() => set({ prod: null })} />}</>}
+        <ProductPicker placeholder="Product shodho (serial na hoy to j)" onPick={p => set({ prod: p })} />{f.prod && <Chip label={f.prod.Name} onDelete={() => set({ prod: null, free: null })} />}
+        {f.prod && f.free && f.free.length > 1 && <Box><Typography variant="body2" sx={{ fontWeight: 700, mb: .5 }}>Stock ma {f.free.length} serial free che. Je part lagavyo te serial tap karo:</Typography><Stack direction="row" gap={.8} flexWrap="wrap">{f.free.slice(0, 40).map(s => <Chip key={s.itemId} clickable color="primary" variant="outlined" label={s.serial || s.itemId} onClick={() => set({ code: s.serial || s.itemId })} />)}</Stack></Box>}
+        {f.prod && f.free && f.free.length === 0 && <Alert severity="info">Aa product no koi free serial stock ma nathi. DONE karsho to "Serial Pending" banshe.</Alert>}</>}
       <Button variant="outlined" color="primary" disabled={!curOk} onClick={addItem} sx={{ fontWeight: 800 }}>➕ Aa part list ma umero (biju part lagavva)</Button>
       <Stack direction="row" gap={1}><TextField select size="small" label="Warranty" value={f.months} onChange={e => set({ months: +e.target.value })} sx={{ minWidth: 140 }}>{[0, 3, 6, 12, 24, 36].map(m => <MenuItem key={m} value={m}>{m ? m + ' mahina' : 'Warranty nathi'}</MenuItem>)}</TextField>
         <TextField size="small" fullWidth label="Note (optional)" value={f.note} onChange={e => set({ note: e.target.value })} /></Stack>
