@@ -1,5 +1,5 @@
 /* Part Lagavyo: scan serial -> pick Service job / Build Record / Walk-in -> Done. */
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Alert, Box, Button, Chip, IconButton, MenuItem, Paper, Stack, TextField, Typography } from '@mui/material';
 import QrCodeScannerIcon from '@mui/icons-material/QrCodeScanner';
 import { api, rid, toast, work, shrinkImage, pickFile, debounce } from '../lib/core.js';
@@ -12,6 +12,7 @@ const dtShort = s => String(s || '').slice(0, 16).replace('T', ' ');
 export default function PartFit() {
   const [f, setF] = useState(F0), [pend, setPend] = useState(null), [list, setList] = useState(null), [busy, setBusy] = useState(false);
   const set = o => setF(x => ({ ...x, ...o }));
+  const kindRef = useRef(''); kindRef.current = f.kind;
   const load = () => { api('part.pending', {}, { loader: false, fresh: true }).then(setPend).catch(() => { }); api('part.list', {}, { loader: false, fresh: true }).then(setList).catch(() => { }); };
   useEffect(load, []);
   useEffect(() => {
@@ -23,9 +24,14 @@ export default function PartFit() {
     }, 250);
     return () => { on = false; clearTimeout(t); };
   }, [f.kind, f.q]);
-  const useFile = async file => { if (!file) return; const [img, th] = await Promise.all([shrinkImage(file, 1400, .8), shrinkImage(file, 160, .6)]); set({ photo: img, thumb: th });
+  const useFile = async file => { if (!file) return; const [img, th] = await Promise.all([shrinkImage(file, 1400, .8), shrinkImage(file, 160, .6)]);
     const code = await barcodeFromImage(img);
-    if (code) { setF(x => x.code.trim() ? x : { ...x, code }); toast('✅ Photo mathi serial vanchayo: ' + code, 'ok'); } else toast('Photo mathi barcode vanchayo nahi. Serial haathe lakho.', 'bad'); };
+    if (!code) { set({ photo: img, thumb: th }); toast('Photo mathi barcode vanchayo nahi. Serial haathe lakho, pachhi ➕ dabavo.', 'bad'); return; }
+    if (kindRef.current === 'WALKIN') { setF(x => ({ ...x, photo: img, thumb: th, code: x.code.trim() ? x.code : code })); toast('✅ Photo mathi serial vanchayo: ' + code + ' · bhaav lakho, pachhi ➕ dabavo', 'ok'); return; }
+    let pname = ''; try { const r = await api('scan', { code }, { loader: false }); pname = r && r.product ? r.product.Name : 'Stock ma nathi (navo serial)'; } catch (e) { }
+    let dup = false;
+    setF(x => { if (x.items.some(i => i.code.toLowerCase() === code.toLowerCase())) { dup = true; return x; } return { ...x, items: [...x.items, { code, prod: null, photo: img, thumb: th, months: x.months, note: '', price: '', pname }], code: '', prod: null, photo: '', thumb: '', pname: '' }; });
+    setTimeout(() => toast(dup ? 'Aa serial list ma pehla thi j che: ' + code : '✅ List ma umeryu: ' + code + (pname ? ' · ' + pname : ''), dup ? 'bad' : 'ok'), 0); };
   useEffect(() => { const onP = e => { const it = [...((e.clipboardData || {}).items || [])].find(x => /^image\//.test(x.type)); if (it) { e.preventDefault(); useFile(it.getAsFile()); } }; document.addEventListener('paste', onP); return () => document.removeEventListener('paste', onP); }, []);
   const pasteBtn = async () => { try { for (const it of await navigator.clipboard.read()) { const ty = it.types.find(x => /^image\//.test(x)); if (ty) { await useFile(new File([await it.getType(ty)], 'paste.png', { type: ty })); return; } } toast('Clipboard ma photo nathi. Pehla screenshot copy karo.', 'bad'); } catch (e) { toast('Paste na thayu. Ctrl+V dabavo.', 'bad'); } };
   const takePhoto = async () => { const file = await pickFile(true); await useFile(file); };
@@ -35,7 +41,7 @@ export default function PartFit() {
     const c = document.createElement('canvas'); c.width = v.videoWidth; c.height = v.videoHeight; c.getContext('2d').drawImage(v, 0, 0); st.getTracks().forEach(t => t.stop());
     const blob = await new Promise(r => c.toBlob(r, 'image/png')); await useFile(new File([blob], 'screen.png', { type: 'image/png' }));
   } catch (e) { toast('Screenshot lidho nahi. Upload ke Paste vaapro.', 'bad'); } };
-  const uploadPhoto = async () => { const file = await pickFile(false); await useFile(file); };
+  const uploadPhoto = async () => { const files = await pickFile(false, 'image/*', true); for (const file of (files || [])) await useFile(file); };
   useEffect(() => {
     const c = f.code.trim(); if (c.length < 4) { if (f.pname) set({ pname: '' }); return; }
     let on = true; const t = setTimeout(() => { api('scan', { code: c }, { loader: false }).then(r => on && set({ pname: r && r.product ? r.product.Name : 'Stock ma nathi (navo serial)' })).catch(() => { }); }, 400);
