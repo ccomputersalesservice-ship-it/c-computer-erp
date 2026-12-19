@@ -224,8 +224,8 @@ export function ProductPicker({ onPick, placeholder, autoFocus }) {
 }
 
 /* ---------- barcode reader: phone's own reader, else free ZXing ---------- */
-async function scDetector() {
-  if ('BarcodeDetector' in window) return new window.BarcodeDetector();
+async function scDetector(forceZ) {
+  if (!forceZ && 'BarcodeDetector' in window) return new window.BarcodeDetector();
   if (!window.ZXing) await qLoadJs(['https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js', 'https://unpkg.com/@zxing/library@0.21.3/umd/index.min.js']);
   const Z = window.ZXing, hints = new Map(); hints.set(Z.DecodeHintType.TRY_HARDER, true);
   const cv = document.createElement('canvas'), cx = cv.getContext('2d', { willReadFrequently: true });
@@ -246,14 +246,16 @@ async function scDetector() {
 }
 /* read a barcode from a saved photo (straight, then turned 90 / 270 / 180 degrees). Returns the text or ''. */
 export async function barcodeFromImage(src) {
-  let det; try { det = await scDetector(); } catch (e) { return ''; }
   const img = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = src; }).catch(() => null);
   if (!img) return '';
-  for (const deg of [0, 90, 270, 180]) {
-    const c = document.createElement('canvas'), r = deg % 180 !== 0, w = img.naturalWidth, h = img.naturalHeight;
-    c.width = r ? h : w; c.height = r ? w : h; const x = c.getContext('2d');
-    x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.translate(c.width / 2, c.height / 2); x.rotate(deg * Math.PI / 180); x.drawImage(img, -w / 2, -h / 2);
-    try { const res = await det.detect(c); if (res && res[0] && res[0].rawValue) return String(res[0].rawValue).trim(); } catch (e) { }
+  for (const forceZ of ('BarcodeDetector' in window) ? [false, true] : [true]) {
+    let det; try { det = await scDetector(forceZ); } catch (e) { continue; }
+    for (const deg of [0, 90, 270, 180, 25, -25, 35, -35, 15, -15, 45, -45, 10, -10]) {
+      const rad = deg * Math.PI / 180, cs = Math.abs(Math.cos(rad)), sn = Math.abs(Math.sin(rad)), w = img.naturalWidth, h = img.naturalHeight;
+      const c = document.createElement('canvas'); c.width = Math.round(w * cs + h * sn); c.height = Math.round(w * sn + h * cs); const x = c.getContext('2d');
+      x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.translate(c.width / 2, c.height / 2); x.rotate(rad); x.drawImage(img, -w / 2, -h / 2);
+      try { const res = await det.detect(c); if (res && res[0] && res[0].rawValue) return String(res[0].rawValue).trim(); } catch (e) { }
+    }
   }
   return '';
 }
