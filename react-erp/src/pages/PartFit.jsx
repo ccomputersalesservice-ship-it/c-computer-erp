@@ -85,7 +85,8 @@ export default function PartFit() {
       </>}
       {f.kind === 'WALKIN' && <Stack direction={{ xs: 'column', sm: 'row' }} gap={1}><TextField size="small" fullWidth label="Customer naam (optional)" value={f.name} onChange={e => set({ name: e.target.value })} /><TextField size="small" fullWidth label="Mobile (optional)" value={f.mobile} inputProps={{ inputMode: 'numeric', maxLength: 10 }} onChange={e => set({ mobile: e.target.value.replace(/\D/g, '') })} /></Stack>}
       {f.kind === 'WALKIN' && <TextField size="small" label="Vechan bhaav ₹ *" type="number" value={f.price} inputProps={{ min: 1 }} onChange={e => set({ price: e.target.value })} />}
-      <Typography fontWeight={800} sx={{ mt: 1 }}>2. Serial number lakho ke scan karo</Typography>
+      {f.items.length > 0 && <Box sx={{ overflowX: 'auto' }}><Typography fontWeight={800} sx={{ mb: .5 }}>🧾 Part ni list ({f.items.length})</Typography>
+      <Typography fontWeight={800} sx={{ mt: 1 }}>{f.items.length ? '➕ Biju part: serial number lakho ke scan karo' : '2. Serial number lakho ke scan karo'}</Typography>
       <Stack direction="row" gap={1} alignItems="center"><TextField fullWidth size="small" label="Serial number" value={f.code} onChange={e => set({ code: e.target.value })} />
         <IconButton color="primary" onClick={() => openScanner(c => set({ code: c }), 'Serial scan')}><QrCodeScannerIcon /></IconButton></Stack>
       {f.code.trim().length >= 4 && f.pname && <Typography variant="body2" sx={{ fontWeight: 700, color: /nathi/.test(f.pname) ? 'warning.main' : 'success.main' }}>📦 {f.pname}</Typography>}
@@ -95,7 +96,6 @@ export default function PartFit() {
       {!f.code.trim() && <><Alert severity="warning">Serial nathi? Product pasand karo ane photo lo. Tamara naam par "Serial Pending" task banshe, aaje j serial nakhvo padse.</Alert>
         <ProductPicker placeholder="Product shodho (serial na hoy to j)" onPick={p => set({ prod: p })} />{f.prod && <Chip label={f.prod.Name} onDelete={() => set({ prod: null })} />}</>}
       <Button variant="outlined" color="primary" disabled={!curOk} onClick={addItem} sx={{ fontWeight: 800 }}>➕ Aa part list ma umero (biju part lagavva)</Button>
-      {f.items.length > 0 && <Box sx={{ overflowX: 'auto' }}><Typography fontWeight={800} sx={{ mb: .5 }}>🧾 Part ni list ({f.items.length})</Typography>
         <Box component="table" sx={{ width: '100%', borderCollapse: 'collapse', '& td,& th': { border: '1px solid #e5e7eb', p: .8, fontSize: 13, textAlign: 'left' } }}>
           <thead><tr><th>#</th><th>Photo</th><th>Serial number</th><th>Product naam</th>{f.kind === 'WALKIN' && <th>₹</th>}<th></th></tr></thead>
           <tbody>{f.items.map((it, i) => <tr key={i}><td>{i + 1}</td><td><Box component="img" src={it.thumb || it.photo} alt="" sx={{ height: 40, borderRadius: .5 }} /></td><td>{it.code || '⏳ pending'}</td><td>{it.pname || '-'}</td>{f.kind === 'WALKIN' && <td>{it.price}</td>}<td><Button size="small" color="error" onClick={() => setF(x => ({ ...x, items: x.items.filter((_, j) => j !== i) }))}>✕</Button></td></tr>)}</tbody></Box></Box>}
