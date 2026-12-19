@@ -3,6 +3,7 @@ import React, { useEffect, useState } from 'react';
 import { Box, Button, Stack, Typography } from '@mui/material';
 import { api, S, isAdmin } from './core.js';
 import { go } from './nav.js';
+import { openDialog } from './ui.jsx';
 
 const istNow = () => new Date(Date.now() + 5.5 * 3600 * 1000);          // India time, read with getUTC*
 const istDay = d => d.toISOString().slice(0, 10);
@@ -22,6 +23,11 @@ export async function dayCounts() {
     if (o.pricePending) out.price++;
     if (tod && OPEN.includes(o.status)) out.open++;
   });
+  out.hisab = 0; out.pfp = 0;   // staff: Build Records not yet entered in Hisab, and part-fits still waiting for a serial / purchase
+  if (!isAdmin()) {
+    try { const b = await api('brec.list', {}, { loader: false, fresh: true }); out.hisab = (b || []).filter(x => x.hisab !== 'YES' && x.status !== 'Cancelled').length; } catch (e) { }
+    try { const b = await api('part.pending', {}, { loader: false, fresh: true }); out.pfp = (b && b.count) || 0; } catch (e) { }
+  }
   if (isAdmin()) { try { const b = await api('purimp.inbox', {}, { loader: false, fresh: true }); out.bills = (b.mail || []).length + (b.pending || []).length; } catch (e) { } }
   return out;
 }
@@ -34,11 +40,19 @@ export default function DayAlert() {
     const t0 = setTimeout(run, 20000); const t = setInterval(run, 15 * 60 * 1000);
     return () => { on = false; clearTimeout(t0); clearInterval(t); };
   }, []);
+  useEffect(() => {
+    if (!c || isAdmin() || !shouldShow() || !(c.hisab || c.pfp)) return;
+    const k = 'ccPm7|' + ((S.user && S.user.loginId) || '') + '|' + c.today;
+    try { if (localStorage.getItem(k) || document.querySelector('[role=dialog]')) return; localStorage.setItem(k, '1'); } catch (e) { }
+    openDialog('⏰ Sanje 7 vagya - entry baki chhe', () => <Stack gap={1.2}>{c.hisab ? <Typography fontWeight={700}>📒 {c.hisab} Build Record ni Hisab entry baki chhe</Typography> : null}{c.pfp ? <Typography fontWeight={700}>🧾 {c.pfp} part ni Purchase / Serial entry baki chhe</Typography> : null}<Typography variant="body2">Din puro karta pehla Purchase entry ane Hisab entry puri karo.</Typography></Stack>, { maxWidth: 'xs', actions: close => <><Button onClick={() => { close(); go(c.hisab ? 'brec' : 'partfit'); }} variant="contained">Kholo</Button><Button color="inherit" onClick={close}>Pachhi</Button></> });
+  }, [c]);
   if (!c || !shouldShow()) return null;
   try { if (Date.now() < +(sessionStorage.getItem(HIDE_K()) || 0)) return null; } catch (e) { }
   const hide = () => { try { sessionStorage.setItem(HIDE_K(), String(Date.now() + 30 * 60 * 1000)); } catch (e) { } setT(n => n + 1); };
   const rows = [];
   if (c.bills) rows.push(['🧾', c.bills + ' purchase bill (Gmail ma aavela) ni entry baki chhe', 'purchase']);
+  if (c.hisab) rows.push(['📒', c.hisab + ' Build Record ni Hisab entry baki chhe', 'brec']);
+  if (c.pfp) rows.push(['🧾', c.pfp + ' part ni Purchase / Serial entry baki chhe (Serial Pending)', 'partfit']);
   if (c.price) rows.push(['💰', c.price + ' sale ma bhav nakhvano baki chhe', 'sales']);
   if (c.open) rows.push(['📦', c.open + ' aaj na order haju "Delivered" nathi', 'sales']);
   const done = !rows.length;
