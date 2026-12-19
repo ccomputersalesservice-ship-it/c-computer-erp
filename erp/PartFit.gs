@@ -29,12 +29,19 @@ function pfTarget_(p) {
   return t;
 }
 // attach one real item (serial) to the target. Returns the id of what was created (order / build record part).
+// walk-in sale must have a price (staff may enter the selling price; cost/profit stay hidden). No Rs 0 bills.
+function pfSale_(ctx, cust, prod, it, p, note) {
+  var price = num_(p.price); must_(price > 0, 'Walk-in ma price nakho (Rs 0 no bill na bane).'); must_(price < 100000000, 'Price barabar nathi.');
+  var o = Ord_create_(ctx, { customerId: cust.CustomerID, status: 'Reserved', note: note, lines: [it ? { productId: prod.ProductID, itemId: it.ItemID } : { productId: prod.ProductID, qty: 1 }] });
+  all_('SALES_ITEMS').forEach(function (l) { if (l.OrderID === o.orderId) { l.UnitPrice = price; save_('SALES_ITEMS', l); } });
+  var so = idx_('SALES_ORDERS', 'OrderID')[o.orderId]; so.Total = price * 1; so.UpdatedAt = now_(); save_('SALES_ORDERS', so);
+  Ord_status_(ctx, { orderId: o.orderId, status: 'Delivered' });
+  return o.orderId;
+}
 function pfAttach_(ctx, it, prod, t, p) {
   if (t.kind === 'WALKIN') {
     var cust = pfWalkinCustomer_(ctx, { name: t.name, mobile: t.mobile });
-    var o = Ord_create_(ctx, { customerId: cust.CustomerID, status: 'Reserved', note: 'Part Lagavyo', lines: [{ productId: prod.ProductID, itemId: it.ItemID, unitPrice: p.price === undefined || p.price === '' ? undefined : num_(p.price) }] });
-    Ord_status_(ctx, { orderId: o.orderId, status: 'Delivered' });
-    return o.orderId;
+    return pfSale_(ctx, cust, prod, it, p, 'Part Lagavyo');
   }
   if (t.kind === 'SERVICE') {
     stockOp_(ctx, { pid: prod.ProductID, type: 'HISAB_OUT', qty: 1, itemId: it.ItemID, mfr: it.MfrSerial, ref: t.id, note: 'Part Lagavyo (service)' });
@@ -51,6 +58,7 @@ function pfRow_(f) {
 }
 function Part_fit_(ctx, p) {
   var t = pfTarget_(p), code = str_(p.code), months = p.months === undefined || p.months === '' ? 12 : num_(p.months);
+  if (t.kind === 'WALKIN') must_(num_(p.price) > 0, 'Walk-in ma price nakho (Rs 0 no bill na bane).');
   var it = null, prod = null, status = 'Done', ref = '';
   if (code) {
     it = findItem_(code);
@@ -66,8 +74,7 @@ function Part_fit_(ctx, p) {
       if (t.kind === 'BREC') Brec_add_(ctx, { id: t.id, parts: [{ part: prod.Category || 'Part', brand: prod.Brand || '', spec: prod.Name.slice(0, 60), serial: '', dataUrl: p.photo, thumbUrl: p.thumb }] });
       else if (t.kind === 'WALKIN') {
         var cust = pfWalkinCustomer_(ctx, { name: t.name, mobile: t.mobile });
-        var o = Ord_create_(ctx, { customerId: cust.CustomerID, status: 'Reserved', note: 'Part Lagavyo (photo)', lines: [{ productId: prod.ProductID, qty: 1 }] });
-        Ord_status_(ctx, { orderId: o.orderId, status: 'Delivered' }); ref = o.orderId;
+        ref = pfSale_(ctx, cust, prod, null, p, 'Part Lagavyo (photo)');
       } else { stockOp_(ctx, { pid: prod.ProductID, type: 'HISAB_OUT', qty: 1, ref: t.id, note: 'Part Lagavyo (service)' }); ref = t.id; }
     } else {
       status = 'Serial Pending';   // serial item needed but not known yet: nothing is taken from stock until the serial comes
@@ -79,7 +86,7 @@ function Part_fit_(ctx, p) {
   }
   add_('PARTFIT', { FitID: fid, Serial: it ? (it.MfrSerial || it.ItemID) : '', ItemID: it ? it.ItemID : '', ProductID: prod.ProductID, ProductName: prod.Name, Target: t.kind, TargetID: t.id,
     CustName: t.name, CustMobile: t.mobile, WarrantyMonths: months, WarrantyUntil: status === 'Done' ? pfWarrantyUntil_(months) : '', Status: status, Staff: ctx.name, RefID: ref, FileID: fileId,
-    Note: str_(p.note).slice(0, 200), CreatedAt: now_(), DoneAt: status === 'Done' ? now_() : '' });
+    Note: str_(p.note).slice(0, 200), Price: t.kind === 'WALKIN' ? num_(p.price) : '', CreatedAt: now_(), DoneAt: status === 'Done' ? now_() : '' });
   if (status === 'Serial Pending') {
     var tid = nextId_('WTK');
     add_('WORK_TASKS', { WTID: tid, GroupID: nextId_('WTG'), Title: 'Serial Pending: ' + prod.Name, Detail: fid + ' - ' + t.kind + ' ' + t.id + ' ' + t.name + '. Aaje j serial nakho.', Category: 'Stock', Priority: 'High',
@@ -99,7 +106,7 @@ function Part_serial_(ctx, p) {
   must_(it.Status === 'Available', 'Aa serial vaparai gayo chhe (' + it.Status + ').');
   var prod = idx_('PRODUCT_MASTER', 'ProductID')[it.ProductID];
   var t = { kind: f.Target, id: f.TargetID, name: f.CustName, mobile: f.CustMobile };
-  f.RefID = pfAttach_(ctx, it, prod, t, {});
+  f.RefID = pfAttach_(ctx, it, prod, t, { price: f.Price });
   f.Serial = it.MfrSerial || it.ItemID; f.ItemID = it.ItemID; f.Status = 'Done'; f.DoneAt = now_(); f.WarrantyUntil = pfWarrantyUntil_(f.WarrantyMonths);
   save_('PARTFIT', f);
   all_('WORK_TASKS').forEach(function (w) { if (w.Status !== 'Completed' && String(w.Detail).indexOf(f.FitID + ' ') === 0) { w.Status = 'Completed'; w.DoneAt = now_(); w.UpdatedAt = now_(); save_('WORK_TASKS', w); } });

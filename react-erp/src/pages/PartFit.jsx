@@ -6,7 +6,7 @@ import { api, rid, toast, work, shrinkImage, pickFile, debounce } from '../lib/c
 import { PageHead, Skel, ProductPicker, openScanner } from '../lib/ui.jsx';
 
 const KINDS = [['SERVICE', '🛠 Service job'], ['BREC', '🖥 Build Record'], ['WALKIN', '🛒 Walk-in']];
-const F0 = () => ({ kind: '', pick: null, q: '', rows: null, name: '', mobile: '', code: '', photoMode: false, prod: null, photo: '', thumb: '', months: 12, note: '' });
+const F0 = () => ({ kind: '', pick: null, q: '', rows: null, name: '', mobile: '', code: '', photoMode: false, prod: null, photo: '', thumb: '', months: 12, note: '', price: '' });
 const dtShort = s => String(s || '').slice(0, 16).replace('T', ' ');
 
 export default function PartFit() {
@@ -24,11 +24,11 @@ export default function PartFit() {
     return () => { on = false; clearTimeout(t); };
   }, [f.kind, f.q]);
   const takePhoto = async () => { const file = await pickFile(true); if (!file) return; const [img, th] = await Promise.all([shrinkImage(file, 1400, .8), shrinkImage(file, 160, .6)]); set({ photo: img, thumb: th }); };
-  const ready = f.kind && (f.kind === 'WALKIN' || f.pick) && (f.photoMode ? (f.prod && f.photo) : f.code.trim().length >= 3);
+  const ready = f.kind && (f.kind === 'WALKIN' ? +f.price > 0 : f.pick) && (f.photoMode ? (f.prod && f.photo) : f.code.trim().length >= 3);
   const done = async () => {
     if (busy) return; setBusy(true);
     try {
-      const body = { target: f.kind, targetId: f.pick ? f.pick.id : '', custName: f.kind === 'WALKIN' ? f.name : (f.pick && f.pick.name) || '', custMobile: f.kind === 'WALKIN' ? f.mobile : (f.pick && f.pick.mobile) || '', months: f.months, note: f.note };
+      const body = { target: f.kind, targetId: f.pick ? f.pick.id : '', custName: f.kind === 'WALKIN' ? f.name : (f.pick && f.pick.name) || '', custMobile: f.kind === 'WALKIN' ? f.mobile : (f.pick && f.pick.mobile) || '', months: f.months, note: f.note, price: f.kind === 'WALKIN' ? +f.price || 0 : undefined };
       if (f.photoMode) { body.productId = f.prod.ProductID; body.photo = f.photo; body.thumb = f.thumb; } else body.code = f.code.trim();
       const r = await api('part.fit', body, { rid: rid() });
       toast(r.status === 'Done' ? '✅ Part lagavyo' + (r.until ? ' · warranty ' + r.until + ' sudhi' : '') : '⏳ Serial Pending banyu — aaje j serial nakho', r.status === 'Done' ? 'ok' : 'bad');
@@ -48,6 +48,7 @@ export default function PartFit() {
           {!f.rows ? <Skel /> : f.rows.map(r => <Button key={r.id} variant="outlined" sx={{ justifyContent: 'flex-start', textTransform: 'none' }} onClick={() => set({ pick: r })}>{r.label}</Button>)}</>}
       </>}
       {f.kind === 'WALKIN' && <Stack direction={{ xs: 'column', sm: 'row' }} gap={1}><TextField size="small" fullWidth label="Customer naam (optional)" value={f.name} onChange={e => set({ name: e.target.value })} /><TextField size="small" fullWidth label="Mobile (optional)" value={f.mobile} inputProps={{ inputMode: 'numeric', maxLength: 10 }} onChange={e => set({ mobile: e.target.value.replace(/\D/g, '') })} /></Stack>}
+      {f.kind === 'WALKIN' && <TextField size="small" label="Vechan bhaav ₹ *" type="number" value={f.price} inputProps={{ min: 1 }} onChange={e => set({ price: e.target.value })} />}
       <Typography fontWeight={800} sx={{ mt: 1 }}>2. Serial scan karo</Typography>
       {!f.photoMode ? <Stack direction="row" gap={1} alignItems="center"><TextField fullWidth size="small" label="Serial / Item ID" value={f.code} onChange={e => set({ code: e.target.value })} />
         <IconButton color="primary" onClick={() => openScanner(c => set({ code: c }), 'Serial scan')}><QrCodeScannerIcon /></IconButton></Stack>

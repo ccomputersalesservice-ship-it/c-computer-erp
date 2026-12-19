@@ -33,7 +33,7 @@ var SCHEMA = {
   AUDIT_LOG:       'LogID,DateTime,UserID,UserName,Action,Entity,EntityID,Details',
   PURIMP:          'ImpID,Vendor,VendorGSTIN,InvoiceNo,InvoiceDate,Terms,Subtotal#,Tax#,GrandTotal#,Status,FileID,FileHash,Copies#,LinesJson,CreatedBy,CreatedAt,ApprovedBy,ApprovedAt,PurchaseID,Note',
   PURIMP_MAIL:     'MailID,MsgID,From,Subject,MailDate,FileName,FileID,FileHash,Status,ImpID,CreatedAt',
-  PARTFIT:         'FitID,Serial,ItemID,ProductID,ProductName,Target,TargetID,CustName,CustMobile,WarrantyMonths#,WarrantyUntil,Status,Staff,RefID,FileID,Note,CreatedAt,DoneAt',
+  PARTFIT:         'FitID,Serial,ItemID,ProductID,ProductName,Target,TargetID,CustName,CustMobile,WarrantyMonths#,WarrantyUntil,Status,Staff,RefID,FileID,Note,Price#,CreatedAt,DoneAt',
   REPLACE:         'RepID,Date,CustName,Mobile,Product,SizeGB,Brand,BillNo,OldSerial,NewSerial,Status,Company,FileIDs,Note,Log,CreatedBy,CreatedAt',
   CHALLAN:         'ChalID,BillNo,BillDate,OrderID,CustomerID,CustName,Mobile,Total#,Tax#,Paid#,Pending#,PayMode,FileIDs,LinesJson,Note,CreatedBy,CreatedAt',
   QUOTES:          'QuoteID,QDate,ValidUntil,CustomerID,CustName,CustMobile,CustAddress,GSTNo,GstMode,TaxType,Status,Note,Terms,Format,Subtotal#,Discount#,BillDisc#,Tax#,RoundOff#,Total#,Cost#,Profit#,DiscStatus,FollowDate,FollowNote,FollowBy,CreatedBy,CreatedByID,CreatedAt,UpdatedAt,OrderID,ConvertedAt',
