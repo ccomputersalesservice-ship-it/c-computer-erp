@@ -1,0 +1,119 @@
+/** PartFit.gs - one-tap "Part Lagavyo": scan serial -> pick Service job / Build Record / Walk-in -> Done.
+ *  New sheet PARTFIT only (creates itself). Existing data is never edited except through the same stock/order helpers the normal screens use. */
+var PF_TARGETS = ['SERVICE', 'BREC', 'WALKIN'];
+function pfWarrantyUntil_(months) {
+  months = Math.max(0, Math.min(60, Math.floor(num_(months))));
+  if (!months) return '';
+  var d = new Date(); d.setMonth(d.getMonth() + months);
+  return Utilities.formatDate(d, 'Asia/Kolkata', 'yyyy-MM-dd');
+}
+function pfWalkinCustomer_(ctx, c) {
+  c = c || {};
+  if (str_(c.mobile) || str_(c.name)) return custUpsert_(ctx, c);
+  var hit = null;
+  all_('CUSTOMERS').forEach(function (x) { if (x.Name === 'WALK-IN') hit = x; });
+  return hit || add_('CUSTOMERS', { CustomerID: nextId_('CUS'), Name: 'WALK-IN', Mobile: '0000000000', Address: '', CreatedAt: now_() });
+}
+function pfTarget_(p) {
+  var kind = str_(p.target);
+  must_(PF_TARGETS.indexOf(kind) >= 0, 'Kya lagavyo te pasand karo (Service / Build Record / Walk-in).');
+  var t = { kind: kind, id: '', name: str_(p.custName), mobile: str_(p.custMobile) };
+  if (kind === 'SERVICE') {
+    must_(str_(p.targetId), 'Service job pasand karo.');
+    t.id = str_(p.targetId);
+  } else if (kind === 'BREC') {
+    var r = idx_('BREC_MAIN', 'RecID')[str_(p.targetId)];
+    must_(r && r.Status !== 'Cancelled' && r.Status !== 'Deleted', 'Build Record malyo nahi.');
+    t.id = r.RecID; t.name = t.name || r.CustName; t.mobile = t.mobile || r.CustMobile;
+  }
+  return t;
+}
+// attach one real item (serial) to the target. Returns the id of what was created (order / build record part).
+function pfAttach_(ctx, it, prod, t, p) {
+  if (t.kind === 'WALKIN') {
+    var cust = pfWalkinCustomer_(ctx, { name: t.name, mobile: t.mobile });
+    var o = Ord_create_(ctx, { customerId: cust.CustomerID, status: 'Reserved', note: 'Part Lagavyo', lines: [{ productId: prod.ProductID, itemId: it.ItemID, unitPrice: p.price === undefined || p.price === '' ? undefined : num_(p.price) }] });
+    Ord_status_(ctx, { orderId: o.orderId, status: 'Delivered' });
+    return o.orderId;
+  }
+  if (t.kind === 'SERVICE') {
+    stockOp_(ctx, { pid: prod.ProductID, type: 'HISAB_OUT', qty: 1, itemId: it.ItemID, mfr: it.MfrSerial, ref: t.id, note: 'Part Lagavyo (service)' });
+    itemStatus_(it, 'Sold', { OrderID: t.id });
+    return t.id;
+  }
+  // BREC: part row only; stock minus stays in the existing Hisab step (avoids double minus)
+  Brec_add_(ctx, { id: t.id, parts: [{ part: prod.Category || 'Part', brand: prod.Brand || '', spec: prod.Name.slice(0, 60), serial: it.MfrSerial || it.ItemID }] });
+  return t.id;
+}
+function pfRow_(f) {
+  return { id: f.FitID, date: String(f.CreatedAt || '').slice(0, 16), serial: f.Serial, product: f.ProductName, target: f.Target, targetId: f.TargetID, cust: f.CustName, mobile: f.CustMobile,
+    months: f.WarrantyMonths, until: f.WarrantyUntil, status: f.Status, staff: f.Staff, orderId: f.RefID, note: f.Note };
+}
+function Part_fit_(ctx, p) {
+  var t = pfTarget_(p), code = str_(p.code), months = p.months === undefined || p.months === '' ? 12 : num_(p.months);
+  var it = null, prod = null, status = 'Done', ref = '';
+  if (code) {
+    it = findItem_(code);
+    must_(it, 'Aa serial stock ma nathi. Serial barabar chhe? Purchase entry baki hoy to Admin ne kaho.');
+    prod = idx_('PRODUCT_MASTER', 'ProductID')[it.ProductID];
+    must_(it.Status === 'Available', 'Aa serial vaparai gayo chhe (' + it.Status + (it.OrderID ? ' / ' + it.OrderID : '') + ').');
+    ref = pfAttach_(ctx, it, prod, t, p);
+  } else {
+    prod = idx_('PRODUCT_MASTER', 'ProductID')[str_(p.productId)];
+    must_(prod, 'Serial scan karo, athva photo valo rasto vapro ane product pasand karo.');
+    must_(str_(p.photo), 'Serial na hoy to part no photo levo farjiyat chhe.');
+    if (prod.TrackingType === 'QTY') {
+      if (t.kind === 'BREC') Brec_add_(ctx, { id: t.id, parts: [{ part: prod.Category || 'Part', brand: prod.Brand || '', spec: prod.Name.slice(0, 60), serial: '', dataUrl: p.photo, thumbUrl: p.thumb }] });
+      else if (t.kind === 'WALKIN') {
+        var cust = pfWalkinCustomer_(ctx, { name: t.name, mobile: t.mobile });
+        var o = Ord_create_(ctx, { customerId: cust.CustomerID, status: 'Reserved', note: 'Part Lagavyo (photo)', lines: [{ productId: prod.ProductID, qty: 1 }] });
+        Ord_status_(ctx, { orderId: o.orderId, status: 'Delivered' }); ref = o.orderId;
+      } else { stockOp_(ctx, { pid: prod.ProductID, type: 'HISAB_OUT', qty: 1, ref: t.id, note: 'Part Lagavyo (service)' }); ref = t.id; }
+    } else {
+      status = 'Serial Pending';   // serial item needed but not known yet: nothing is taken from stock until the serial comes
+    }
+  }
+  var fid = nextId_('PFT'), fileId = '';
+  if (str_(p.photo)) {
+    try { var b = billParts_(str_(p.photo)); fileId = DriveApp.getFolderById(prop_('BILLS_FOLDER')).createFile(Utilities.newBlob(Utilities.base64Decode(b.b64), b.mime, 'partfit_' + fid + b.ext)).getId(); } catch (e) { fileId = ''; }
+  }
+  add_('PARTFIT', { FitID: fid, Serial: it ? (it.MfrSerial || it.ItemID) : '', ItemID: it ? it.ItemID : '', ProductID: prod.ProductID, ProductName: prod.Name, Target: t.kind, TargetID: t.id,
+    CustName: t.name, CustMobile: t.mobile, WarrantyMonths: months, WarrantyUntil: status === 'Done' ? pfWarrantyUntil_(months) : '', Status: status, Staff: ctx.name, RefID: ref, FileID: fileId,
+    Note: str_(p.note).slice(0, 200), CreatedAt: now_(), DoneAt: status === 'Done' ? now_() : '' });
+  if (status === 'Serial Pending') {
+    var tid = nextId_('WTK');
+    add_('WORK_TASKS', { WTID: tid, GroupID: nextId_('WTG'), Title: 'Serial Pending: ' + prod.Name, Detail: fid + ' - ' + t.kind + ' ' + t.id + ' ' + t.name + '. Aaje j serial nakho.', Category: 'Stock', Priority: 'High',
+      DueAt: today_() + ' 23:59', Notify: 'Yes', UpdatedAt: now_(), Status: 'Assigned', Staff: ctx.name, CreatedBy: ctx.name, CreatedAt: now_() });
+    wtNote_(ctx.name, tid, 'new', 'Serial Pending: ' + prod.Name + ' - aaje j serial nakho.', '');
+  }
+  audit_(ctx, 'PART_FIT', 'PARTFIT', fid, prod.Name + ' -> ' + t.kind + ' ' + t.id + ' ' + status);
+  return { id: fid, status: status, until: status === 'Done' ? pfWarrantyUntil_(months) : '', ref: ref };
+}
+// Staff types the serial that was pending: the real attach happens now.
+function Part_serial_(ctx, p) {
+  var f = idx_('PARTFIT', 'FitID')[str_(p.id)];
+  must_(f && f.Status === 'Serial Pending', 'Aa entry Serial Pending nathi.');
+  var it = findItem_(str_(p.code));
+  must_(it, 'Aa serial stock ma nathi. Serial barabar chhe? Purchase entry baki hoy to Admin ne kaho.');
+  must_(it.ProductID === f.ProductID, 'Aa serial bija product no chhe.');
+  must_(it.Status === 'Available', 'Aa serial vaparai gayo chhe (' + it.Status + ').');
+  var prod = idx_('PRODUCT_MASTER', 'ProductID')[it.ProductID];
+  var t = { kind: f.Target, id: f.TargetID, name: f.CustName, mobile: f.CustMobile };
+  f.RefID = pfAttach_(ctx, it, prod, t, {});
+  f.Serial = it.MfrSerial || it.ItemID; f.ItemID = it.ItemID; f.Status = 'Done'; f.DoneAt = now_(); f.WarrantyUntil = pfWarrantyUntil_(f.WarrantyMonths);
+  save_('PARTFIT', f);
+  all_('WORK_TASKS').forEach(function (w) { if (w.Status !== 'Completed' && String(w.Detail).indexOf(f.FitID + ' ') === 0) { w.Status = 'Completed'; w.DoneAt = now_(); w.UpdatedAt = now_(); save_('WORK_TASKS', w); } });
+  audit_(ctx, 'PART_SERIAL_DONE', 'PARTFIT', f.FitID, f.Serial);
+  return { id: f.FitID, until: f.WarrantyUntil };
+}
+function Part_list_(ctx, p) {
+  var q = str_(p.q).toLowerCase(), mine = ctx.role !== 'ADMIN';
+  var rows = all_('PARTFIT').slice().reverse().filter(function (f) { return (!mine || f.Staff === ctx.name) && (!q || (f.Serial + ' ' + f.ProductName + ' ' + f.CustName + ' ' + f.CustMobile + ' ' + f.TargetID).toLowerCase().indexOf(q) >= 0); });
+  return rows.slice(0, 100).map(pfRow_);
+}
+function Part_pending_(ctx, p) {
+  var td = today_(), admin = ctx.role === 'ADMIN';
+  var rows = all_('PARTFIT').filter(function (f) { return f.Status === 'Serial Pending' && (admin || f.Staff === ctx.name); });
+  var out = rows.map(function (f) { var r = pfRow_(f); r.overdue = String(f.CreatedAt).slice(0, 10) < td; return r; });
+  return { count: out.length, overdue: out.filter(function (x) { return x.overdue; }).length, rows: out.slice(0, 50) };
+}

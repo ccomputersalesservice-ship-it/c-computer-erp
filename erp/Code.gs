@@ -33,6 +33,7 @@ var SCHEMA = {
   AUDIT_LOG:       'LogID,DateTime,UserID,UserName,Action,Entity,EntityID,Details',
   PURIMP:          'ImpID,Vendor,VendorGSTIN,InvoiceNo,InvoiceDate,Terms,Subtotal#,Tax#,GrandTotal#,Status,FileID,FileHash,Copies#,LinesJson,CreatedBy,CreatedAt,ApprovedBy,ApprovedAt,PurchaseID,Note',
   PURIMP_MAIL:     'MailID,MsgID,From,Subject,MailDate,FileName,FileID,FileHash,Status,ImpID,CreatedAt',
+  PARTFIT:         'FitID,Serial,ItemID,ProductID,ProductName,Target,TargetID,CustName,CustMobile,WarrantyMonths#,WarrantyUntil,Status,Staff,RefID,FileID,Note,CreatedAt,DoneAt',
   REPLACE:         'RepID,Date,CustName,Mobile,Product,SizeGB,Brand,BillNo,OldSerial,NewSerial,Status,Company,FileIDs,Note,Log,CreatedBy,CreatedAt',
   CHALLAN:         'ChalID,BillNo,BillDate,OrderID,CustomerID,CustName,Mobile,Total#,Tax#,Paid#,Pending#,PayMode,FileIDs,LinesJson,Note,CreatedBy,CreatedAt',
   QUOTES:          'QuoteID,QDate,ValidUntil,CustomerID,CustName,CustMobile,CustAddress,GSTNo,GstMode,TaxType,Status,Note,Terms,Format,Subtotal#,Discount#,BillDisc#,Tax#,RoundOff#,Total#,Cost#,Profit#,DiscStatus,FollowDate,FollowNote,FollowBy,CreatedBy,CreatedByID,CreatedAt,UpdatedAt,OrderID,ConvertedAt',
@@ -99,6 +100,7 @@ var ID_DEF = {
   SSY: ['CC-SSY-', 'STOCKSYNC', 'SyncID'],
   CHL: ['CC-CHL-', 'CHALLAN', 'ChalID'],
   REP: ['CC-REP-', 'REPLACE', 'RepID'],
+  PFT: ['CC-PFT-', 'PARTFIT', 'FitID'],
   PRT: ['CC-PRT-', 'PRINT_HISTORY', 'PrintID'],
   LOG: ['CC-LOG-', 'AUDIT_LOG', 'LogID']
 };
@@ -124,7 +126,7 @@ function doPost(e) {
 }
 function include(name) { return HtmlService.createHtmlOutputFromFile(name).getContent(); }
 
-var ACCT_OK = { 'brec.ai': 1, 'brec.list': 1, 'brec.get': 1, 'brec.photo': 1, 'brec.hisab': 1, 'brec.setphoto': 1, 'sheet.sales': 1, 'cash.list': 1, 'cash.add': 1, 'cash.transfer': 1, 'prod.rename': 1, 'stock.trkitem': 1, 'stock.serialize': 1, 'stock.serializemany': 1, 'stock.syncreq': 1, 'logout': 1, 'bootstrap': 1, 'changePin': 1, 'ord.list': 1, 'ord.get': 1, 'ord.price': 1, 'ord.qty': 1, 'ord.edit': 1, 'prod.quick': 1, 'serial.free': 1, 'serial.list': 1, 'serial.item': 1, 'serial.photo': 1, 'scan': 1, 'cust.search': 1, 'cust.list': 1, 'photo.thumbs': 1, 'photo.full': 1, 'photo.upload': 1, 'prod.quickadd': 1, 'pur.edit': 1, 'pur.addlines': 1, 'pur.list': 1, 'pur.get': 1, 'pur.bill': 1, 'pur.delete': 1, 'pur.create': 1, 'pur.receive': 1, 'pur.scan': 1, 'print.data': 1, 'print.log': 1, 'print.history': 1, 'tor.list': 1, 'tor.save': 1, 'tor.status': 1, 'wt.list': 1, 'wt.status': 1, 'wt.comment': 1, 'wt.detail': 1, 'wt.photo.add': 1, 'wt.photo.full': 1, 'wt.notes': 1, 'wt.read': 1 };
+var ACCT_OK = { 'part.fit': 1, 'part.serial': 1, 'part.list': 1, 'part.pending': 1, 'brec.ai': 1, 'brec.list': 1, 'brec.get': 1, 'brec.photo': 1, 'brec.hisab': 1, 'brec.setphoto': 1, 'sheet.sales': 1, 'cash.list': 1, 'cash.add': 1, 'cash.transfer': 1, 'prod.rename': 1, 'stock.trkitem': 1, 'stock.serialize': 1, 'stock.serializemany': 1, 'stock.syncreq': 1, 'logout': 1, 'bootstrap': 1, 'changePin': 1, 'ord.list': 1, 'ord.get': 1, 'ord.price': 1, 'ord.qty': 1, 'ord.edit': 1, 'prod.quick': 1, 'serial.free': 1, 'serial.list': 1, 'serial.item': 1, 'serial.photo': 1, 'scan': 1, 'cust.search': 1, 'cust.list': 1, 'photo.thumbs': 1, 'photo.full': 1, 'photo.upload': 1, 'prod.quickadd': 1, 'pur.edit': 1, 'pur.addlines': 1, 'pur.list': 1, 'pur.get': 1, 'pur.bill': 1, 'pur.delete': 1, 'pur.create': 1, 'pur.receive': 1, 'pur.scan': 1, 'print.data': 1, 'print.log': 1, 'print.history': 1, 'tor.list': 1, 'tor.save': 1, 'tor.status': 1, 'wt.list': 1, 'wt.status': 1, 'wt.comment': 1, 'wt.detail': 1, 'wt.photo.add': 1, 'wt.photo.full': 1, 'wt.notes': 1, 'wt.read': 1 };
 // ---------- API router ----------
 // r: PUBLIC | USER (admin + staff) | ADMIN ; w: write action (takes lock)
 function routes_() {
@@ -213,6 +215,10 @@ function routes_() {
     'rpl.list':       { r: 'USER',   f: Rpl_list_ },
     'rpl.status':     { r: 'USER',   w: true, f: Rpl_status_ },
     'rpl.photo':      { r: 'USER',   f: Rpl_photo_ },
+    'part.fit':       { r: 'USER',   w: true, f: Part_fit_ },
+    'part.serial':    { r: 'USER',   w: true, f: Part_serial_ },
+    'part.list':      { r: 'USER',   f: Part_list_ },
+    'part.pending':   { r: 'USER',   f: Part_pending_ },
     'rpl.delete':     { r: 'ADMIN',  w: true, f: Rpl_delete_ },
     'ai.key.save':    { r: 'ADMIN',  w: true, f: Ai_keySave_ },
     'ai.key.status':  { r: 'ADMIN',  f: Ai_keyStatus_ },
@@ -394,7 +400,7 @@ function ss_() {
 }
 function sh_(name) {
   var s = ss_().getSheetByName(name);
-  if (!s && SCHEMA[name] && (name.indexOf('QUOTE') === 0 || name.indexOf('BREC') === 0 || name.indexOf('PURIMP') === 0 || name.indexOf('STOCKSYNC') === 0 || name.indexOf('CHALLAN') === 0 || name.indexOf('REPLACE') === 0 || name.indexOf('TEAM_') === 0 || name.indexOf('PRICE_') === 0 || name.indexOf('LICENSES') === 0 || name.indexOf('WORK_') === 0)) {   // quotation + build-record sheets create themselves on first use
+  if (!s && SCHEMA[name] && (name.indexOf('QUOTE') === 0 || name.indexOf('BREC') === 0 || name.indexOf('PURIMP') === 0 || name.indexOf('STOCKSYNC') === 0 || name.indexOf('CHALLAN') === 0 || name.indexOf('REPLACE') === 0 || name.indexOf('PARTFIT') === 0 || name.indexOf('TEAM_') === 0 || name.indexOf('PRICE_') === 0 || name.indexOf('LICENSES') === 0 || name.indexOf('WORK_') === 0)) {   // quotation + build-record sheets create themselves on first use
     s = ss_().insertSheet(name); var cols = TB[name].cols;
     if (s.getMaxColumns() < cols.length + 1) s.insertColumnsAfter(s.getMaxColumns(), cols.length + 1 - s.getMaxColumns());
     s.getRange(1, 1, 1, cols.length).setValues([cols]).setFontWeight('bold').setBackground('#0b1f4b').setFontColor('#ffffff'); s.setFrozenRows(1);

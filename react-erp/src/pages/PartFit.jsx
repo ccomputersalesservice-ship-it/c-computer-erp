@@ -1,0 +1,70 @@
+/* Part Lagavyo: scan serial -> pick Service job / Build Record / Walk-in -> Done. */
+import React, { useEffect, useState } from 'react';
+import { Alert, Box, Button, Chip, IconButton, MenuItem, Paper, Stack, TextField, Typography } from '@mui/material';
+import QrCodeScannerIcon from '@mui/icons-material/QrCodeScanner';
+import { api, rid, toast, work, shrinkImage, pickFile, debounce } from '../lib/core.js';
+import { PageHead, Skel, ProductPicker, openScanner } from '../lib/ui.jsx';
+
+const KINDS = [['SERVICE', '🛠 Service job'], ['BREC', '🖥 Build Record'], ['WALKIN', '🛒 Walk-in']];
+const F0 = () => ({ kind: '', pick: null, q: '', rows: null, name: '', mobile: '', code: '', photoMode: false, prod: null, photo: '', thumb: '', months: 12, note: '' });
+const dtShort = s => String(s || '').slice(0, 16).replace('T', ' ');
+
+export default function PartFit() {
+  const [f, setF] = useState(F0), [pend, setPend] = useState(null), [list, setList] = useState(null), [busy, setBusy] = useState(false);
+  const set = o => setF(x => ({ ...x, ...o }));
+  const load = () => { api('part.pending', {}, { loader: false, fresh: true }).then(setPend).catch(() => { }); api('part.list', {}, { loader: false, fresh: true }).then(setList).catch(() => { }); };
+  useEffect(load, []);
+  useEffect(() => {
+    if (f.kind !== 'SERVICE' && f.kind !== 'BREC') return;
+    let on = true; const t = setTimeout(() => {
+      const a = f.kind === 'SERVICE' ? api('crm.jobs', { q: f.q, size: 8 }, { loader: false }).then(r => (r.rows || []).map(j => ({ id: j.sid, label: j.sid + ' · ' + j.name + ' · ' + j.device, name: j.name, mobile: j.phone })))
+        : api('brec.list', { q: f.q }, { loader: false }).then(r => r.slice(0, 8).map(x => ({ id: x.recId, label: x.recId + ' · ' + (x.customer || x.title || ''), name: x.customer, mobile: x.mobile })));
+      a.then(r => on && set({ rows: r })).catch(() => { });
+    }, 250);
+    return () => { on = false; clearTimeout(t); };
+  }, [f.kind, f.q]);
+  const takePhoto = async () => { const file = await pickFile(true); if (!file) return; const [img, th] = await Promise.all([shrinkImage(file, 1400, .8), shrinkImage(file, 160, .6)]); set({ photo: img, thumb: th }); };
+  const ready = f.kind && (f.kind === 'WALKIN' || f.pick) && (f.photoMode ? (f.prod && f.photo) : f.code.trim().length >= 3);
+  const done = async () => {
+    if (busy) return; setBusy(true);
+    try {
+      const body = { target: f.kind, targetId: f.pick ? f.pick.id : '', custName: f.kind === 'WALKIN' ? f.name : (f.pick && f.pick.name) || '', custMobile: f.kind === 'WALKIN' ? f.mobile : (f.pick && f.pick.mobile) || '', months: f.months, note: f.note };
+      if (f.photoMode) { body.productId = f.prod.ProductID; body.photo = f.photo; body.thumb = f.thumb; } else body.code = f.code.trim();
+      const r = await api('part.fit', body, { rid: rid() });
+      toast(r.status === 'Done' ? '✅ Part lagavyo' + (r.until ? ' · warranty ' + r.until + ' sudhi' : '') : '⏳ Serial Pending banyu — aaje j serial nakho', r.status === 'Done' ? 'ok' : 'bad');
+      setF(F0()); load();
+    } catch (e) { toast(e.message, 'bad'); } finally { setBusy(false); }
+  };
+  const finish = p => { const code = window.prompt('Serial nakho: ' + p.product); if (!code) return; work(async () => { await api('part.serial', { id: p.id, code: code.trim() }, { rid: rid() }); toast('✅ Serial jodai gayo', 'ok'); load(); }); };
+  return <Box>
+    <PageHead title="🔧 Part Lagavyo" />
+    {pend && pend.overdue > 0 && <Alert severity="error" sx={{ mb: 1.5, fontWeight: 700 }}>⚠ {pend.overdue} Serial Pending aajna divas pehla nu baki chhe — pehla puru karo.</Alert>}
+    <Paper variant="outlined" sx={{ p: 2, mb: 2 }}><Stack gap={1.6}>
+      <Typography fontWeight={800}>1. Kya lagavyo?</Typography>
+      <Stack direction="row" gap={1} flexWrap="wrap">{KINDS.map(([k, l]) => <Button key={k} variant={f.kind === k ? 'contained' : 'outlined'} onClick={() => set({ kind: k, pick: null, q: '', rows: null })}>{l}</Button>)}</Stack>
+      {(f.kind === 'SERVICE' || f.kind === 'BREC') && <>
+        {f.pick ? <Alert severity="success" action={<Button size="small" onClick={() => set({ pick: null })}>Badlo</Button>}>{f.pick.label}</Alert> : <>
+          <TextField size="small" label={f.kind === 'SERVICE' ? 'Service job shodho (naam / mobile / job no.)' : 'Build Record shodho (naam / mobile / no.)'} value={f.q} onChange={e => set({ q: e.target.value })} />
+          {!f.rows ? <Skel /> : f.rows.map(r => <Button key={r.id} variant="outlined" sx={{ justifyContent: 'flex-start', textTransform: 'none' }} onClick={() => set({ pick: r })}>{r.label}</Button>)}</>}
+      </>}
+      {f.kind === 'WALKIN' && <Stack direction={{ xs: 'column', sm: 'row' }} gap={1}><TextField size="small" fullWidth label="Customer naam (optional)" value={f.name} onChange={e => set({ name: e.target.value })} /><TextField size="small" fullWidth label="Mobile (optional)" value={f.mobile} inputProps={{ inputMode: 'numeric', maxLength: 10 }} onChange={e => set({ mobile: e.target.value.replace(/\D/g, '') })} /></Stack>}
+      <Typography fontWeight={800} sx={{ mt: 1 }}>2. Serial scan karo</Typography>
+      {!f.photoMode ? <Stack direction="row" gap={1} alignItems="center"><TextField fullWidth size="small" label="Serial / Item ID" value={f.code} onChange={e => set({ code: e.target.value })} />
+        <IconButton color="primary" onClick={() => openScanner(c => set({ code: c }), 'Serial scan')}><QrCodeScannerIcon /></IconButton></Stack>
+        : <Stack gap={1}><ProductPicker placeholder="Product shodho" onPick={p => set({ prod: p })} />{f.prod && <Chip label={f.prod.Name} onDelete={() => set({ prod: null })} />}
+          <Button variant="outlined" onClick={takePhoto}>{f.photo ? '📷 Photo badlo (levayo ✓)' : '📷 Part no photo lo *'}</Button>
+          <Alert severity="warning">Serial vagar photo thi umero to tamara naam par "Serial Pending" task banshe. Aaje j serial nakhvo padse.</Alert></Stack>}
+      <Button size="small" onClick={() => set({ photoMode: !f.photoMode, code: '', prod: null, photo: '' })}>{f.photoMode ? '← Serial thi umero' : 'Serial nathi? Photo thi umero'}</Button>
+      <Stack direction="row" gap={1}><TextField select size="small" label="Warranty" value={f.months} onChange={e => set({ months: +e.target.value })} sx={{ minWidth: 140 }}>{[0, 3, 6, 12, 24, 36].map(m => <MenuItem key={m} value={m}>{m ? m + ' mahina' : 'Warranty nathi'}</MenuItem>)}</TextField>
+        <TextField size="small" fullWidth label="Note (optional)" value={f.note} onChange={e => set({ note: e.target.value })} /></Stack>
+      <Button variant="contained" color="success" size="large" disabled={!ready || busy} onClick={done} sx={{ fontWeight: 800 }}>✅ DONE — Part lagavyo</Button>
+      {f.kind === 'BREC' && <Typography variant="caption" color="text.secondary">Build Record ma part ni nondh thase. Stock minus Hisab step ma j thase (double minus na thay etle).</Typography>}
+    </Stack></Paper>
+    {pend && pend.rows.length > 0 && <Paper variant="outlined" sx={{ p: 2, mb: 2, borderColor: '#dc2626' }}><Typography fontWeight={800} color="error" sx={{ mb: 1 }}>⏳ Serial Pending ({pend.count})</Typography>
+      {pend.rows.map(p => <Stack key={p.id} direction="row" alignItems="center" gap={1} sx={{ py: .8, borderTop: '1px solid #eee' }}><Box sx={{ flex: 1 }}><b>{p.product}</b>{p.overdue && ' 🔴'}<br /><Typography variant="caption">{p.target} {p.targetId} {p.cust} · {p.staff} · {dtShort(p.date)}</Typography></Box>
+        <Button size="small" variant="contained" onClick={() => finish(p)}>Serial nakho</Button></Stack>)}</Paper>}
+    <Typography fontWeight={800} sx={{ mb: 1 }}>Chhella lagavela part</Typography>
+    {!list ? <Skel /> : !list.length ? <Typography color="text.secondary">Haju kai nathi.</Typography> : list.slice(0, 30).map(p => <Paper key={p.id} variant="outlined" sx={{ p: 1.2, mb: .8 }}>
+      <b>{p.product}</b> <Chip size="small" label={p.status} color={p.status === 'Done' ? 'success' : 'error'} /><br /><Typography variant="caption">{p.serial || 'serial pending'} → {p.target} {p.targetId} {p.cust} · {p.until ? 'warranty ' + p.until : 'warranty nathi'} · {p.staff} · {dtShort(p.date)}</Typography></Paper>)}
+  </Box>;
+}
