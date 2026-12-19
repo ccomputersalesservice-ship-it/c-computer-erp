@@ -1,6 +1,6 @@
 /* Part Lagavyo: scan serial -> pick Service job / Build Record / Walk-in -> Done. */
 import React, { useEffect, useRef, useState } from 'react';
-import { Alert, Box, Button, Chip, IconButton, MenuItem, Paper, Stack, TextField, Typography } from '@mui/material';
+import { Alert, Box, Button, Chip, CircularProgress, IconButton, LinearProgress, MenuItem, Paper, Stack, TextField, Typography } from '@mui/material';
 import QrCodeScannerIcon from '@mui/icons-material/QrCodeScanner';
 import { api, rid, toast, work, shrinkImage, pickFile, debounce } from '../lib/core.js';
 import { PageHead, Skel, ProductPicker, openScanner, barcodeFromImage } from '../lib/ui.jsx';
@@ -10,7 +10,7 @@ const F0 = () => ({ kind: '', pick: null, q: '', rows: null, name: '', mobile: '
 const dtShort = s => String(s || '').slice(0, 16).replace('T', ' ');
 
 export default function PartFit() {
-  const [f, setF] = useState(() => { try { const d = JSON.parse(sessionStorage.getItem('ccPartDraft') || 'null'); if (d && d.kind !== undefined) return { ...F0(), ...d, rows: null, free: null }; } catch (e) { } return F0(); }), [pend, setPend] = useState(null), [list, setList] = useState(null), [busy, setBusy] = useState(false);
+  const [f, setF] = useState(() => { try { const d = JSON.parse(sessionStorage.getItem('ccPartDraft') || 'null'); if (d && d.kind !== undefined) return { ...F0(), ...d, rows: null, free: null }; } catch (e) { } return F0(); }), [pend, setPend] = useState(null), [list, setList] = useState(null), [busy, setBusy] = useState(false), [prog, setProg] = useState(0);
   const set = o => setF(x => ({ ...x, ...o }));
   useEffect(() => {
     const dirty = !!(f.items.length || f.photo || f.code.trim() || f.prod);
@@ -73,6 +73,7 @@ export default function PartFit() {
   const done = async () => {
     if (busy) return; setBusy(true);
     const all = [...f.items, ...(curOk ? [mk()] : [])], left = []; let ok = 0, pendN = 0, msg = '';
+    setProg(0.0001);
     for (const it of all) {
       try {
         const body = { target: f.kind, targetId: f.pick ? f.pick.id : '', custName: f.kind === 'WALKIN' ? f.name : (f.pick && f.pick.name) || '', custMobile: f.kind === 'WALKIN' ? f.mobile : (f.pick && f.pick.mobile) || '', months: it.months, note: it.note, price: f.kind === 'WALKIN' ? +it.price || 0 : undefined };
@@ -80,11 +81,12 @@ export default function PartFit() {
         body.photo = it.photo; body.thumb = it.thumb;
         const r = await api('part.fit', body, { rid: rid() });
         if (r.status === 'Done') ok++; else pendN++;
+        setProg(ok + pendN + left.length + 0.5);
       } catch (e) { left.push(it); msg = e.message; }
     }
     if (left.length) { setF(x => ({ ...x, items: left, code: '', prod: null, photo: '', thumb: '', note: '', price: '', pname: '' })); toast((ok + pendN ? ok + pendN + ' part thaya. ' : '') + left.length + ' baki: ' + msg, 'bad'); }
     else { toast('✅ ' + ok + ' part lagavya' + (pendN ? ' · ⏳ ' + pendN + ' Serial Pending' : ''), ok ? 'ok' : 'bad'); setF(F0()); }
-    load(); setBusy(false);
+    load(); setBusy(false); setProg(0);
   };
   const finish = p => { const code = window.prompt('Serial nakho: ' + p.product); if (!code) return; work(async () => { await api('part.serial', { id: p.id, code: code.trim() }, { rid: rid() }); toast('✅ Serial jodai gayo', 'ok'); load(); }); };
   return <Box>
@@ -119,7 +121,8 @@ export default function PartFit() {
       <Stack direction="row" gap={1}><TextField select size="small" label="Warranty" value={f.months} onChange={e => set({ months: +e.target.value })} sx={{ minWidth: 140 }}>{[0, 3, 6, 12, 24, 36].map(m => <MenuItem key={m} value={m}>{m ? m + ' mahina' : 'Warranty nathi'}</MenuItem>)}</TextField>
         <TextField size="small" fullWidth label="Note (optional)" value={f.note} onChange={e => set({ note: e.target.value })} /></Stack>
       {!ready && f.kind && <Alert severity="info">DONE chalu karva: {[(f.kind !== 'WALKIN' && !f.pick) && 'upar record pasand karo', (f.kind === 'WALKIN' && !(+f.price > 0) && f.items.length === 0) && 'vechan bhaav lakho', !(f.code.trim().length >= 3 || f.prod || f.items.length) && 'serial number lakho (ke product pasand karo)', !f.photo && !f.items.length && 'photo lo'].filter(Boolean).join(' · ')}</Alert>}
-      <Button variant="contained" color="success" size="large" disabled={!ready || busy} onClick={done} sx={{ fontWeight: 800 }}>✅ DONE — {f.items.length + (curOk ? 1 : 0) > 1 ? (f.items.length + (curOk ? 1 : 0)) + ' part lagavya' : 'Part lagavyo'}</Button>
+      <Button variant="contained" color="success" size="large" disabled={!ready || busy} onClick={done} sx={{ fontWeight: 800 }} startIcon={busy ? <CircularProgress size={20} color="inherit" /> : null}>{busy ? '⏳ Part lagavi rahyo chhu... ' + Math.min(Math.floor(prog), f.items.length + (curOk ? 1 : 0)) + '/' + (f.items.length + (curOk ? 1 : 0)) + ' (screen band na karo)' : '✅ DONE — ' + (f.items.length + (curOk ? 1 : 0) > 1 ? (f.items.length + (curOk ? 1 : 0)) + ' part lagavya' : 'Part lagavyo')}</Button>
+      {busy && <LinearProgress sx={{ height: 8, borderRadius: 4 }} />}
       {f.kind === 'BREC' && <Typography variant="caption" color="text.secondary">Build Record ma part ni nondh thase. Stock minus Hisab step ma j thase (double minus na thay etle).</Typography>}
     </Stack></Paper>
     {pend && pend.rows.length > 0 && <Paper variant="outlined" sx={{ p: 2, mb: 2, borderColor: '#dc2626' }}><Typography fontWeight={800} color="error" sx={{ mb: 1 }}>⏳ Serial Pending ({pend.count})</Typography>
