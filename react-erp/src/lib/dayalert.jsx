@@ -1,7 +1,7 @@
 /* 7 PM daily reminder inside the ERP (Admin + staff): which of today's entries are still pending. Read only, changes nothing. */
 import React, { useEffect, useState } from 'react';
 import { Box, Button, Stack, Typography } from '@mui/material';
-import { api, S, isAdmin } from './core.js';
+import { api, S, isAdmin, isAcct } from './core.js';
 import { go } from './nav.js';
 import { openDialog } from './ui.jsx';
 
@@ -24,7 +24,7 @@ export async function dayCounts() {
     if (tod && OPEN.includes(o.status)) out.open++;
   });
   out.hisab = 0; out.pfp = 0;   // staff: Build Records not yet entered in Hisab, and part-fits still waiting for a serial / purchase
-  if (!isAdmin()) {
+  if (isAcct()) {   // only Medam / Nakul (ACCOUNTS), not Ustav
     try { const b = await api('brec.list', {}, { loader: false, fresh: true }); out.hisab = (b || []).filter(x => x.hisab !== 'YES' && x.status !== 'Cancelled').length; } catch (e) { }
     try { const b = await api('part.pending', {}, { loader: false, fresh: true }); out.pfp = (b && b.count) || 0; } catch (e) { }
   }
@@ -41,7 +41,7 @@ export default function DayAlert() {
     return () => { on = false; clearTimeout(t0); clearInterval(t); };
   }, []);
   useEffect(() => {
-    if (!c || isAdmin() || !shouldShow() || !(c.hisab || c.pfp)) return;
+    if (!c || !isAcct() || !shouldShow() || !(c.hisab || c.pfp)) return;
     const k = 'ccPm7|' + ((S.user && S.user.loginId) || '') + '|' + c.today;
     try { if (localStorage.getItem(k) || document.querySelector('[role=dialog]')) return; localStorage.setItem(k, '1'); } catch (e) { }
     openDialog('⏰ Sanje 7 vagya - entry baki chhe', () => <Stack gap={1.2}>{c.hisab ? <Typography fontWeight={700}>📒 {c.hisab} Build Record ni Hisab entry baki chhe</Typography> : null}{c.pfp ? <Typography fontWeight={700}>🧾 {c.pfp} part ni Purchase / Serial entry baki chhe</Typography> : null}<Typography variant="body2">Din puro karta pehla Purchase entry ane Hisab entry puri karo.</Typography></Stack>, { maxWidth: 'xs', actions: close => <><Button onClick={() => { close(); go(c.hisab ? 'brec' : 'partfit'); }} variant="contained">Kholo</Button><Button color="inherit" onClick={close}>Pachhi</Button></> });
