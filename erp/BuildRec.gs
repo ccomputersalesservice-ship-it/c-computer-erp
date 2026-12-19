@@ -33,7 +33,7 @@ function Brec_create_(ctx, p) {
   var cname = str_(p.customer && p.customer.name), cmob = str_(p.customer && p.customer.mobile);
   must_(cname.length >= 2, 'Enter customer name.');
   var parts = (p.parts || []).slice(0, 30);
-  must_(parts.length >= 1, 'Add at least one part.');
+  must_(parts.length >= 1 || (p.empty === true && kind === 'OTHER'), 'Add at least one part.');   // empty record only for Biju / Part, made from Part Lagavyo
   var seen = {}, chk = parts.map(function (x, i) {
     var c = brecCheckPart_(x, i);
     if (c.serial) {
