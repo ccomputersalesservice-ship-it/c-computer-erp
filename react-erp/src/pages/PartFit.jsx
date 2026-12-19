@@ -10,8 +10,14 @@ const F0 = () => ({ kind: '', pick: null, q: '', rows: null, name: '', mobile: '
 const dtShort = s => String(s || '').slice(0, 16).replace('T', ' ');
 
 export default function PartFit() {
-  const [f, setF] = useState(F0), [pend, setPend] = useState(null), [list, setList] = useState(null), [busy, setBusy] = useState(false);
+  const [f, setF] = useState(() => { try { const d = JSON.parse(sessionStorage.getItem('ccPartDraft') || 'null'); if (d && d.kind !== undefined) return { ...F0(), ...d, rows: null, free: null }; } catch (e) { } return F0(); }), [pend, setPend] = useState(null), [list, setList] = useState(null), [busy, setBusy] = useState(false);
   const set = o => setF(x => ({ ...x, ...o }));
+  useEffect(() => {
+    const dirty = !!(f.items.length || f.photo || f.code.trim() || f.prod);
+    window.ccDirty = dirty;
+    try { if (dirty || f.pick) sessionStorage.setItem('ccPartDraft', JSON.stringify({ ...f, rows: null, free: null })); else sessionStorage.removeItem('ccPartDraft'); } catch (e) { }
+  }, [f]);
+  useEffect(() => () => { window.ccDirty = false; }, []);
   const kindRef = useRef(''); kindRef.current = f.kind;
   const load = () => { api('part.pending', {}, { loader: false, fresh: true }).then(setPend).catch(() => { }); api('part.list', {}, { loader: false, fresh: true }).then(setList).catch(() => { }); };
   useEffect(load, []);
