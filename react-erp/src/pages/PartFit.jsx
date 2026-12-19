@@ -3,7 +3,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Alert, Box, Button, Chip, CircularProgress, IconButton, LinearProgress, MenuItem, Paper, Stack, TextField, Typography } from '@mui/material';
 import QrCodeScannerIcon from '@mui/icons-material/QrCodeScanner';
 import { api, rid, toast, work, shrinkImage, pickFile, debounce } from '../lib/core.js';
-import { PageHead, Skel, ProductPicker, openScanner, barcodeFromImage } from '../lib/ui.jsx';
+import { confirmBox, PageHead, Skel, ProductPicker, openScanner, barcodeFromImage } from '../lib/ui.jsx';
 
 const KINDS = [['SERVICE', '🛠 Service job'], ['BREC', '🖥 Build Record'], ['WALKIN', '🛒 Walk-in']];
 const F0 = () => ({ kind: '', pick: null, q: '', rows: null, name: '', mobile: '', code: '', photoMode: false, prod: null, photo: '', thumb: '', months: 12, note: '', price: '', pname: '', items: [], free: null });
@@ -72,20 +72,27 @@ export default function PartFit() {
   const ready = targetOk && (f.items.length > 0 || curOk);
   const done = async () => {
     if (busy) return; setBusy(true);
-    const all = [...f.items, ...(curOk ? [mk()] : [])], left = []; let ok = 0, pendN = 0, msg = '';
+    const all = [...f.items, ...(curOk ? [mk()] : [])], left = []; let ppAsk = null; let ok = 0, pendN = 0, msg = '';
     setProg(0.0001);
     for (const it of all) {
       try {
         const body = { target: f.kind, targetId: f.pick ? f.pick.id : '', custName: f.kind === 'WALKIN' ? f.name : (f.pick && f.pick.name) || '', custMobile: f.kind === 'WALKIN' ? f.mobile : (f.pick && f.pick.mobile) || '', months: it.months, note: it.note, price: f.kind === 'WALKIN' ? +it.price || 0 : undefined };
         if (it.code) body.code = it.code; else body.productId = it.prod.ProductID;
         body.photo = it.photo; body.thumb = it.thumb;
-        const r = await api('part.fit', body, { rid: rid() });
+        let r;
+        try { r = await api('part.fit', body, { rid: rid() }); }
+        catch (e1) {
+          if (!(f.kind === 'BREC' && it.code && /stock ma nathi/i.test(e1.message || ''))) throw e1;
+          if (ppAsk === null) ppAsk = await confirmBox('Aa serial stock ma nathi. Purchase entry baki che?\n\nHa dabavso to part Build Record ma lagi jase, "Purchase Pending" task banse ane Purchase entry thay tyare serial aapoaap jodai jase.');
+          if (!ppAsk) throw e1;
+          r = await api('part.fit', { ...body, purchasePending: true }, { rid: rid() });
+        }
         if (r.status === 'Done') ok++; else pendN++;
         setProg(ok + pendN + left.length + 0.5);
       } catch (e) { left.push(it); msg = e.message; }
     }
     if (left.length) { setF(x => ({ ...x, items: left, code: '', prod: null, photo: '', thumb: '', note: '', price: '', pname: '' })); toast((ok + pendN ? ok + pendN + ' part thaya. ' : '') + left.length + ' baki: ' + msg, 'bad'); }
-    else { toast('✅ ' + ok + ' part lagavya' + (pendN ? ' · ⏳ ' + pendN + ' Serial Pending' : ''), ok ? 'ok' : 'bad'); setF(F0()); }
+    else { toast('✅ ' + ok + ' part lagavya' + (pendN ? ' · ⏳ ' + pendN + ' Pending (Serial / Purchase)' : ''), ok ? 'ok' : 'bad'); setF(F0()); }
     load(); setBusy(false); setProg(0);
   };
   const finish = p => { const code = window.prompt('Serial nakho: ' + p.product); if (!code) return; work(async () => { await api('part.serial', { id: p.id, code: code.trim() }, { rid: rid() }); toast('✅ Serial jodai gayo', 'ok'); load(); }); };

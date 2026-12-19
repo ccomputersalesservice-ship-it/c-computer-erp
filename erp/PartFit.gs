@@ -62,10 +62,17 @@ function Part_fit_(ctx, p) {
   var it = null, prod = null, status = 'Done', ref = '';
   if (code) {
     it = findItem_(code);
+    if (!it && p.purchasePending === true && t.kind === 'BREC') {   // serial not in stock yet: purchase entry is still pending. Part goes on the Build Record now; it links itself when the serial reaches stock.
+      status = 'Purchase Pending'; code = code.toUpperCase().replace(/\s+/g, '');
+      prod = { ProductID: '', Name: 'Serial ' + code + ' (Purchase Pending)' };
+      Brec_add_(ctx, { id: t.id, parts: [{ part: 'Part', brand: '', spec: 'Purchase Pending', serial: code, dataUrl: str_(p.photo), thumbUrl: str_(p.thumb) }] });
+      ref = t.id;
+    } else {
     must_(it, 'Aa serial stock ma nathi. Serial barabar chhe? Purchase entry baki hoy to Admin ne kaho.');
     prod = idx_('PRODUCT_MASTER', 'ProductID')[it.ProductID];
     must_(it.Status === 'Available', 'Aa serial vaparai gayo chhe (' + it.Status + (it.OrderID ? ' / ' + it.OrderID : '') + ').');
     ref = pfAttach_(ctx, it, prod, t, p);
+    }
   } else {
     prod = idx_('PRODUCT_MASTER', 'ProductID')[str_(p.productId)];
     must_(prod, 'Serial scan karo, athva photo valo rasto vapro ane product pasand karo.');
@@ -84,14 +91,14 @@ function Part_fit_(ctx, p) {
   if (str_(p.photo)) {
     try { var b = billParts_(str_(p.photo)); fileId = DriveApp.getFolderById(prop_('BILLS_FOLDER')).createFile(Utilities.newBlob(Utilities.base64Decode(b.b64), b.mime, 'partfit_' + fid + b.ext)).getId(); } catch (e) { fileId = ''; }
   }
-  add_('PARTFIT', { FitID: fid, Serial: it ? (it.MfrSerial || it.ItemID) : '', ItemID: it ? it.ItemID : '', ProductID: prod.ProductID, ProductName: prod.Name, Target: t.kind, TargetID: t.id,
+  add_('PARTFIT', { FitID: fid, Serial: it ? (it.MfrSerial || it.ItemID) : (status === 'Purchase Pending' ? code : ''), ItemID: it ? it.ItemID : '', ProductID: prod.ProductID, ProductName: prod.Name, Target: t.kind, TargetID: t.id,
     CustName: t.name, CustMobile: t.mobile, WarrantyMonths: months, WarrantyUntil: status === 'Done' ? pfWarrantyUntil_(months) : '', Status: status, Staff: ctx.name, RefID: ref, FileID: fileId,
     Note: str_(p.note).slice(0, 200), Price: t.kind === 'WALKIN' ? num_(p.price) : '', CreatedAt: now_(), DoneAt: status === 'Done' ? now_() : '' });
-  if (status === 'Serial Pending') {
-    var tid = nextId_('WTK');
-    add_('WORK_TASKS', { WTID: tid, GroupID: nextId_('WTG'), Title: 'Serial Pending: ' + prod.Name, Detail: fid + ' - ' + t.kind + ' ' + t.id + ' ' + t.name + '. Aaje j serial nakho.', Category: 'Stock', Priority: 'High',
+  if (status === 'Serial Pending' || status === 'Purchase Pending') {
+    var tid = nextId_('WTK'), pp = status === 'Purchase Pending';
+    add_('WORK_TASKS', { WTID: tid, GroupID: nextId_('WTG'), Title: (pp ? 'Purchase Pending: serial ' + code : 'Serial Pending: ' + prod.Name), Detail: fid + ' - ' + t.kind + ' ' + t.id + ' ' + t.name + (pp ? '. Purchase entry karo, serial aapoaap jodai jase.' : '. Aaje j serial nakho.'), Category: 'Stock', Priority: 'High',
       DueAt: today_() + ' 23:59', Notify: 'Yes', UpdatedAt: now_(), Status: 'Assigned', Staff: ctx.name, CreatedBy: ctx.name, CreatedAt: now_() });
-    wtNote_(ctx.name, tid, 'new', 'Serial Pending: ' + prod.Name + ' - aaje j serial nakho.', '');
+    wtNote_(ctx.name, tid, 'new', (pp ? 'Purchase Pending: serial ' + code + ' - purchase entry karo.' : 'Serial Pending: ' + prod.Name + ' - aaje j serial nakho.'), '');
   }
   audit_(ctx, 'PART_FIT', 'PARTFIT', fid, prod.Name + ' -> ' + t.kind + ' ' + t.id + ' ' + status);
   return { id: fid, status: status, until: status === 'Done' ? pfWarrantyUntil_(months) : '', ref: ref };
@@ -113,14 +120,30 @@ function Part_serial_(ctx, p) {
   audit_(ctx, 'PART_SERIAL_DONE', 'PARTFIT', f.FitID, f.Serial);
   return { id: f.FitID, until: f.WarrantyUntil };
 }
+// Purchase Pending parts link themselves once their serial is in stock (read-only for stock: nothing is taken from it here, same as a normal Build Record part).
+function pfLinkPurchase_(ctx) {
+  try {
+    all_('PARTFIT').forEach(function (f) {
+      if (f.Status !== 'Purchase Pending' || !f.Serial) return;
+      var it = findItem_(f.Serial); if (!it || it.Status !== 'Available') return;
+      var prod = idx_('PRODUCT_MASTER', 'ProductID')[it.ProductID];
+      f.ItemID = it.ItemID; f.ProductID = it.ProductID; if (prod) f.ProductName = prod.Name; f.Serial = it.MfrSerial || it.ItemID;
+      f.Status = 'Done'; f.DoneAt = now_(); f.WarrantyUntil = pfWarrantyUntil_(f.WarrantyMonths); save_('PARTFIT', f);
+      all_('WORK_TASKS').forEach(function (w) { if (w.Status !== 'Completed' && String(w.Detail).indexOf(f.FitID + ' ') === 0) { w.Status = 'Completed'; w.DoneAt = now_(); w.UpdatedAt = now_(); save_('WORK_TASKS', w); } });
+      audit_(ctx, 'PART_PURCHASE_LINKED', 'PARTFIT', f.FitID, f.Serial);
+    });
+  } catch (e) { }
+}
 function Part_list_(ctx, p) {
+  pfLinkPurchase_(ctx);
   var q = str_(p.q).toLowerCase(), mine = ctx.role !== 'ADMIN';
   var rows = all_('PARTFIT').slice().reverse().filter(function (f) { return (!mine || f.Staff === ctx.name) && (!q || (f.Serial + ' ' + f.ProductName + ' ' + f.CustName + ' ' + f.CustMobile + ' ' + f.TargetID).toLowerCase().indexOf(q) >= 0); });
   return rows.slice(0, 100).map(pfRow_);
 }
 function Part_pending_(ctx, p) {
+  pfLinkPurchase_(ctx);
   var td = today_(), admin = ctx.role === 'ADMIN';
-  var rows = all_('PARTFIT').filter(function (f) { return f.Status === 'Serial Pending' && (admin || f.Staff === ctx.name); });
+  var rows = all_('PARTFIT').filter(function (f) { return (f.Status === 'Serial Pending' || f.Status === 'Purchase Pending') && (admin || f.Staff === ctx.name); });
   var out = rows.map(function (f) { var r = pfRow_(f); r.overdue = String(f.CreatedAt).slice(0, 10) < td; return r; });
   return { count: out.length, overdue: out.filter(function (x) { return x.overdue; }).length, rows: out.slice(0, 50) };
 }
