@@ -308,13 +308,18 @@ function Stock_serialize_(ctx, p) {
   var s = stk_(pid), used = {}, sm = serialMap_();
   Object.keys(sm).forEach(function (k) { used[k] = 1; });
   var made = [];
+  // optional: serials typed by the owner from the supplier bill (must match the piece count exactly, no duplicates)
+  var given = []; if (p.serials && p.serials.length) { var seen = {}; p.serials.forEach(function (x) { var u = up_(str_(x)).replace(/\s+/g, ''); if (u) given.push(u); });
+    given.forEach(function (u) { must_(!seen[u], 'Same serial 2 var lakhyu: ' + u); seen[u] = 1; must_(!used[u], 'Aa serial stock ma pehla thi chhe: ' + u); must_(u.length >= 3 && u.length <= 40, 'Serial 3 thi 40 akshar nu hovu joie: ' + u); }); }
   if (prod.TrackingType === 'QTY') {
     var q = Math.floor(num_(s.Available));
     must_(q >= 1, 'Aa product nu stock 0 chhe.');
     must_(q <= 300, 'Ek var ma 300 sudhi j. Pehla stock ochhu karo.');
     must_(num_(s.Reserved) === 0 && num_(s.Returned) === 0 && num_(s.Damaged) === 0, 'Pehla pending order / return / damaged puru karo, pachhi serial banavo.');
     must_(!all_('SERIAL_REGISTER').some(function (x) { return x.ProductID === pid; }), 'Aa product ma item pehla thi chhe.');
-    var sns = ownSerialMake_(used, q, prod), ids = nextIds_('ITM', q);
+    if (p.check) return { count: q, tracking: 'QTY', name: prod.Name };
+    if (given.length) must_(given.length === q, 'Stock ma ' + q + ' piece che, tame ' + given.length + ' serial lakhya. Barabar ginti joie.');
+    var sns = given.length ? given : ownSerialMake_(used, q, prod), ids = nextIds_('ITM', q);
     for (var i = 0; i < q; i++) {
       var it = add_('SERIAL_REGISTER', { ItemID: ids[i], ProductID: pid, MfrSerial: sns[i], Barcode: itemBarcode_(ids[i]), PurchaseID: '', Status: 'Available', OrderID: '', BuildID: '', CreatedAt: now_(), UpdatedAt: now_() });
       made.push({ itemId: it.ItemID, serial: sns[i] });
@@ -323,7 +328,9 @@ function Stock_serialize_(ctx, p) {
   } else {
     var blanks = all_('SERIAL_REGISTER').filter(function (x) { return x.ProductID === pid && x.Status === 'Available' && !str_(x.MfrSerial); }).slice(0, 300);
     must_(blanks.length >= 1, 'Badha Available piece ma serial pehla thi chhe.');
-    var sn2 = ownSerialMake_(used, blanks.length, prod);
+    if (p.check) return { count: blanks.length, tracking: prod.TrackingType, name: prod.Name };
+    if (given.length) must_(given.length === blanks.length, 'Serial vagar na ' + blanks.length + ' piece che, tame ' + given.length + ' serial lakhya. Barabar ginti joie.');
+    var sn2 = given.length ? given : ownSerialMake_(used, blanks.length, prod);
     blanks.forEach(function (x, j) { x.MfrSerial = sn2[j]; x.UpdatedAt = now_(); save_('SERIAL_REGISTER', x); made.push({ itemId: x.ItemID, serial: sn2[j] }); });
   }
   audit_(ctx, 'STOCK_SERIALIZE', 'PRODUCT', pid, prod.Name + ' x' + made.length);
@@ -447,4 +454,23 @@ function Prod_rename_(ctx, p) {
   audit_(ctx, 'PRODUCT_RENAMED', 'PRODUCT', pid, old + ' -> ' + nm);
   after_(function () { cacheDropBig_('PM'); });
   return { productId: pid, name: nm, brand: prow.Brand || '' };
+}
+
+
+// ADMIN only: change the manufacturer serial of ONE piece. Only while the piece is Available (not sold / reserved / in a build). Old value is kept in the audit log.
+function Serial_edit_(ctx, p) {
+  must_(ctx.role === 'ADMIN', 'Only Admin can change a serial number.');
+  var id = str_(p.itemId), it = idx_('SERIAL_REGISTER', 'ItemID')[id];
+  must_(it && it.Status !== 'Deleted', 'Item not found.');
+  must_(it.Status === 'Available', 'Aa piece Available nathi (' + it.Status + '), etle serial badlay nahi.');
+  var ns = up_(str_(p.serial)).replace(/\s+/g, '');
+  must_(ns.length >= 3 && ns.length <= 40, 'Serial 3 thi 40 akshar nu hovu joie.');
+  var other = serialMap_()[ns];
+  must_(!other || other.ItemID === it.ItemID, 'Aa serial pehla thi biji piece par chhe: ' + ns);
+  var old = it.MfrSerial || '';
+  must_(old !== ns, 'Serial same j chhe.');
+  it.MfrSerial = ns; it.UpdatedAt = now_(); save_('SERIAL_REGISTER', it);
+  G.sm = null;
+  audit_(ctx, 'SERIAL_EDIT', 'ITEM', id, (old || '-') + ' -> ' + ns);
+  return { itemId: id, serial: ns, old: old };
 }

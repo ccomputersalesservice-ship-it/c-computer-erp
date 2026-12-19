@@ -10,7 +10,7 @@ import SaveIcon from '@mui/icons-material/SaveAlt';
 import { api, S, inr, nf, isAdmin, isAcct, LI, LT, rid, toast, work, dtm, todayStr, shrinkImage, busy, pickFile, trkByCat } from '../lib/core.js';
 import { uploadPhoto, PhotoWidget } from './Products.jsx';
 import { printItemsNow } from './Print.jsx';
-import { confirmBox, PageHead, Skel, Pager, Thumb, DataTable, Stat, Grid, Pill, openDialog, openScanner, ProductPicker, Empty } from '../lib/ui.jsx';
+import { confirmBox, PageHead, Skel, Pager, Thumb, DataTable, Stat, Grid, Pill, openDialog, openScanner, ProductPicker, Empty, promptBox } from '../lib/ui.jsx';
 import { useList, useFilter, useDebounced } from '../lib/hooks.js';
 import { go, refresh } from '../lib/nav.js';
 import { findDupBill, dupText } from '../lib/dupbill.js';
@@ -274,9 +274,9 @@ function editPurchase(p, closeParent) {
           <Button variant="contained" color="secondary" onClick={() => openMultiPick(v.ln.map(l => l.pid).concat(v.add.map(x => x.p.ProductID)), sel => { sel.forEach(x => v.add.push({ p: x.p, qty: x.qty, price: x.price, ser: '' })); re(); })}>☑ Ghana product ek sathe</Button></Stack>
         <Box sx={{ mt: 2 }}>
           {v.ln.map((l, i) => <Paper key={l.lineId} variant="outlined" sx={{ p: 1.5, mb: 1.2 }}>
-            <Stack direction="row" gap={1.5} alignItems="center"><Thumb id={l.pid} /><Box sx={{ flex: 1 }}><b>{l.name0}</b><br /><Chip size="small" label={lineTrkNote(l.tr)} /></Box>{l.tr === 'QTY' && !(p.items || []).some(it => it.productId === l.pid) && <Button size="small" variant="contained" color="warning" onClick={() => serializeLine(l.pid, l.name0, () => { })}>🔢 Serial + Sticker banavo</Button>}<Button size="small" variant="outlined" onClick={() => work(() => openEditProd({ productId: l.pid }, fn => { l.name = fn(l.name); l.name0 = l.name; re(); }, true))}>📷 Photo / 🔍 Google</Button></Stack>
+            <Stack direction="row" gap={1.5} alignItems="center"><Thumb id={l.pid} /><Box sx={{ flex: 1 }}><b>{l.name0}</b><br /><Chip size="small" label={lineTrkNote(l.tr)} /></Box>{l.tr === 'QTY' && !(p.items || []).some(it => it.productId === l.pid) && <Button size="small" variant="contained" color="warning" onClick={() => serializeLine(l.pid, l.name0, () => { })}>🔢 Serial + Sticker banavo</Button>}{l.tr === 'QTY' && !(p.items || []).some(it => it.productId === l.pid) && <Button size="small" variant="contained" color="success" onClick={() => billSerials(l.pid, l.name0, () => { })}>✍️ Bill na serial nakho</Button>}<Button size="small" variant="outlined" onClick={() => work(() => openEditProd({ productId: l.pid }, fn => { l.name = fn(l.name); l.name0 = l.name; re(); }, true))}>📷 Photo / 🔍 Google</Button></Stack>
             <TextField fullWidth sx={{ mt: 1.5 }} label="Product nu naam" value={l.name} onChange={e => setL(i, 'name', e.target.value)} />
-            {(() => { const sr = (p.items || []).filter(it => it.productId === l.pid); return sr.length ? <Typography variant="caption" sx={{ display: 'block', mt: 1, fontWeight: 700 }}>Serial: {sr.map(it => it.serial || it.itemId).join(' · ')}</Typography> : null; })()}
+            {(() => { const sr = (p.items || []).filter(it => it.productId === l.pid); return sr.length ? <Typography variant="caption" sx={{ display: 'block', mt: 1, fontWeight: 700 }}>Serial: {sr.map((it, k) => <span key={it.itemId}>{k ? ' · ' : ''}{it.serial || it.itemId}{isAdmin() && <IconButton size="small" title="Serial badlo (Admin)" onClick={async () => { const ns = await promptBox('Serial badlo (Admin)', 'Navo serial number', it.serial || ''); if (!ns || !ns.trim()) return; try { const r = await api('serial.edit', { itemId: it.itemId, serial: ns.trim() }, { rid: rid(), loader: true }); it.serial = r.serial; toast('Serial badlayo: ' + r.serial, 'ok'); re(); } catch (e) { toast(e.message, 'bad'); } }}>✏️</IconButton>}</span>)}</Typography> : null; })()}
             <Stack direction={{ xs: 'column', sm: 'row' }} gap={1.5} sx={{ mt: 1.5 }}>
               <TextField fullWidth disabled label="Qty ordered" value={l.qo} /><TextField fullWidth disabled label="Qty received now" value={l.qr} />
               <TextField fullWidth type="number" label={adm ? 'NAVO Price ₹ (hal: ' + l.p0 + ') — badalvo hoy to lakho' : 'Navo price ₹ (khali = badlavu nahi)'} inputProps={{ min: 0, step: 0.01, inputMode: 'decimal' }} value={l.price} onChange={e => setL(i, 'price', e.target.value)} /></Stack>
@@ -316,6 +316,24 @@ async function serializeLine(pid, name, close) {
     toast(r.items.length + ' serial banya', 'ok'); close(); if (S.route === 'purchase') refresh();
     openDialog('Sticker print karo?', () => <Typography>{name}: {r.items.length} piece ne serial malya.</Typography>, { maxWidth: 'xs', actions: c2 => <><Button color="inherit" onClick={c2}>Pachhi</Button><Button variant="contained" startIcon={<PrintIcon />} onClick={() => { c2(); work(() => printItemsNow(r.items.map(i => i.itemId))); }}>Print Sticker</Button></> });
   });
+}
+function BillSerialBody({ st }) {
+  const [, setN] = useState(0); const re = () => setN(n => n + 1);
+  return <Stack gap={1.2} sx={{ pt: 1 }}>
+    <Alert severity="info">Supplier na bill ma je serial number lakhela che te lakho. Stock ma <b>{st.count}</b> piece che, etle {st.count} serial joie.</Alert>
+    {st.v.map((s, i) => <Stack key={i} direction="row" gap={.5}><TextField fullWidth autoComplete="off" label={'Serial ' + (i + 1)} inputProps={{ autoCapitalize: 'characters' }} value={s} onChange={e => { st.v[i] = e.target.value.toUpperCase(); re(); }} /><IconButton onClick={() => openScanner(c => { st.v[i] = String(c).toUpperCase(); re(); })}><QrCodeScannerIcon /></IconButton></Stack>)}
+  </Stack>;
+}
+async function billSerials(pid, name, close) {
+  let info; try { info = await api('stock.serialize', { productId: pid, check: true }, { loader: true }); } catch (e) { return toast(e.message, 'bad'); }
+  const st = { count: info.count, v: Array(info.count).fill('') };
+  openDialog('Bill na serial · ' + name, () => <BillSerialBody st={st} />, { maxWidth: 'sm', actions: c2 => <><Button color="inherit" onClick={c2}>Cancel</Button><Button variant="contained" color="success" onClick={() => work(async () => {
+    const list = st.v.map(x => x.trim()).filter(Boolean);
+    if (list.length !== st.count) throw new Error(st.count + ' serial lakho (tame ' + list.length + ' lakhya).');
+    if (!(await confirmBox(name + ': ' + st.count + ' serial stock ma lagase. Product Item-ID type thase. Stock ni ginti badlase nahi. Barabar che?'))) return;
+    const r = await api('stock.serialize', { productId: pid, serials: list }, { rid: rid(), loader: true });
+    toast(r.items.length + ' serial lagi gaya', 'ok'); c2(); close(); if (S.route === 'purchase') refresh();
+  })}>Save serial</Button></> });
 }
 export async function openPurchase(id) {
   let p; try { p = await api('pur.get', { id }, { loader: true }); } catch (e) { return toast(e.message, 'bad'); }

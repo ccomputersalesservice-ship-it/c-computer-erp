@@ -30,7 +30,8 @@ export function piParseLines(lines) {
   // invoice no / date / order no / terms
   const DATE_RE = '(\\d{1,2}[-\\/.]\\d{1,2}[-\\/.]\\d{2,4}|\\d{1,2}[- ][A-Za-z]{3}[a-z]*[-, ]+\\d{2,4})', LBL = /^(dated?|delivery|dispatch|mode|terms|buyer|reference|other|invoice|date|no)\.?$/i;
   let m = T.match(/(?:Invoice|Bill|Inv|Tax\s*Invoice)\s*(?:No|Number|#)\.?\s*[:\-]?\s*([A-Z0-9][A-Z0-9\/\-\._]{2,30})/i); if (m && !LBL.test(m[1])) o.invoiceNo = m[1];
-  m = T.match(new RegExp('(?:Invoice\\s*|Bill\\s*)?Dated?\\s*[:\\-]?\\s*' + DATE_RE, 'i')); if (m) o.invoiceDate = piDate(m[1]);
+  if (!o.invoiceDate) { const bi = L.findIndex(t => /\bBill\s*Date\s*:?\s*$/i.test(t) || /\bBill\s*Date\s*:?\s*(?!\d)/i.test(t) && !new RegExp(DATE_RE, 'i').test(t.replace(/.*Bill\s*Date\s*:?/i, ''))); if (bi >= 0) for (let k = bi; k <= bi + 3 && k < L.length; k++) { const t2 = L[k].replace(new RegExp('Due\\s*Dates?\\s*[:\\-]?\\s*' + DATE_RE, 'gi'), ' '), dm = t2.match(new RegExp(DATE_RE, 'i')); if (dm && piDate(dm[1])) { o.invoiceDate = piDate(dm[1]); break; } } }   // label 'Bill Date :' and the value is printed on a later row (ignore the Due Date)
+  if (!o.invoiceDate) { m = T.replace(new RegExp('Due\\s*Dates?\\s*[:\\-]?\\s*' + DATE_RE, 'gi'), ' ').match(new RegExp('(?:Invoice\\s*|Bill\\s*)?Dated?\\s*[:\\-]?\\s*' + DATE_RE, 'i')); if (m) o.invoiceDate = piDate(m[1]); }
   // Tally style: labels on one row ("Invoice No.  Dated"), values on the next row ("KSIT/5841/26-27  25-Nov-26")
   if (!o.invoiceNo || !o.invoiceDate) {
     const hi2 = L.findIndex(t => /Invoice\s*(No|Number)\.?\s+Dated?\b/i.test(t));
@@ -45,7 +46,9 @@ export function piParseLines(lines) {
   while ((gm = gre.exec(T))) { if (OWN.test(gm[0])) continue; const before = T.slice(Math.max(0, gm.index - 60), gm.index); if (!/(bill\s*to|buyer|consignee|ship\s*to|party|customer|recipient|sold\s*to)[^]*$/i.test(before) || o.gstin === '') { if (!/(bill\s*to|buyer|consignee|ship\s*to|sold\s*to)[^]*$/i.test(before)) { o.gstin = gm[0]; break; } } }
   // vendor name: 1) "For XYZ" signature  2) "certified that XYZ has supplied"  3) name saved earlier for this GSTIN  4) mail sender  5) top line
   const me = /C\s*COMPUTER/i, clean = v => String(v || '').replace(/[|"]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80);
-  let vf = (T.match(/^For\s+(?:M\/s\.?\s*)?([A-Z][A-Za-z0-9 &.,'()\-]{2,60}?)(?:\s+Authori[sz]ed.*)?$/mi) || [])[1];
+  let vf = (T.match(/^For\s+(?!your\b)(?:M\/s\.?\s*)?([A-Z][A-Za-z0-9 &.,'()\-]{2,60}?)(?:\s+Authori[sz]ed.*)?$/mi) || [])[1];
+  if (vf && /^your\b/i.test(vf)) vf = '';   // 'For your IT Solution' is a tagline, not the seller
+  if (!vf) { const fr = T.match(/(?:^|\s)FOR\s+([A-Z][A-Z0-9&.\-]*(?: [A-Z][A-Z0-9&.\-]*){0,4})\s*$/m); if (fr && !me.test(fr[1]) && !/^(YOUR|THE|ALL|ANY)\b/.test(fr[1])) vf = fr[1].replace(/^(\w)(\w*)/, (x, f, r) => f + r.toLowerCase()).replace(/\b(Pvt|Ltd)\b/gi, w => w); }   // 'FOR REMEDY' next to the signature
   if (vf && me.test(vf)) vf = (T.match(/^For\s+(?!.*C\s*COMPUTER)(?:M\/s\.?\s*)?([A-Z][A-Za-z0-9 &.,'()\-]{2,60}?)(?:\s+Authori[sz]ed.*)?$/mi) || [])[1];
   if (!vf) { const c = T.match(/certified that\s+(.{3,60}?)\s+has supplied/i); if (c && !me.test(c[1])) vf = c[1]; }
   if (!vf && o.gstin) { vf = piVendorMap()[o.gstin]; if (vf && /\bCIN\b|PAN\s*No|GSTIN|^\W*$/i.test(vf)) vf = ''; }
@@ -120,6 +123,19 @@ export function piParseLines(lines) {
       }
     }
     flush();
+  }
+  // Remedy style: 'No Particulars HSN Qty Rate Disc Amt SGST CGST Net' with NO unit word:  '1  Lenovo LED ...  85285200  1  7189.00  1.00  7117.11  9.00  9.00  8398.19'
+  if (!o.lines.length) {
+    const RM = /^(\d{1,3})\s+(.+?)\s+(\d{6,8})\s+(\d+(?:\.\d+)?)\s+([\d,]+\.\d\d)\s+(\d+(?:\.\d+)?)\s+([\d,]+\.\d\d)\s+(\d+(?:\.\d+)?)\s+(\d+(?:\.\d+)?)\s+([\d,]+\.\d\d)$/;
+    let cur = null;
+    for (let i = 0; i < L.length; i++) {
+      const t = L[i], m = t.match(RM);
+      if (m) { const qty = piN(m[4]), tx = piN(m[7]); if (cur) o.lines.push(cur); cur = { sr: m[1], desc: m[2], hsn: m[3], gst: String(piN(m[8]) + piN(m[9])), qty, rate: qty ? Math.round(tx / qty * 100) / 100 : piN(m[5]), amount: tx, listRate: piN(m[5]), serialCand: [], productId: '', has: true }; continue; }
+      if (!cur) continue;
+      if (/^(tax\s*summary|total|round|net\s*amount|rs\.?\s*in\s*words|amount)/i.test(t) || /[\d,]+\.\d\d/.test(t)) { o.lines.push(cur); cur = null; continue; }
+      if (/\s/.test(t) || !/^[A-Z0-9]+$/.test(t)) cur.desc += ' ' + t;   // wrapped name; a single long code (1S67DD...) is the item code, not part of the name
+    }
+    if (cur) o.lines.push(cur);
   }
   // generic fallback for unknown bill layouts: any row with words + a quantity/unit + money amounts
   if (!o.lines.length) {
