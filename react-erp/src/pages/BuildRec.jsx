@@ -42,13 +42,15 @@ const kindName = k => (BR_KINDS.find(x => x[0] === k) || [])[1] || k;
 
 /* ---------- background save chip (user can open any other page meanwhile) ---------- */
 const chip = { v: null, subs: new Set() };
-const setChip = v => { chip.v = v; chip.subs.forEach(f => f()); };
+let lastSt = null;
+const setChip = v => { chip.v = v; window.ccDirty = !!(v && v.st !== 'ok'); chip.subs.forEach(f => f()); };
 export function BrChip() {
   const v = useSyncExternalStore(f => { chip.subs.add(f); return () => chip.subs.delete(f); }, () => chip.v);
   if (!v) return null;
   return <Paper elevation={10} sx={{ position: 'fixed', left: 16, bottom: 84, zIndex: 2500, p: 1.5, display: 'flex', alignItems: 'center', gap: 1, maxWidth: 520, bgcolor: v.st === 'ok' ? '#ecfdf5' : v.st === 'bad' ? '#fef2f2' : '#fff' }}>
     {v.st === 'run' && <CircularProgress size={18} />}<Typography variant="body2">{v.msg}</Typography>
     {v.open && <Button size="small" variant="contained" onClick={() => { setChip(null); openBrec(v.open); }}>Kholo</Button>}
+    {v.edit && <Button size="small" variant="contained" color="warning" onClick={v.edit}>✏️ Sudharo (form kholo)</Button>}
     {v.retry && <Button size="small" variant="contained" onClick={v.retry}>Pachu try karo</Button>}
     {v.st !== 'run' && <IconButton size="small" onClick={() => setChip(null)}><CloseIcon fontSize="small" /></IconButton>}
   </Paper>;
@@ -65,7 +67,7 @@ function brBgSave(payload, id, action, label) {
     setTimeout(() => { if (chip.v && chip.v.st === 'ok') setChip(null); }, 20000);
   }).catch(e => {
     window.onbeforeunload = null;
-    setChip({ st: 'bad', msg: 'Save na thayu: ' + (e.message || 'error'), retry: () => brBgSave(payload, id, action, label) });
+    setChip({ st: 'bad', msg: 'Save na thayu: ' + (e.message || 'error'), retry: () => brBgSave(payload, id, action, label), edit: (action === 'brec.create' && lastSt) ? () => { setChip(null); brNew(lastSt); } : null });
   });
 }
 
@@ -213,8 +215,8 @@ function NewRec({ st }) {
     <Button variant="outlined" onClick={async () => { const n = await promptBox('Part nu naam? (example: Webcam, UPS, Printer)', 'Part'); if (n && n.trim()) { st.parts.push({ id: ++UID, part: n.trim().slice(0, 40), bk: 'oth', ph: '', brand: '', spec: '', serial: '', dataUrl: '', thumb: '', skip: false }); re(); } }}>+ Part umero</Button></Stack>
   </Stack>;
 }
-function brNew() {
-  const st = { kind: '', parts: [], cn: '', cm: '', ti: '', no: '' };
+function brNew(st0) {
+  const st = st0 || { kind: '', parts: [], cn: '', cm: '', ti: '', no: '' };
   openDialog('New Build Record', () => <NewRec st={st} />, {
     maxWidth: 'lg', sticky: true, actions: close => <Button variant="contained" onClick={() => {
       if (!st.kind) return toast('Pehla upar thi choose karo shu vechyu (Aakho Set / Fakt CPU / Biju Part ...).', 'bad');
@@ -224,7 +226,7 @@ function brNew() {
       if (!parts.length) return toast('Ek part to joiye. "+ Part umero" dabavi ne part nu naam lakho (example: Zebronics Cabinet), pachi serial ke photo nakho.', 'bad');
       if (!parts.some(x => String(x.serial || '').trim() || x.dataUrl)) return toast('Kam se kam ek part ma serial number ke photo nakho.', 'bad');
       const payload = { kind: st.kind, title: st.ti, note: st.no, customer: { name: st.cn, mobile: st.cm }, parts: parts.concat(st.ch ? [{ part: 'Challan', brand: '', spec: '', serial: '', dataUrl: st.ch, thumb: st.cht }] : []).map(x => ({ part: x.part, brand: x.brand, spec: x.spec, serial: x.serial, dataUrl: x.dataUrl || undefined, thumbUrl: x.dataUrl ? x.thumb : undefined })) };
-      close(); brBgSave(payload, rid());
+      lastSt = st; close(); brBgSave(payload, rid());
     }}>Save</Button>
   });
 }
