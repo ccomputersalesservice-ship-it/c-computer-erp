@@ -3,7 +3,7 @@ import React, { useEffect, useState } from 'react';
 import { Alert, Box, Button, Chip, IconButton, MenuItem, Paper, Stack, TextField, Typography } from '@mui/material';
 import QrCodeScannerIcon from '@mui/icons-material/QrCodeScanner';
 import { api, rid, toast, work, shrinkImage, pickFile, debounce } from '../lib/core.js';
-import { PageHead, Skel, ProductPicker, openScanner } from '../lib/ui.jsx';
+import { PageHead, Skel, ProductPicker, openScanner, barcodeFromImage } from '../lib/ui.jsx';
 
 const KINDS = [['SERVICE', '🛠 Service job'], ['BREC', '🖥 Build Record'], ['WALKIN', '🛒 Walk-in']];
 const F0 = () => ({ kind: '', pick: null, q: '', rows: null, name: '', mobile: '', code: '', photoMode: false, prod: null, photo: '', thumb: '', months: 12, note: '', price: '' });
@@ -23,10 +23,12 @@ export default function PartFit() {
     }, 250);
     return () => { on = false; clearTimeout(t); };
   }, [f.kind, f.q]);
-  const useFile = async file => { if (!file) return; const [img, th] = await Promise.all([shrinkImage(file, 1400, .8), shrinkImage(file, 160, .6)]); set({ photo: img, thumb: th }); };
-  useEffect(() => { const onP = e => { const it = [...((e.clipboardData || {}).items || [])].find(x => /^image\//.test(x.type)); if (it) { e.preventDefault(); useFile(it.getAsFile()).then(() => toast('📋 Photo paste thayo', 'ok')); } }; document.addEventListener('paste', onP); return () => document.removeEventListener('paste', onP); }, []);
-  const pasteBtn = async () => { try { for (const it of await navigator.clipboard.read()) { const ty = it.types.find(x => /^image\//.test(x)); if (ty) { await useFile(new File([await it.getType(ty)], 'paste.png', { type: ty })); return toast('📋 Photo paste thayo', 'ok'); } } toast('Clipboard ma photo nathi. Pehla screenshot copy karo.', 'bad'); } catch (e) { toast('Paste na thayu. Ctrl+V dabavo.', 'bad'); } };
-  const takePhoto = async () => { const file = await pickFile(true); if (!file) return; const [img, th] = await Promise.all([shrinkImage(file, 1400, .8), shrinkImage(file, 160, .6)]); set({ photo: img, thumb: th }); };
+  const useFile = async file => { if (!file) return; const [img, th] = await Promise.all([shrinkImage(file, 1400, .8), shrinkImage(file, 160, .6)]); set({ photo: img, thumb: th });
+    const code = await barcodeFromImage(img);
+    if (code) { setF(x => x.code.trim() ? x : { ...x, code }); toast('✅ Photo mathi serial vanchayo: ' + code, 'ok'); } else toast('Photo mathi barcode vanchayo nahi. Serial haathe lakho.', 'bad'); };
+  useEffect(() => { const onP = e => { const it = [...((e.clipboardData || {}).items || [])].find(x => /^image\//.test(x.type)); if (it) { e.preventDefault(); useFile(it.getAsFile()); } }; document.addEventListener('paste', onP); return () => document.removeEventListener('paste', onP); }, []);
+  const pasteBtn = async () => { try { for (const it of await navigator.clipboard.read()) { const ty = it.types.find(x => /^image\//.test(x)); if (ty) { await useFile(new File([await it.getType(ty)], 'paste.png', { type: ty })); return; } } toast('Clipboard ma photo nathi. Pehla screenshot copy karo.', 'bad'); } catch (e) { toast('Paste na thayu. Ctrl+V dabavo.', 'bad'); } };
+  const takePhoto = async () => { const file = await pickFile(true); await useFile(file); };
   const ready = f.kind && (f.kind === 'WALKIN' ? +f.price > 0 : f.pick) && f.photo && (f.code.trim().length >= 3 || f.prod);
   const done = async () => {
     if (busy) return; setBusy(true);
