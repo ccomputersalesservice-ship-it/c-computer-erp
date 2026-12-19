@@ -204,7 +204,7 @@ function NewRec({ st }) {
     {st.kind !== 'OTHER' && <Box sx={{ p: 1.5, borderRadius: 2, border: '2px solid ' + (st.ch ? '#16a34a' : '#dc2626'), bgcolor: st.ch ? '#f0fdf4' : '#fef2f2' }}>
       <Stack direction="row" gap={1.5} alignItems="center" flexWrap="wrap">
         {st.ch ? <img src={st.cht} alt="" style={{ width: 64, height: 64, objectFit: 'cover', borderRadius: 8 }} /> : null}
-        <Box sx={{ flex: 1, minWidth: 180 }}><Typography fontWeight={800}>📄 Amaru Challan no photo * (jaruri)</Typography><Typography variant="caption">{st.ch ? 'Challan photo add thayo ✅' : 'Challan photo vagar Save nahi thay.'}</Typography></Box>
+        <Box sx={{ flex: 1, minWidth: 180 }}><Typography fontWeight={800}>📄 Amaru Challan no photo * {isAdmin() ? '(Admin ne jaruri nathi)' : '(jaruri)'}</Typography><Typography variant="caption">{st.ch ? 'Challan photo add thayo ✅' : (isAdmin() ? 'Admin: challan vagar pan Save thay.' : 'Challan photo vagar Save nahi thay.')}</Typography></Box>
         <Button variant="contained" color={st.ch ? 'success' : 'error'} startIcon={<CameraAltIcon />} onClick={async () => { const f = await pickFile(true); if (!f) return; await work(async () => { const [d, t] = await shrinkPair(f, 1800, 0.85, 240, 0.7); st.ch = d; st.cht = t; }); re(); }}>{st.ch ? 'Photo badlo' : 'Challan photo pado'}</Button>
       </Stack>
     </Box>}
@@ -221,7 +221,7 @@ function brNew(st0) {
     maxWidth: 'lg', sticky: true, actions: close => <Button variant="contained" onClick={() => {
       if (!st.kind) return toast('Pehla upar thi choose karo shu vechyu (Aakho Set / Fakt CPU / Biju Part ...).', 'bad');
       if (String(st.cn || '').trim().length < 2) return toast('Customer nu naam lakho.', 'bad');
-      if (!st.ch && st.kind !== 'OTHER') return toast('Amaru Challan no photo jaruri chhe. Pehla challan no photo pado.', 'bad');
+      if (!st.ch && st.kind !== 'OTHER' && !isAdmin()) return toast('Amaru Challan no photo jaruri chhe. Pehla challan no photo pado.', 'bad');
       const parts = st.parts.filter(x => !x.skip);
       if (!parts.length) return toast('Ek part to joiye. "+ Part umero" dabavi ne part nu naam lakho (example: Zebronics Cabinet), pachi serial ke photo nakho.', 'bad');
       if (!parts.some(x => String(x.serial || '').trim() || x.dataUrl)) return toast('Kam se kam ek part ma serial number ke photo nakho.', 'bad');
