@@ -2,6 +2,7 @@
    Same logic as the live ERP (JS_Core.html): same backend URL, same actions, same payloads,
    same read cache (APIC) and same "instant screens" cache (SWR) rules. */
 import LOGO_ from './logo.js';
+import { OFF, OFF_READ, OFF_QUEUE, saveRead, offlineRead, queueBill, probeNow, offStart, syncQueue, warmUp, warmAt } from './offline.js';
 
 export const LOGO = LOGO_;
 export const API_URL = 'https://script.google.com/macros/s/AKfycbyHAzRZ251nUUSz_LfHulU0wG19cA21MWETqXT6njjKpJHfq-WrszL-0Wr0j6ikR4bBMQ/exec';
@@ -139,8 +140,38 @@ function speedLog(a, total, server) {
     localStorage.setItem('ccSpeed', JSON.stringify(L.slice(-300)));
   } catch (e) { }
 }
+/* No internet: reads come from the copy saved on this PC; a POS bill is kept on this PC and sent later */
+function offFallback(action, payload, opt, err) {
+  const user = (S.user && S.user.loginId) || '';
+  if (OFF_READ.test(action)) {
+    probeNow();
+    return offlineRead(user, action, payload).then(r => { if (!r.miss) return r.data; throw new Error('Internet nathi, ane aa mahiti aa PC par save nathi. Internet aave tyare khulse.'); });
+  }
+  if (OFF_QUEUE.test(action)) {
+    const go = () => {
+      const n = (payload.lines || []).length, nm = (payload.customer && payload.customer.name) || '';
+      return queueBill(user, action, payload, opt.rid || rid(), nm + ' · ' + n + ' item').then(rec => ({ orderId: rec.no, offline: true, queued: true }));
+    };
+    if (OFF.on) return go();
+    return probeNow().then(ok => { if (ok) throw err; return go(); });
+  }
+  return Promise.reject(OFF.on ? new Error('Internet nathi. Aa kaam offline ma nathi thatu, internet aave tyare karo.') : err);
+}
+const offSyncRun = (a, p) => remote.run(S.token, a, p);
+export const offSyncNow = () => syncQueue(offSyncRun, n => { APIC.clear(); swrClear(); toast(n + ' offline bill ERP ma chadhi gai ✅'); });
+let OFF_INIT = false;
+export function offInit() {
+  if (OFF_INIT) return; OFF_INIT = true;
+  try { if (localStorage.getItem('ccDebug') === '1') window.__cc = { api, OFF, syncNow: () => offSyncNow(), probeNow }; } catch (e) { }
+  const back = offSyncNow;
+  offStart('./version.txt', back);
+  const warm = () => { const u = S.user && S.user.loginId; if (!u || !S.token) return; warmAt(u).then(t => { if (!t || Date.now() - t > 20 * 60000) warmUp(u, api); }); };
+  setTimeout(warm, 8000); setInterval(warm, 10 * 60000);
+  setTimeout(() => { if (OFF.waiting && !OFF.on) back(); }, 3000);
+}
 function api_(action, payload, opt, tries) {
   if (opt.rid) payload._rid = opt.rid;
+  if (!tries && OFF.on && (OFF_READ.test(action) || OFF_QUEUE.test(action))) return offFallback(action, payload, opt, new Error('Network problem. Check internet and try again.'));
   if (opt.loader && !tries) busy(true);
   const t0 = Date.now();
   return remote.run(S.token, action, payload).then(r => {
@@ -148,10 +179,10 @@ function api_(action, payload, opt, tries) {
     if (r && !r.ok && /Server is busy/i.test(r.error || '') && (tries || 0) < 3) return new Promise(res => setTimeout(res, 3000)).then(() => api_(action, payload, opt, (tries || 0) + 1));
     if (opt.loader) busy(false);
     speedLog(action, Date.now() - t0, r && r.ms);
-    if (r && r.ok) return r.data;
+    if (r && r.ok) { if (S.user && OFF_READ.test(action)) { const pl = Object.assign({}, payload); delete pl._rid; saveRead(S.user.loginId || '', action, pl, r.data); } return r.data; }
     if (r && r.code === 'AUTH') { ui.onLogout(true); throw new Error(r.error); }
     throw new Error((r && r.error) || 'Unknown error');
-  }, () => { if (opt.loader) busy(false); throw new Error('Network problem. Check internet and try again.'); });
+  }, () => { if (opt.loader) busy(false); const pl = Object.assign({}, payload); delete pl._rid; return offFallback(action, pl, opt, new Error('Network problem. Check internet and try again.')); });
 }
 /* Button helper: busy while working so a double tap cannot save twice; errors become a red toast. */
 export async function work(fn) {

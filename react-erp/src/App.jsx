@@ -1,3 +1,4 @@
+import OfflineBar from './lib/offbar.jsx';
 import { startJobWatch } from './lib/jobwatch.js';
 import DayAlert from './lib/dayalert.jsx';
 import React, { Suspense, useEffect, useRef, useState, useSyncExternalStore } from 'react';
@@ -16,7 +17,8 @@ import VisibilityIcon from '@mui/icons-material/Visibility';
 import VisibilityOffIcon from '@mui/icons-material/VisibilityOff';
 import ArrowForwardIcon from '@mui/icons-material/ArrowForward';
 import MoreHorizIcon from '@mui/icons-material/MoreHoriz';
-import { S, store, api, ui, toast, busy, swrClear, APIC, isAdmin, isAcct, LI, LT, LANGS, LOGO, ASSET_BASE, greetWord, debounce, work, CRM_URL, remote, lastWriteAt } from './lib/core.js';
+import { S, store, api, ui, toast, busy, swrClear, APIC, isAdmin, isAcct, LI, LT, LANGS, LOGO, ASSET_BASE, greetWord, debounce, work, CRM_URL, remote, lastWriteAt, offInit } from './lib/core.js';
+import { OFF } from './lib/offline.js';
 import { UiHost, openDialog, Loading } from './lib/ui.jsx';
 import { supaOn } from './lib/supa.js';
 import { NotifBell } from './pages/WorkTasks.jsx';
@@ -175,6 +177,7 @@ function Shell({ logout, rerender }) {
     {wide ? <Drawer variant="permanent" sx={{ width: W, flexShrink: 0, '& .MuiDrawer-paper': { width: W, borderRight: '1px solid #eceef3' } }}>{side}</Drawer>
       : <Drawer open={open} onClose={() => setOpen(false)}>{side}</Drawer>}
     <Box sx={{ flex: 1, minWidth: 0, pb: wide ? 2 : 9 }}>
+      <OfflineBar />
       <AppBar position="sticky" color="inherit" elevation={0} sx={{ borderBottom: '1px solid #eceef3', bgcolor: '#fff' }}>
         <Toolbar sx={{ gap: 1 }}>
           {!wide && <IconButton onClick={() => setOpen(true)}><MenuIcon /></IconButton>}
@@ -222,6 +225,7 @@ export default function App() {
   };
   ui.onLogout = logout;
   const start = async () => {
+    offInit();
     let cb = null; try { cb = JSON.parse(store.lget('boot2') || 'null'); } catch (e) { }
     if (cb && cb.t === S.token && cb.b && cb.b.user) {   /* opened before: show the app at once, refresh the settings quietly */
       S.boot = cb.b; S.user = cb.b.user; S.lang = store.lget('lang') || S.boot.lang || 'both';
@@ -243,7 +247,7 @@ export default function App() {
   const idleReset = () => {
     clearTimeout(idleT.current);
     if (!S.token) return;
-    idleT.current = setTimeout(() => logout(true), 3 * 60 * 60 * 1000);
+    idleT.current = setTimeout(() => { if (OFF.on) idleReset(); else logout(true); }, 3 * 60 * 60 * 1000);
     const n = Date.now(); if (n - idleW.current > 20000) { idleW.current = n; try { const o = JSON.parse(store.lget('tok2') || 'null'); if (o && o.t === S.token) { o.seen = n; store.lset('tok2', JSON.stringify(o)); } } catch (e) { } }
   };
   useEffect(() => {
@@ -251,7 +255,7 @@ export default function App() {
     setCrmBlocked(() => openDialog('CRM', () => <Stack gap={1}><Typography>Tap the button to open CRM.</Typography><Button variant="contained" href={CRM_URL} target="_blank" rel="noopener">Open CRM</Button></Stack>, { maxWidth: 'xs' }));
     S.lang = store.lget('lang') || 'both';
     let t = store.get('tok');
-    if (!t) { try { const o = JSON.parse(store.lget('tok2') || 'null'); if (o && o.t && Date.now() - o.seen < 3 * 3600 * 1000 && Date.now() - o.at < 6 * 3600 * 1000) { t = o.t; store.set('tok', t); } else if (o) store.lset('tok2', ''); } catch (e) { } }
+    if (!t) { try { const o = JSON.parse(store.lget('tok2') || 'null'); if (o && o.t && ((typeof navigator !== 'undefined' && navigator.onLine === false && Date.now() - o.at < 20 * 3600 * 1000) || (Date.now() - o.seen < 3 * 3600 * 1000 && Date.now() - o.at < 6 * 3600 * 1000))) { t = o.t; store.set('tok', t); } else if (o) store.lset('tok2', ''); } catch (e) { } }
     if (t) { S.token = t; start(); } else setMode('login');
   }, []);
   return <>

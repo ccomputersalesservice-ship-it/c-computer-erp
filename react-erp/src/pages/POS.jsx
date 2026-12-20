@@ -1,4 +1,5 @@
 /* ================= POS – photo based quick order (same logic as the live ERP JS_POS.html) ================= */
+import { offlineBillHtml, printHtml } from '../lib/offbill.js';
 import { supaOn, prodListDb, serialFindDb } from '../lib/supa.js';
 import React, { useEffect, useRef, useState } from 'react';
 import { ThemeProvider, createTheme } from '@mui/material';
@@ -464,7 +465,15 @@ function posSave(k, A) {
     const payPd = POS.pay === 'Credit / Udhar' ? 0 : (POS.paid === undefined || POS.paid === '' ? t.total : Math.min(+POS.paid || 0, t.total)), payBk = Math.max(0, Math.round((t.total - payPd) * 100) / 100);
     const allSer = POS.cart.every(l => l.track === 'QTY' || l.item);
     const body = { status: allSer ? 'Reserved' : 'Pending', customerId: c.id || undefined, customer: { name: c.name, mobile: c.mobile, address: c.address || '' }, note: ('POS ' + (k === 'walkin' ? 'walk-in' : k) + ' · Pay: ' + POS.pay + (payBk > 0 ? ' · Aavya ' + payPd + ' · BAKI ' + payBk : '') + (t.od ? ' · Disc ' + t.od : '') + (POS.gst ? ' · GST 18%' : '') + (POS.cart.some(l => l.typed) ? ' · SN: ' + POS.cart.filter(l => l.typed).map(l => l.name.split(' ').slice(0, 3).join(' ') + ' ' + l.typed).join(', ') : '')).slice(0, 200), lines: POS.cart.map(l => ({ productId: l.id, qty: l.qty, unitPrice: l.price, itemId: l.item || undefined })), sheet: (k === 'walkin' || k === 'invoice') ? { bill: t.total, paid: payPd, pay: POS.pay } : undefined };
-    const r = await api('ord.create', body, { rid: rid(), loader: true }); toast('Order ' + r.orderId + ' saved');
+    const snap = { lines: POS.cart.map(l => ({ name: l.name, serial: l.serial || l.typed || '', qty: l.qty, price: l.price, disc: l.disc })), totals: t, cust: { name: c.name, mobile: c.mobile, address: c.address || '' }, pay: POS.pay, paid: payPd, baki: payBk };
+    const r = await api('ord.create', body, { rid: rid(), loader: true });
+    if (r.offline) {   /* no internet: bill is kept on this PC, temporary bill is printed */
+      toast('📴 Internet nathi. Bill aa PC par save thayu (' + r.orderId + '). Internet aave tyare ERP ma chadhi jase.');
+      A.newOrder();
+      try { printHtml(offlineBillHtml(Object.assign({ no: r.orderId, date: new Date().toLocaleDateString('en-IN') }, snap))); } catch (e) { }
+      return;
+    }
+    toast('Order ' + r.orderId + ' saved');
     try { localStorage.setItem('pos_last', JSON.stringify({ sig, at: Date.now(), id: r.orderId })); } catch (e) { }
     A.newOrder();
     if (k === 'walkin' || k === 'invoice') { go('sales'); setTimeout(() => openOrder(r.orderId), 600); }
