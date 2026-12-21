@@ -33,7 +33,14 @@ export default function PartFit() {
   }, [f.kind, f.q]);
   const useFile = async file => { if (!file) return; const [img, th] = await Promise.all([shrinkImage(file, 1400, .8), shrinkImage(file, 160, .6)]);
     const code = await barcodeFromImage(img);
-    if (!code) { set({ photo: img, thumb: th }); toast('Photo mathi barcode vanchayo nahi. Serial haathe lakho, pachhi ➕ dabavo.', 'bad'); return; }
+    if (!code) {
+      /* barcode too small/blurry: read the printed serial text instead (free Google text reader), the staff only has to check it */
+      let tok = ''; try { const r = await api('serial.photo', { dataUrl: img, productId: '' }, { rid: rid() }); const t = (r.tokens || []).filter(x => x.replace(/[^A-Z0-9]/g, '').length >= 8 && !/^[A-Z]-?\d{2}-/.test(x)); tok = t.sort((a, b) => b.length - a.length)[0] || ''; } catch (e) { tok = ''; }
+      set({ photo: img, thumb: th, code: tok || f.code });
+      if (tok) toast('📖 Photo ma lakhelo serial vanchyo: ' + tok + ' — barabar chhe ke check karo, pachhi ➕ dabavo.', 'ok');
+      else toast('Photo mathi serial vanchayo nahi. Nazik thi saaf photo lo ke serial haathe lakho, pachhi ➕ dabavo.', 'bad');
+      return;
+    }
     if (kindRef.current === 'WALKIN') { setF(x => ({ ...x, photo: img, thumb: th, code: x.code.trim() ? x.code : code })); toast('✅ Photo mathi serial vanchayo: ' + code + ' · bhaav lakho, pachhi ➕ dabavo', 'ok'); return; }
     let pname = ''; try { const r = await api('scan', { code }, { loader: false }); pname = r && r.product ? r.product.Name : 'Stock ma nathi (navo serial)'; } catch (e) { }
     let dup = false;
