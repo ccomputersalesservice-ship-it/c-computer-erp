@@ -2,7 +2,7 @@
    Same logic as the live ERP (JS_Core.html): same backend URL, same actions, same payloads,
    same read cache (APIC) and same "instant screens" cache (SWR) rules. */
 import LOGO_ from './logo.js';
-import { OFF, OFF_READ, OFF_QUEUE, saveRead, offlineRead, queueBill, probeNow, offStart, syncQueue, warmUp, warmAt } from './offline.js';
+import { OFF, OFF_READ, OFF_QUEUE, offAlive, saveRead, offlineRead, queueBill, probeNow, offStart, syncQueue, warmUp, warmAt } from './offline.js';
 
 export const LOGO = LOGO_;
 export const API_URL = 'https://script.google.com/macros/s/AKfycbyHAzRZ251nUUSz_LfHulU0wG19cA21MWETqXT6njjKpJHfq-WrszL-0Wr0j6ikR4bBMQ/exec';
@@ -154,7 +154,7 @@ function offFallback(action, payload, opt, err) {
       return queueBill(user, action, payload, opt.rid || rid(), kind + ' · ' + nm + (n ? ' · ' + n + ' item' : '')).then(rec => ({ orderId: rec.no, id: rec.no, sid: rec.no, offline: true, queued: true }));
     };
     if (OFF.on) return go();
-    return probeNow().then(ok => { if (ok) throw err; return go(); });
+    return probeNow(true).then(ok => { if (ok) throw err; return go(); });
   }
   return Promise.reject(OFF.on ? new Error('Internet nathi. Aa kaam offline ma nathi thatu, internet aave tyare karo.') : err);
 }
@@ -176,6 +176,7 @@ function api_(action, payload, opt, tries) {
   if (opt.loader && !tries) busy(true);
   const t0 = Date.now();
   return remote.run(S.token, action, payload).then(r => {
+    if (OFF.on) offAlive();
     /* server lock busy = nothing was executed -> safe to retry by itself (up to 3 times) */
     if (r && !r.ok && /Server is busy/i.test(r.error || '') && (tries || 0) < 3) return new Promise(res => setTimeout(res, 3000)).then(() => api_(action, payload, opt, (tries || 0) + 1));
     if (opt.loader) busy(false);

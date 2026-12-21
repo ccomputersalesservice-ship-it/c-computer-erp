@@ -31,7 +31,7 @@ const qPut = r => tx('q', 'readwrite', s => s.put(r));
 const qDel = id => tx('q', 'readwrite', s => s.delete(id)).catch(() => { });
 
 /* ---------- state ---------- */
-export const OFF = { on: false, waiting: 0, failed: 0, list: [], synced: [], used: new Set(), warm: '' };
+export const OFF = { on: false, waiting: 0, failed: 0, list: [], synced: [], used: new Set(), warm: '', why: '' };
 const subs = new Set();
 export const offSub = f => { subs.add(f); return () => subs.delete(f); };
 const notify = () => subs.forEach(f => { try { f(); } catch (e) { } });
@@ -88,16 +88,21 @@ export async function offlineRead(user, action, payload) {
 
 /* ---------- internet check ---------- */
 let probeUrl = '', onBack = null, probing = null;
-export function probeNow() {
+let fails = 0;
+export function offAlive() { fails = 0; OFF.why = ''; if (OFF.on) { setOn(false); try { onBack && onBack(); } catch (e) { } } }
+export function probeNow(force) {
   if (probing) return probing;
   probing = (async () => {
     let ok = false;
     try {
-      const ac = typeof AbortController !== 'undefined' ? new AbortController() : null, tm = setTimeout(() => ac && ac.abort(), 5000);
-      const r = await fetch(probeUrl + (probeUrl.indexOf('?') < 0 ? '?' : '&') + 'p=' + Date.now(), { cache: 'no-store', signal: ac ? ac.signal : undefined });
-      clearTimeout(tm); ok = r.ok;
-    } catch (e) { ok = false; }
-    const was = OFF.on; setOn(!ok);
+      const ac = typeof AbortController !== 'undefined' ? new AbortController() : null, tm = setTimeout(() => ac && ac.abort(), 12000);
+      /* any answer from the server (even an error page) proves the internet works */
+      await fetch(probeUrl + (probeUrl.indexOf('?') < 0 ? '?' : '&') + 'p=' + Date.now(), { cache: 'no-store', signal: ac ? ac.signal : undefined });
+      clearTimeout(tm); ok = true;
+    } catch (e) { ok = false; OFF.why = String((e && e.name) || e).slice(0, 40); }
+    if (ok) { fails = 0; OFF.why = ''; } else fails++;
+    const was = OFF.on;
+    if (ok) setOn(false); else if (force || fails >= 2) setOn(true);
     if (ok && (was || OFF.waiting)) { try { onBack && onBack(); } catch (e) { } }
     return ok;
   })();
@@ -107,8 +112,7 @@ export function probeNow() {
 export function offStart(url, backFn) {
   probeUrl = url; onBack = backFn;
   window.addEventListener('online', () => probeNow());
-  window.addEventListener('offline', () => setOn(true));
-  if (typeof navigator !== 'undefined' && navigator.onLine === false) setOn(true);
+  window.addEventListener('offline', () => probeNow());
   setInterval(() => probeNow(), 15000);
   kvGet('used').then(u => { if (Array.isArray(u)) u.forEach(x => OFF.used.add(x)); });
   kvGet('synced').then(s => { if (Array.isArray(s)) { OFF.synced = s; notify(); } });

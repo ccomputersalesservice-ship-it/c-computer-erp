@@ -27,7 +27,7 @@ export default function OfflineBar() {
   if (!OFF.on && !OFF.waiting && !OFF.failed) return null;
   const sev = OFF.failed ? 'error' : OFF.on ? 'warning' : 'info';
   return <Box sx={{ position: 'sticky', top: 0, zIndex: 1300 }}><Alert severity={sev} sx={{ borderRadius: 0 }} action={<Button color="inherit" size="small" onClick={openList}>Joi lo</Button>}>
-    {OFF.on && <b>📴 Internet nathi – Offline mode. </b>}
+    {OFF.on && <b>📴 Internet nathi – Offline mode. {OFF.why ? '(' + OFF.why + ') ' : ''}</b>}
     {OFF.on && 'Stock, product, customer joi shakay; bill banavso to aa PC par save thase ane temporary bill print thase. '}
     {OFF.waiting > 0 && <span>⏳ ERP ma chadhva baki: <b>{OFF.waiting}</b> bill. </span>}
     {OFF.failed > 0 && <span>⚠️ <b>{OFF.failed}</b> bill ERP e swikari nahi – "Joi lo" dabavo.</span>}
