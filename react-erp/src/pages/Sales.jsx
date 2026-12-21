@@ -55,7 +55,7 @@ function SalesList() {
 function OrderForm({ params }) {
   const RID = useRef(rid());
   const [c, setC] = useState({ mobile: '', name: '', address: '', id: null }), [found, setFound] = useState(null);
-  const [lines, setLines] = useState([]), [st, setSt] = useState('Reserved'), [note, setNote] = useState(''), [, setN] = useState(0);
+  const [lines, setLines] = useState([]), [st, setSt] = useState('Reserved'), [note, setNote] = useState(''), [, setN] = useState(0), [hb, setHb] = useState(null);
   const linesRef = useRef(lines); linesRef.current = lines;
   useEffect(() => { Object.keys(FREE).forEach(k => delete FREE[k]); }, []);
   const addLine = async (p, item) => {
@@ -109,6 +109,7 @@ function OrderForm({ params }) {
       }
       if (!out.length) throw new Error('Koi item ERP stock sathe maltu avyu nahi.');
       setLines(out);
+      setHb({ inv: bill.invoiceNo || '', total: bill.lines.length, got: rows.filter(r => r.m.find(y => y.id === r.pick)).length, miss, ok: rows.filter(r => r.m.find(y => y.id === r.pick)).map(r => r.m.find(y => y.id === r.pick).name) });
       const bc = bill.customer || {};
       if (bc.name) setC({ id: null, name: bc.name, mobile: String(bc.mobile || ''), address: bc.address || '' });
       if (bc.mobile) mobSearch(String(bc.mobile));
@@ -125,6 +126,7 @@ function OrderForm({ params }) {
   const tot = isAdmin() ? LT('total') + ': ' + inr(lines.reduce((a, l) => a + (+l.qty || 0) * (+l.price || 0), 0)) : 'Products: ' + lines.length + ' · Accounts will add the price';
   return <Box>
     <PageHead title={LI('neworder')}>{(isAdmin() || isAcct()) && <Button variant="contained" color="success" onClick={hisabBill} sx={{ mr: 1 }}>📄 Hisab bill upload (PDF)</Button>}<Button variant="outlined" onClick={() => go('sales')}>{LT('cancel')}</Button></PageHead>
+    {hb && <Alert severity={hb.miss.length ? 'warning' : 'success'} sx={{ mb: 2 }} onClose={() => setHb(null)}><b>Hisab bill {hb.inv}: {hb.total} item vanchya, {hb.got} ERP ma malya.</b>{hb.miss.length > 0 && <><br /><b>Aa ERP ma nathi malya / serial nathi, jate umero ya Purchase ma nakho:</b><ul style={{ margin: '4px 0 0', paddingLeft: 18 }}>{hb.miss.map((m, i) => <li key={i}>{m}</li>)}</ul></>}</Alert>}
     <Card><CardContent>
       <Typography variant="h6" fontWeight={800} sx={{ mb: 1 }}>{LI('customers')}</Typography>
       <Stack direction={{ xs: 'column', sm: 'row' }} gap={2}>
