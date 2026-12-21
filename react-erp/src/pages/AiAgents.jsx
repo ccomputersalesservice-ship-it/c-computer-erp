@@ -33,19 +33,18 @@ export async function aiFindProducts(p) {
 }
 /* bill lines -> ERP product + the exact stock piece for every serial (whole lists from the database, one read) */
 export async function matchLines(lines) {
-  let prods = null, sers = [];
-  try { if (supaOn()) [prods, sers] = await Promise.all([prodAllDb(), serialAllDb()]); } catch (e) { prods = null; sers = []; }
-  if (!prods) {
-    const pm = {}, sm = {};
-    await Promise.all(lines.map(async l => {
-      const nm = String(l.name || ''), qs = [nm.split(/\s+/).slice(0, 4).join(' ')].concat((nm.toUpperCase().match(/[A-Z]*\d[A-Z0-9\-]{2,}/g) || []).slice(0, 2));
-      for (const q of qs) { try { (await aiFindProducts({ q })).forEach(p => { pm[p.id] = p; }); } catch (e) { } }
-      const codes = l.serials || (l.serial ? String(l.serial).split(/[,;]\s*/) : []);
-      await Promise.all(codes.map(async c => { try { const r = await api('scan', { code: c }, { loader: false }); if (r.kind === 'ITEM' && r.item) sm[r.item.itemId] = r.item; } catch (e) { } }));
-    }));
-    prods = Object.values(pm); sers = Object.values(sm);
-  }
-  return billMatch(lines, prods, sers);
+  let prods = null, sers = [], rows = null;
+  try { if (supaOn()) { [prods, sers] = await Promise.all([prodAllDb(), serialAllDb()]); if (prods && prods.length) { rows = billMatch(lines, prods, sers); if (!rows.some(r => r.pick)) rows = null; } } } catch (e) { rows = null; }
+  if (rows) return rows;
+  /* fast copy gave nothing (or is off): read the live ERP directly, product by product */
+  const pm = {}, sm = {};
+  await Promise.all(lines.map(async l => {
+    const nm = String(l.name || ''), qs = [nm.split(/\s+/).slice(0, 4).join(' '), nm.split(/\s+/).slice(0, 2).join(' ')].concat((nm.toUpperCase().match(/[A-Z]*\d[A-Z0-9\-]{2,}/g) || []).slice(0, 2));
+    for (const q of qs) { try { (await aiFindProducts({ q })).forEach(p => { pm[p.id] = p; }); } catch (e) { } }
+    const codes = l.serials || (l.serial ? String(l.serial).split(/[,;]\s*/) : []);
+    await Promise.all(codes.map(async c => { try { const r = await api('scan', { code: c }, { loader: false }); if (r.kind === 'ITEM' && r.item) sm[r.item.itemId] = r.item; } catch (e) { } }));
+  }));
+  return billMatch(lines, Object.values(pm), Object.values(sm));
 }
 function addToPos(x) {
   const ex = POS.cart.find(l => l.id === x.id);
