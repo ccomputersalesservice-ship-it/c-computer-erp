@@ -148,7 +148,7 @@ export async function syncQueue(run, done) {
       try { r = await run(q.action, Object.assign({}, q.payload, { _rid: q.id })); } catch (e) { break; }
       if (r && r.ok) {
         n++;
-        const id = r.data && (r.data.orderId || r.data.id || r.data.sid);
+        const id = r.data && (r.data.orderId || r.data.id || r.data.sid || r.data.recId || r.data.purchaseId);
         OFF.synced = [{ no: q.no, id: id || '', label: q.label, at: Date.now() }].concat(OFF.synced).slice(0, 30);
         await kvPut('synced', OFF.synced);
         (q.payload.lines || []).forEach(l => { if (l.itemId) OFF.used.delete(l.itemId); });

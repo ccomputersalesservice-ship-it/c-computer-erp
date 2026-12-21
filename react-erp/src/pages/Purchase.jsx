@@ -161,8 +161,9 @@ function PurchaseForm({ params }) {
       if (!(await confirmBox('Aa product ma serial puri nathi (' + msg + '). Admin tarike serial vagar save karvu che? ERP potanu Item ID banavse.'))) return;
     }
     const body = { vendor: head.vendor, billNo: head.billNo, date: head.date, note: [head.note, head.gst ? '[GST: price ma ' + head.gst + ']' : ''].filter(Boolean).join(' '), bills: bills.map(b => ({ dataUrl: b.dataUrl })), lines: lines.map(l => ({ productId: l.productId, qtyOrdered: +l.qo, qtyReceived: +l.qr, price: +l.price, serials: splitSerials(l.ser) })) };
-    const r = await api('pur.create', body, { rid: PF.current.rid });
+    const r = await api('pur.create', body, { rid: PF.current.rid, offq: true });
     PF.current.rid = rid();
+    if (r.offline) { toast('📴 Internet nathi. Purchase aa PC par save thayu (' + r.purchaseId + '). Internet aave tyare ERP ma chadhse. Tya sudhi stock ma nahi dekhay, ane Item ID/sticker pachhi male.', 'ok'); go('purchase'); return; }
     openDialog('✓ ' + LT('newpurchase') + ' ' + r.purchaseId, () => <><Alert severity="info">Status: <Pill s={r.status} /> · {r.items.length} item(s) registered</Alert>{r.items.length > 0 && <DataTable rows={r.items} cols={[{ h: LT('itemid'), k: i => i.itemId }, { h: LT('serialno'), k: i => i.serial || '-' }, { h: LT('products'), k: i => i.productName }]} />}</>, {
       maxWidth: 'sm', sticky: true, onClose: () => go('purchase'), actions: close => <>{r.items.length > 0 && <Button variant="contained" startIcon={<PrintIcon />} onClick={() => { close(); setTimeout(() => work(() => printItemsNow(r.items.map(i => i.itemId))), 0); }}>{LT('printsticker')}</Button>}<Button onClick={close}>OK</Button></>
     });

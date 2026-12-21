@@ -60,8 +60,9 @@ function brBgSave(payload, id, action, label) {
   const name = label || (payload.customer.name || '').trim() || 'Build Record';
   setChip({ st: 'run', msg: 'Saving: ' + name + ' ... (page bandh na karo)' });
   window.onbeforeunload = () => 'Save chalu che';
-  api(action, payload, { rid: id, loader: false }).then(r => {
+  api(action, payload, { rid: id, loader: false, offq: true }).then(r => {
     window.onbeforeunload = null;
+    if (r.offline) { setChip({ st: 'ok', msg: '📴 Internet nathi. ' + name + ' aa PC par save thayu (' + r.recId + '). Internet aave tyare ERP ma chadhse.' }); return; }
     setChip({ st: 'ok', msg: (action === 'brec.add' ? 'Part add thayo successfully: ' : 'Build Record saved successfully: ') + name + ' (' + r.recId + ')', open: r.recId });
     if (S.route === 'brec') refresh();
     setTimeout(() => { if (chip.v && chip.v.st === 'ok') setChip(null); }, 20000);

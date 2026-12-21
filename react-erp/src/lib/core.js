@@ -150,8 +150,8 @@ function offFallback(action, payload, opt, err) {
   if (OFF_QUEUE.test(action) || opt.offq) {
     const go = () => {
       const n = (payload.lines || []).length, nm = (payload.customer && payload.customer.name) || payload.name || payload.party || '';
-      const kind = { 'ord.create': 'Bill', 'cash.add': 'Cash entry', 'cust.save': 'Navo customer', 'crm.jobnew': 'Service job', 'quote.save': 'Quotation' }[action] || action;
-      return queueBill(user, action, payload, opt.rid || rid(), kind + ' · ' + nm + (n ? ' · ' + n + ' item' : '')).then(rec => ({ orderId: rec.no, id: rec.no, sid: rec.no, offline: true, queued: true }));
+      const kind = { 'ord.create': 'Bill', 'cash.add': 'Cash entry', 'cust.save': 'Navo customer', 'crm.jobnew': 'Service job', 'quote.save': 'Quotation', 'pur.create': 'Purchase', 'brec.create': 'Build Record', 'brec.add': 'Build Record part' }[action] || action;
+      return queueBill(user, action, payload, opt.rid || rid(), kind + ' · ' + nm + (n ? ' · ' + n + ' item' : '')).then(rec => ({ orderId: rec.no, id: rec.no, sid: rec.no, recId: rec.no, purchaseId: rec.no, items: [], status: 'Offline', offline: true, queued: true }));
     };
     if (OFF.on) return go();
     return probeNow(true).then(ok => { if (ok) throw err; return go(); });
