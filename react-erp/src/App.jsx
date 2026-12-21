@@ -267,7 +267,7 @@ export default function App() {
 }
 /* After login, quietly load the main lists in the background so pages open instantly. */
 function prefetchLists() {
-  const q = [['prod.list', { q: '', category: '', status: 'all', low: false, page: 1, size: 24 }], ['stock.list', { q: '', category: '', low: false, page: 1, tab: 'stock', mtype: '', mq: '', mpage: 1 }], ['cust.list', { q: '', page: 1 }], ['ord.list', { q: '', status: '', page: 1 }], ['quote.list', { q: '', status: '', page: 1 }]];
+  const q = [['prod.list', { q: '', category: '', status: 'all', low: false, page: 1, size: 24 }], ['stock.list', { q: '', category: '', low: false, page: 1, tab: 'stock', mtype: '', mq: '', mpage: 1 }], ['cust.list', { q: '', page: 1 }], ['ord.list', { q: '', status: '', page: 1 }], ['quote.list', { q: '', status: '', page: 1 }], ['brec.list', { q: '' }]];
   if (isAcct()) return;
   /* lists that the pages read from the fast database need no slow Apps Script pre-load (it only made the page you opened wait in the queue) */
   setTimeout(() => { const q2 = supaOn() ? q.filter(x => x[0] === 'quote.list') : q; let i = 0; const next = () => { if (i >= q2.length || !S.user) return; if (Date.now() - lastWriteAt() < 120000) return; const x = q2[i++]; api(x[0], x[1]).catch(() => { }).then(() => setTimeout(next, 150)); }; next(); }, 12000);
