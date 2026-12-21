@@ -32,7 +32,7 @@ export async function aiFindProducts(p) {
   return rows.slice(0, 15);
 }
 /* bill lines -> ERP product + the exact stock piece for every serial (whole lists from the database, one read) */
-async function matchLines(lines) {
+export async function matchLines(lines) {
   let prods = null, sers = [];
   try { if (supaOn()) [prods, sers] = await Promise.all([prodAllDb(), serialAllDb()]); } catch (e) { prods = null; sers = []; }
   if (!prods) {

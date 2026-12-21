@@ -9,6 +9,8 @@ import { PageHead, Skel, Pager, Thumb, DataTable, Stat, Grid, Pill, openDialog, 
 import { useList, useFilter, useDebounced } from '../lib/hooks.js';
 import { go, refresh } from '../lib/nav.js';
 import { pickFiles } from './Purchase.jsx';
+import { hisabParse } from '../lib/hisab.js';
+import { piPdfPages } from '../docs/pdfparse.js';
 import { printInvoice, invoiceHtml, docPdfWa } from '../docs/invoice.jsx';
 
 export const of_ = { q: '', status: '', page: 1 };
@@ -83,6 +85,37 @@ function OrderForm({ params }) {
     } catch (e) { toast(e.message, 'bad'); } finally { busy(false); }
   };
   const scan = i => openScanner(code => { const l = linesRef.current[i], f = (FREE[l.productId] || []).find(x => x.serial.toUpperCase() === code.toUpperCase() || x.itemId.toUpperCase() === code.toUpperCase() || x.barcode === code); if (!f) return toast('This code is not an available item of this product', 'bad'); if (linesRef.current.some((x, j) => j !== i && x.itemId === f.itemId)) return toast('Already added', 'bad'); upd(i, 'itemId', f.itemId); }, LT('scanserial'));
+  /* Hisab sale bill (PDF) -> customer + products + exact serial pieces filled in the form. Nothing is saved until Save is pressed. */
+  const hisabBill = async () => {
+    const fs = await pickFiles(false); const f = fs && fs[0]; if (!f) return;
+    if (!/pdf$/i.test(f.type) && !/\.pdf$/i.test(f.name || '')) return toast('Hisab no bill PDF j pasand karo.', 'bad');
+    busy(true);
+    try {
+      const bill = hisabParse(await piPdfPages(f));
+      if (!bill || !bill.lines || !bill.lines.length) throw new Error('Aa PDF mathi item vanchaya nahi. Hisab no bill PDF j nakho.');
+      const { matchLines } = await import('./AiAgents.jsx');
+      const rows = await matchLines(bill.lines);
+      const out = []; const miss = [];
+      for (const r of rows) {
+        const x = r.m.find(y => y.id === r.pick);
+        if (!x) { miss.push(r.name); continue; }
+        const price = r.rate > 0 ? Math.round(r.rate * 100) / 100 : (x.price || '');
+        const its = (r.items || []).filter(z => !z.no && z.item.status === 'Available' && z.item.productId === x.id && !out.some(l => l.itemId === z.item.itemId));
+        if (x.track === 'QTY' || x.tr === 'QTY') { out.push({ productId: x.id, name: x.name, tr: 'QTY', qty: r.qty || 1, price, itemId: '' }); continue; }
+        its.forEach(z => out.push({ productId: x.id, name: x.name, tr: x.track || x.tr || 'SERIAL', qty: 1, price, itemId: z.item.itemId }));
+        const left = (r.qty || 1) - its.length;
+        if (left > 0) miss.push(x.name + ' (' + left + ' piece nu serial malyu nahi)');
+        await freeItems(x.id);
+      }
+      if (!out.length) throw new Error('Koi item ERP stock sathe maltu avyu nahi.');
+      setLines(out);
+      const bc = bill.customer || {};
+      if (bc.name) setC({ id: null, name: bc.name, mobile: String(bc.mobile || ''), address: bc.address || '' });
+      if (bc.mobile) mobSearch(String(bc.mobile));
+      setNote('Hisab bill ' + (bill.invoiceNo || '') + (bill.date ? ' · ' + bill.date : ''));
+      toast(out.length + ' item bharya' + (miss.length ? '. Aa nathi malya, jate umero: ' + miss.join(', ') : '. Badhu check karo ane Save karo.'), miss.length ? 'bad' : 'ok');
+    } catch (e) { toast(e.message || 'Error', 'bad'); } finally { busy(false); }
+  };
   const save = () => work(async () => {
     const body = { customerId: c.id && c.name ? c.id : undefined, customer: { name: c.name, mobile: c.mobile, address: c.address }, status: st, note, lines: lines.map(l => ({ productId: l.productId, qty: +l.qty, itemId: l.itemId || undefined, unitPrice: l.price === '' ? undefined : +l.price })) };
     if (!lines.length) throw new Error('Add at least one product.');
@@ -91,7 +124,7 @@ function OrderForm({ params }) {
   });
   const tot = isAdmin() ? LT('total') + ': ' + inr(lines.reduce((a, l) => a + (+l.qty || 0) * (+l.price || 0), 0)) : 'Products: ' + lines.length + ' · Accounts will add the price';
   return <Box>
-    <PageHead title={LI('neworder')}><Button variant="outlined" onClick={() => go('sales')}>{LT('cancel')}</Button></PageHead>
+    <PageHead title={LI('neworder')}>{(isAdmin() || isAcct()) && <Button variant="contained" color="success" onClick={hisabBill} sx={{ mr: 1 }}>📄 Hisab bill upload (PDF)</Button>}<Button variant="outlined" onClick={() => go('sales')}>{LT('cancel')}</Button></PageHead>
     <Card><CardContent>
       <Typography variant="h6" fontWeight={800} sx={{ mb: 1 }}>{LI('customers')}</Typography>
       <Stack direction={{ xs: 'column', sm: 'row' }} gap={2}>
