@@ -3,6 +3,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Alert, Box, Button, Chip, CircularProgress, IconButton, LinearProgress, MenuItem, Paper, Stack, TextField, Typography } from '@mui/material';
 import QrCodeScannerIcon from '@mui/icons-material/QrCodeScanner';
 import { api, rid, toast, work, shrinkImage, pickFile, debounce } from '../lib/core.js';
+import { openBrec } from './BuildRec.jsx';
 import { confirmBox, PageHead, Skel, ProductPicker, openScanner, barcodeFromImage } from '../lib/ui.jsx';
 
 const KINDS = [['SERVICE', '🛠 Service job'], ['BREC', '🖥 Build Record'], ['WALKIN', '🛒 Walk-in']];
@@ -96,6 +97,7 @@ export default function PartFit() {
     else { toast('✅ ' + ok + ' part lagavya' + (pendN ? ' · ⏳ ' + pendN + ' Pending (Serial / Purchase)' : ''), ok ? 'ok' : 'bad'); setF(F0()); }
     load(); setBusy(false); setProg(0);
   };
+  const opn = p => { if (p.target === 'BREC' && p.targetId) openBrec(p.targetId); };
   const finish = p => { const code = window.prompt('Serial nakho: ' + p.product); if (!code) return; work(async () => { await api('part.serial', { id: p.id, code: code.trim() }, { rid: rid() }); toast('✅ Serial jodai gayo', 'ok'); load(); }); };
   return <Box>
     <PageHead title="🔧 Part Lagavyo" />
@@ -134,10 +136,10 @@ export default function PartFit() {
       {f.kind === 'BREC' && <Typography variant="caption" color="text.secondary">Build Record ma part ni nondh thase. Stock minus Hisab step ma j thase (double minus na thay etle).</Typography>}
     </Stack></Paper>
     {pend && pend.rows.length > 0 && <Paper variant="outlined" sx={{ p: 2, mb: 2, borderColor: '#dc2626' }}><Typography fontWeight={800} color="error" sx={{ mb: 1 }}>⏳ Serial Pending ({pend.count})</Typography>
-      {pend.rows.map(p => <Stack key={p.id} direction="row" alignItems="center" gap={1} sx={{ py: .8, borderTop: '1px solid #eee' }}><Box sx={{ flex: 1 }}><b>{p.product}</b>{p.overdue && ' 🔴'}<br /><Typography variant="caption">{p.target} {p.targetId} {p.cust} · {p.staff} · {dtShort(p.date)}</Typography></Box>
-        <Button size="small" variant="contained" onClick={() => finish(p)}>Serial nakho</Button></Stack>)}</Paper>}
+      {pend.rows.map(p => <Stack key={p.id} direction="row" alignItems="center" gap={1} onClick={() => opn(p)} sx={{ py: .8, borderTop: '1px solid #eee', cursor: p.target === 'BREC' ? 'pointer' : 'default' }}><Box sx={{ flex: 1 }}><b>{p.product}</b>{p.overdue && ' 🔴'}<br /><Typography variant="caption">{p.target} {p.targetId} {p.cust} · {p.staff} · {dtShort(p.date)}</Typography></Box>
+        <Button size="small" variant="contained" onClick={e => { e.stopPropagation(); finish(p); }}>Serial nakho</Button></Stack>)}</Paper>}
     <Typography fontWeight={800} sx={{ mb: 1 }}>Chhella lagavela part</Typography>
-    {!list ? <Skel /> : !list.length ? <Typography color="text.secondary">Haju kai nathi.</Typography> : list.slice(0, 30).map(p => <Paper key={p.id} variant="outlined" sx={{ p: 1.2, mb: .8 }}>
+    {!list ? <Skel /> : !list.length ? <Typography color="text.secondary">Haju kai nathi.</Typography> : list.slice(0, 30).map(p => <Paper key={p.id} variant="outlined" onClick={() => opn(p)} sx={{ p: 1.2, mb: .8, cursor: p.target === 'BREC' ? 'pointer' : 'default' }}>
       <b>{p.product}</b> <Chip size="small" label={p.status} color={p.status === 'Done' ? 'success' : 'error'} /><br /><Typography variant="caption">{p.serial || 'serial pending'} → {p.target} {p.targetId} {p.cust} · {p.until ? 'warranty ' + p.until : 'warranty nathi'} · {p.staff} · {dtShort(p.date)}</Typography></Paper>)}
   </Box>;
 }
