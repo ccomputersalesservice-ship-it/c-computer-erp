@@ -166,32 +166,38 @@ export async function syncQueue(run, done) {
 let warming = false;
 export async function warmUp(user, api) {
   if (warming || OFF.on || !user) return; warming = true;
+  const step = async f => { try { await f(); } catch (e) { } };   /* one step failing (no permission for this role) must not stop the others */
+  let np = 0, ni = 0, nc = 0;
   try {
     OFF.warm = 'Offline taiyari chalu…'; notify();
-    const all = await api('prod.all', {}, { loader: false });
-    const rows = (all && all.rows) || [];
-    const ids = rows.filter(p => p.stock && p.stock.available > 0).map(p => p.ProductID);
-    for (let i = 0; i < ids.length; i += 40) { await api('quote.prod', { ids: ids.slice(i, i + 40) }, { loader: false }).catch(() => { }); }
-    /* every free serial (so a serial product can be sold offline) */
-    const items = [];
-    for (let pg = 1; pg <= 30; pg++) {
-      const r = await api('serial.list', { status: 'Available', page: pg, size: 100 }, { loader: false });
-      (r.rows || []).forEach(x => items.push(x));
-      if (!r.rows || r.rows.length < 100 || items.length >= (r.total || 0)) break;
-    }
-    const by = {}; items.forEach(x => { (by[x.productId] = by[x.productId] || []).push({ itemId: x.itemId, serial: x.serial, barcode: x.barcode }); });
-    for (const pid of Object.keys(by)) await kvPut('free|' + user + '|' + pid, { t: Date.now(), d: by[pid] });
-    await kvPut('items|' + user, { t: Date.now(), d: items });
-    /* customers */
-    const cust = [];
-    for (let pg = 1; pg <= 40; pg++) {
-      const r = await api('cust.list', { page: pg, size: 100 }, { loader: false });
-      (r.rows || []).forEach(x => cust.push(x));
-      if (!r.rows || r.rows.length < 100 || cust.length >= (r.total || 0)) break;
-    }
-    await kvPut('custall|' + user, { t: Date.now(), d: cust });
+    await step(async () => {
+      const all = await api('prod.all', {}, { loader: false });
+      const rows = (all && all.rows) || []; np = rows.length;
+      const ids = rows.filter(p => p.stock && p.stock.available > 0).map(p => p.ProductID);
+      for (let i = 0; i < ids.length; i += 40) { await step(() => api('quote.prod', { ids: ids.slice(i, i + 40) }, { loader: false })); }
+    });
+    await step(async () => {
+      const items = [];
+      for (let pg = 1; pg <= 30; pg++) {
+        const r = await api('serial.list', { status: 'Available', page: pg, size: 100 }, { loader: false });
+        (r.rows || []).forEach(x => items.push(x));
+        if (!r.rows || r.rows.length < 100 || items.length >= (r.total || 0)) break;
+      }
+      const by = {}; items.forEach(x => { (by[x.productId] = by[x.productId] || []).push({ itemId: x.itemId, serial: x.serial, barcode: x.barcode }); });
+      for (const pid of Object.keys(by)) await kvPut('free|' + user + '|' + pid, { t: Date.now(), d: by[pid] });
+      await kvPut('items|' + user, { t: Date.now(), d: items }); ni = items.length;
+    });
+    await step(async () => {
+      const cust = [];
+      for (let pg = 1; pg <= 40; pg++) {
+        const r = await api('cust.list', { page: pg, size: 100 }, { loader: false });
+        (r.rows || []).forEach(x => cust.push(x));
+        if (!r.rows || r.rows.length < 100 || cust.length >= (r.total || 0)) break;
+      }
+      await kvPut('custall|' + user, { t: Date.now(), d: cust }); nc = cust.length;
+    });
     await kvPut('warm|' + user, Date.now());
-    OFF.warm = 'Offline taiyar: ' + rows.length + ' product, ' + items.length + ' serial, ' + cust.length + ' customer';
+    OFF.warm = 'Offline taiyar: ' + np + ' product, ' + ni + ' serial, ' + nc + ' customer';
   } catch (e) { OFF.warm = ''; }
   warming = false; notify();
 }
