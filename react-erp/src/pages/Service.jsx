@@ -150,7 +150,8 @@ export function newJob() {
   const v = { name: '', phone: '', device: 'Laptop', brand: '', issue: '', acc: [], devpin: '', urgent: false, onsite: false }, _rid = rid();
   openDialog('➕ Navo Service Job', () => <NewJob v={v} />, {
     maxWidth: 'sm', actions: close => <><Button color="inherit" onClick={close}>Cancel</Button><Button variant="contained" color="success" onClick={() => work(async () => {
-      const r = await api('crm.jobnew', { name: v.name, phone: v.phone, device: v.device, brand: v.brand, issue: v.issue, acc: v.acc.join(', '), devpin: v.devpin, urgent: v.urgent, onsite: v.onsite }, { rid: _rid });
+      const r = await api('crm.jobnew', { name: v.name, phone: v.phone, device: v.device, brand: v.brand, issue: v.issue, acc: v.acc.join(', '), devpin: v.devpin, urgent: v.urgent, onsite: v.onsite }, { rid: _rid, offq: true });
+      if (r.offline) { close(); return toast('📴 Internet nathi. Service job aa PC par save thayo (' + r.sid + '). Internet aave tyare job number banse.', 'ok'); }
       close(); toast('Job ' + r.sid + ' banyo ✓', 'ok'); if (S.route === 'service') refresh();
       openDialog('✓ Job ' + r.sid, () => <Typography>Customer ne WhatsApp par job number moklo?</Typography>, { maxWidth: 'xs', actions: c2 => <><Button onClick={c2}>Na</Button><Button variant="contained" color="success" href={svWa({ name: v.name, phone: v.phone, brand: v.brand, device: v.device, sid: r.sid, status: 'Pending' })} target="_blank" rel="noopener">💬 WhatsApp</Button></> });
     })}>Save</Button></>

@@ -456,7 +456,9 @@ function posSave(k, A) {
     if (!c || !c.name) { posCustDialog(A); return toast('Select or add a customer first', 'bad'); }
     if (k === 'quote') {
       const body = { name: c.name, mobile: c.mobile, address: c.address || '', customerId: c.id || '', gst: POS.gst, gstRate: 18, date: new Date().toISOString().slice(0, 10), billDisc: t.od, note: 'POS', lines: POS.cart.map(l => ({ kind: 'Product', part: '', productId: l.id, name: l.name, brand: l.brand, model: l.model, spec: '', qty: l.qty, unitPrice: l.price, lineDisc: l.disc || 0, cost: isAdmin() ? l.cost : undefined })) };
-      const r = await api('quote.save', body, { rid: rid(), loader: true }); toast('Quotation ' + r.id + ' saved'); A.newOrder(); go('quote', { id: r.id }); return;
+      const r = await api('quote.save', body, { rid: rid(), loader: true, offq: true });
+      if (r.offline) { toast('📴 Internet nathi. Quotation aa PC par save thai (' + r.id + '). Print/PDF internet aave pachhi thase.'); A.newOrder(); return; }
+      toast('Quotation ' + r.id + ' saved'); A.newOrder(); go('quote', { id: r.id }); return;
     }
     if (!/^\d{10}$/.test(String(c.mobile || '').replace(/\D/g, '').slice(-10))) { posCustDialog(A); return toast('Mobile number (10 digits) is needed for an order', 'bad'); }
     const miss = POS.cart.filter(l => l.track === 'SERIAL' && !l.item);

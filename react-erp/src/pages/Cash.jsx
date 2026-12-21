@@ -125,7 +125,7 @@ function EntryForm({ ac, onSaved }) {
     <TextField type="number" placeholder="Amount" inputProps={{ inputMode: 'decimal' }} value={v.amount} onChange={e => S_('amount', e.target.value)} />
     <TextField select value={v.mode} onChange={e => S_('mode', e.target.value)}>{ac.map(a => <MenuItem key={a} value={a}>{a}</MenuItem>)}</TextField>
     <TextField type="date" value={v.date} onChange={e => S_('date', e.target.value)} />
-    <Button variant="contained" onClick={() => work(async () => { const c0 = cats.includes(v.cat) ? v.cat : cats[0], yb = c0 === YB; await api('cash.add', { _rid: rid(), type: v.type, cat: yb ? 'Personal' : c0, party: yb ? ('Yogesh Bhai' + (v.party ? ' - ' + v.party : '')) : v.party, note: v.note, amount: v.amount, mode: v.mode, date: v.date }); setV(o => ({ ...o, party: '', note: '', amount: '' })); toast(yb ? 'Yogesh Bhai ni entry save thai ✓ (Admin ne dekhase)' : 'Saved'); await onSaved(); })}>Add Entry</Button>
+    <Button variant="contained" onClick={() => work(async () => { const c0 = cats.includes(v.cat) ? v.cat : cats[0], yb = c0 === YB; const cr = await api('cash.add', { _rid: rid(), type: v.type, cat: yb ? 'Personal' : c0, party: yb ? ('Yogesh Bhai' + (v.party ? ' - ' + v.party : '')) : v.party, note: v.note, amount: v.amount, mode: v.mode, date: v.date }, { offq: true }); setV(o => ({ ...o, party: '', note: '', amount: '' })); if (cr && cr.offline) { toast('📴 Internet nathi. Entry aa PC par save thai, internet aave tyare ERP ma chadhse. (Balance hamna juno dekhase)'); return; } toast(yb ? 'Yogesh Bhai ni entry save thai ✓ (Admin ne dekhase)' : 'Saved'); await onSaved(); })}>Add Entry</Button>
   </Stack></CardContent></Card>;
 }
 function TransferForm({ ac, onSaved }) {

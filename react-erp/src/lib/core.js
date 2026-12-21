@@ -147,10 +147,11 @@ function offFallback(action, payload, opt, err) {
     probeNow();
     return offlineRead(user, action, payload).then(r => { if (!r.miss) return r.data; throw new Error('Internet nathi, ane aa mahiti aa PC par save nathi. Internet aave tyare khulse.'); });
   }
-  if (OFF_QUEUE.test(action)) {
+  if (OFF_QUEUE.test(action) || opt.offq) {
     const go = () => {
-      const n = (payload.lines || []).length, nm = (payload.customer && payload.customer.name) || '';
-      return queueBill(user, action, payload, opt.rid || rid(), nm + ' · ' + n + ' item').then(rec => ({ orderId: rec.no, offline: true, queued: true }));
+      const n = (payload.lines || []).length, nm = (payload.customer && payload.customer.name) || payload.name || payload.party || '';
+      const kind = { 'ord.create': 'Bill', 'cash.add': 'Cash entry', 'cust.save': 'Navo customer', 'crm.jobnew': 'Service job', 'quote.save': 'Quotation' }[action] || action;
+      return queueBill(user, action, payload, opt.rid || rid(), kind + ' · ' + nm + (n ? ' · ' + n + ' item' : '')).then(rec => ({ orderId: rec.no, id: rec.no, sid: rec.no, offline: true, queued: true }));
     };
     if (OFF.on) return go();
     return probeNow().then(ok => { if (ok) throw err; return go(); });
@@ -171,7 +172,7 @@ export function offInit() {
 }
 function api_(action, payload, opt, tries) {
   if (opt.rid) payload._rid = opt.rid;
-  if (!tries && OFF.on && (OFF_READ.test(action) || OFF_QUEUE.test(action))) return offFallback(action, payload, opt, new Error('Network problem. Check internet and try again.'));
+  if (!tries && OFF.on && (OFF_READ.test(action) || OFF_QUEUE.test(action) || opt.offq)) return offFallback(action, payload, opt, new Error('Network problem. Check internet and try again.'));
   if (opt.loader && !tries) busy(true);
   const t0 = Date.now();
   return remote.run(S.token, action, payload).then(r => {
@@ -182,7 +183,7 @@ function api_(action, payload, opt, tries) {
     if (r && r.ok) { if (S.user && OFF_READ.test(action)) { const pl = Object.assign({}, payload); delete pl._rid; saveRead(S.user.loginId || '', action, pl, r.data); } return r.data; }
     if (r && r.code === 'AUTH') { ui.onLogout(true); throw new Error(r.error); }
     throw new Error((r && r.error) || 'Unknown error');
-  }, () => { if (opt.loader) busy(false); const pl = Object.assign({}, payload); delete pl._rid; return offFallback(action, pl, opt, new Error('Network problem. Check internet and try again.')); });
+  }, () => { if (opt.loader) busy(false); const pl = Object.assign({}, payload), rv = pl._rid; delete pl._rid; return offFallback(action, pl, Object.assign({}, opt, { rid: opt.rid || rv }), new Error('Network problem. Check internet and try again.')); });
 }
 /* Button helper: busy while working so a double tap cannot save twice; errors become a red toast. */
 export async function work(fn) {
