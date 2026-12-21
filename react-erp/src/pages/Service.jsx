@@ -104,7 +104,7 @@ async function openJob(id) {
       <Button variant="contained" color="success" onClick={() => work(async () => {
         const b = { id: j.id, status: v.status, w: v.w, say: v.say, est: +v.est || 0, bill: +v.bill || 0, pay: +v.pay || 0, mode: v.mode, rd: v.rd, dto: v.status === 'Delivered' ? v.dto : '' };
         if (b.pay && !b.mode) throw new Error('Payment kya aavyu te pasand karo (Cash / HDFC / IDBI).');
-        await api('crm.jobupd', b, { rid: _rid }); toast('Saved ✓', 'ok'); close(); if (S.route === 'service') refresh();
+        const ju = await api('crm.jobupd', b, { rid: _rid, offq: true }); toast(ju && ju.offline ? '📴 Internet nathi. Badlav aa PC par save thayo, internet aave tyare ERP ma chadhse.' : 'Saved ✓', 'ok'); close(); if (S.route === 'service') refresh();
       })}>Save</Button></>
   });
 }

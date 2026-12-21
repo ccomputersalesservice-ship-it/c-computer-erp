@@ -148,9 +148,10 @@ function offFallback(action, payload, opt, err) {
     return offlineRead(user, action, payload).then(r => { if (!r.miss) return r.data; throw new Error('Internet nathi, ane aa mahiti aa PC par save nathi. Internet aave tyare khulse.'); });
   }
   if (OFF_QUEUE.test(action) || opt.offq) {
+    if (action === 'part.fit' && payload.code && payload.target === 'BREC') payload.purchasePending = true;
     const go = () => {
       const n = (payload.lines || []).length, nm = (payload.customer && payload.customer.name) || payload.name || payload.party || '';
-      const kind = { 'ord.create': 'Bill', 'cash.add': 'Cash entry', 'cust.save': 'Navo customer', 'crm.jobnew': 'Service job', 'quote.save': 'Quotation', 'pur.create': 'Purchase', 'brec.create': 'Build Record', 'brec.add': 'Build Record part' }[action] || action;
+      const kind = { 'ord.create': 'Bill', 'cash.add': 'Cash entry', 'cust.save': 'Navo customer', 'crm.jobnew': 'Service job', 'quote.save': 'Quotation', 'pur.create': 'Purchase', 'brec.create': 'Build Record', 'brec.add': 'Build Record part', 'part.fit': 'Part Lagavyo', 'prod.save': 'Product', 'pur.edit': 'Purchase badlav', 'pur.addlines': 'Purchase ma item', 'serial.edit': 'Serial badlav', 'crm.jobupd': 'Service job badlav', 'prod.rename': 'Product naam' }[action] || action;
       return queueBill(user, action, payload, opt.rid || rid(), kind + ' · ' + nm + (n ? ' · ' + n + ' item' : '')).then(rec => ({ orderId: rec.no, id: rec.no, sid: rec.no, recId: rec.no, purchaseId: rec.no, items: [], status: 'Offline', offline: true, queued: true }));
     };
     if (OFF.on) return go();

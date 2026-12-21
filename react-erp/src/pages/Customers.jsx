@@ -23,7 +23,7 @@ export async function openCustomer(id) {
   if (id) { try { const l = await api('cust.list', { q: id, size: 5 }, { loader: true }); c = l.rows.find(x => x.id === id) || c; orders = await api('ord.list', { customerId: id, size: 10 }); } catch (e) { return toast(e.message, 'bad'); } }
   const v = { name: c.name, mobile: c.mobile, address: c.address }, _rid = rid();
   openDialog(id ? c.name : LT('add'), () => <CustForm v={v} id={id} orders={orders} />, {
-    maxWidth: 'sm', actions: close => <Button variant="contained" onClick={() => work(async () => { const cr = await api('cust.save', { name: v.name, mobile: id ? c.mobile : v.mobile, address: v.address }, { rid: _rid, offq: !id }); toast(cr && cr.offline ? '📴 Internet nathi. Customer aa PC par save thayo, internet aave tyare ERP ma chadhse.' : 'Saved', 'ok'); close(); if (S.route === 'customers') refresh(); })}>{LT('save')}</Button>
+    maxWidth: 'sm', actions: close => <Button variant="contained" onClick={() => work(async () => { const cr = await api('cust.save', { name: v.name, mobile: id ? c.mobile : v.mobile, address: v.address }, { rid: _rid, offq: true }); toast(cr && cr.offline ? '📴 Internet nathi. Customer aa PC par save thayo, internet aave tyare ERP ma chadhse.' : 'Saved', 'ok'); close(); if (S.route === 'customers') refresh(); })}>{LT('save')}</Button>
   });
 }
 function CustForm({ v, id, orders }) {

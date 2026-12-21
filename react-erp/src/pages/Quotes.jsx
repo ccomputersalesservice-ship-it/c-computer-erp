@@ -117,8 +117,8 @@ function qApply(q) { Object.assign(QE, { id: q.id, status: q.status, discStatus:
 const qsave = () => work(async () => {
   const x = QE, a = isAdmin(), body = { id: x.id || undefined, name: x.name, mobile: x.mobile, address: x.address, gstNo: x.gstNo, customerId: x.customerId, gst: x.gst, incl: x.gst && x.incl, gstRate: x.gstRate, taxType: x.taxType, date: x.date, validUntil: x.validUntil, billDisc: x.billDisc, note: x.note, terms: x.terms, format: x.format, followDate: x.followDate,
     lines: x.lines.map(l => ({ kind: l.kind, part: l.part, productId: l.productId, name: l.name, brand: l.brand, model: l.model, spec: l.spec, qty: l.qty, unitPrice: l.unitPrice, lineDisc: l.lineDisc, gstRate: l.gstRate === '' ? undefined : l.gstRate, cost: a ? l.cost : undefined })) };
-  const r = await api('quote.save', body, { rid: rid(), loader: true, offq: !x.id });
-  if (r.offline) { try { localStorage.removeItem(QDK); } catch (e) { } toast('📴 Internet nathi. Quotation aa PC par save thai (' + r.id + '). Print/PDF internet aave pachhi thase.'); go('quote', {}); return; }
+  const r = await api('quote.save', body, { rid: rid(), loader: true, offq: true });
+  if (r.offline) { try { localStorage.removeItem(QDK); } catch (e) { } toast('📴 Internet nathi. Quotation aa PC par save thai (' + r.id + '). Print/PDF internet aave pachhi thase.'); go('quote', x.id ? { id: x.id } : {}); return; }
   toast('Saved ' + r.id); S.params = { id: r.id }; qApply(r); qBkSave(); try { localStorage.removeItem(QDK); } catch (e) { }
 });
 async function qEnsureSaved() { if (!QE.id) await qsave(); if (!QE.id) { toast('Save the quotation first', 'bad'); return false; } return true; }

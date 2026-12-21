@@ -59,7 +59,8 @@ export async function openProduct(id, prefill, onSaved) {
   const _rid = rid();
   const save = (close) => work(async () => {
     const body = { id: id || undefined, name: v.name, category: v.category, brand: v.brand, model: v.model, sku: v.sku, barcode: v.barcode, trackingType: v.trackingType, reorderLevel: v.reorderLevel, sellPrice: isAdmin() ? v.sellPrice : 0, costPrice: isAdmin() ? v.costPrice : undefined, description: v.description, active: id ? v.active === 'YES' : true };
-    const r = await api('prod.save', body, { rid: _rid });
+    const r = await api('prod.save', body, { rid: _rid, offq: true });
+    if (r.offline) { toast('📴 Internet nathi. Product aa PC par save thayo, internet aave tyare ERP ma banse. Tya sudhi teno bill/stock offline ma nahi thay.', 'ok'); close(); return; }
     toast('Saved', 'ok'); close(); S.thumbs = {};
     if (!id) openProduct(r.id, null, onSaved); else if (onSaved) onSaved();
   });

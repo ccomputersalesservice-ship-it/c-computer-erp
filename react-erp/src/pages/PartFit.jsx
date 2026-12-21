@@ -72,7 +72,7 @@ export default function PartFit() {
   const ready = targetOk && (f.items.length > 0 || curOk);
   const done = async () => {
     if (busy) return; setBusy(true);
-    const all = [...f.items, ...(curOk ? [mk()] : [])], left = []; let ppAsk = null; let ok = 0, pendN = 0, msg = '';
+    const all = [...f.items, ...(curOk ? [mk()] : [])], left = []; let ppAsk = null; let ok = 0, pendN = 0, offN = 0, msg = '';
     setProg(0.0001);
     for (const it of all) {
       try {
@@ -80,18 +80,19 @@ export default function PartFit() {
         if (it.code) body.code = it.code; else body.productId = it.prod.ProductID;
         body.photo = it.photo; body.thumb = it.thumb;
         let r;
-        try { r = await api('part.fit', body, { rid: rid() }); }
+        try { r = await api('part.fit', body, { rid: rid(), offq: true }); }
         catch (e1) {
           if (!(f.kind === 'BREC' && it.code && /stock ma nathi/i.test(e1.message || ''))) throw e1;
           if (ppAsk === null) ppAsk = await confirmBox('Aa serial stock ma nathi. Purchase entry baki che?\n\nHa dabavso to part Build Record ma lagi jase, "Purchase Pending" task banse ane Purchase entry thay tyare serial aapoaap jodai jase.');
           if (!ppAsk) throw e1;
           r = await api('part.fit', { ...body, purchasePending: true }, { rid: rid() });
         }
-        if (r.status === 'Done') ok++; else pendN++;
+        if (r.offline) offN++; else if (r.status === 'Done') ok++; else pendN++;
         setProg(ok + pendN + left.length + 0.5);
       } catch (e) { left.push(it); msg = e.message; }
     }
     if (left.length) { setF(x => ({ ...x, items: left, code: '', prod: null, photo: '', thumb: '', note: '', price: '', pname: '' })); toast((ok + pendN ? ok + pendN + ' part thaya. ' : '') + left.length + ' baki: ' + msg, 'bad'); }
+    else if (offN && !ok && !pendN) { toast('📴 Internet nathi. ' + offN + ' part aa PC par save thaya, internet aave tyare Build Record ma lagi jase.', 'ok'); setF(F0()); }
     else { toast('✅ ' + ok + ' part lagavya' + (pendN ? ' · ⏳ ' + pendN + ' Pending (Serial / Purchase)' : ''), ok ? 'ok' : 'bad'); setF(F0()); }
     load(); setBusy(false); setProg(0);
   };
