@@ -300,11 +300,18 @@ function editPurchase(p, closeParent) {
       </Stack></CardContent></Card>
     </Stack>; };
   openDialog('Bill edit: ' + p.purchaseId, () => <Body />, { maxWidth: 'lg', actions: close => <><Button color="inherit" onClick={close}>Cancel</Button><Button variant="contained" color="success" size="large" sx={{ fontWeight: 800, px: 4 }} startIcon={<SaveIcon />} onClick={() => work(async () => {
-    const sn = v.ln.filter(l => String(l.ser0 || '').trim()).map(l => '[SERIAL ' + String(l.name0 || l.name).slice(0, 28) + ': ' + String(l.ser0).trim().replace(/\s+/g, ' ') + ']');
-    const note = [v.note, ...sn, v.gst ? '[GST: price ma ' + v.gst + ']' : ''].filter(Boolean).join(' ');
+    /* serial typed for a Quantity-only product that is already sold: offer to write it on the sold bill line (stock unchanged); else keep it in the note */
+    const att = [], keep = [];
+    for (const l of v.ln.filter(l => String(l.ser0 || '').trim())) {
+      const ser = String(l.ser0).trim().replace(/\s+/g, ' '); let hit = null;
+      try { const rows = (await api('ord.soldlines', { productId: l.pid }, { loader: false })) || []; for (const r of rows.filter(r => r.qty > r.have).reverse()) { if (await confirmBox('"' + (l.name0 || l.name) + '" aa order ma vechai che: ' + r.orderId + ' (' + (r.customer || '-') + ', ' + r.status + '). Serial ' + ser + ' tya pan nakhu? Stock ma ferfar nahi thay.')) { hit = r; break; } } } catch (e) { hit = null; }
+      if (hit) att.push({ r: hit, ser, name: l.name0 || l.name }); else keep.push('[SERIAL ' + String(l.name0 || l.name).slice(0, 28) + ': ' + ser + ']');
+    }
+    const note = [v.note, ...keep, v.gst ? '[GST: price ma ' + v.gst + ']' : ''].filter(Boolean).join(' ');
     if (note.length > 200) throw new Error('Note ghanu lambu che (' + note.length + '/200 akshar). Juni Note ma thi kaik kadhi nakho.');
     let offE = false; const oq = r0 => { if (r0 && r0.offline) offE = true; return r0; };
     oq(await api('pur.edit', { id: p.purchaseId, vendor: v.vendor, billNo: v.billNo, date: v.date, note, bills: v.bills.map(b => ({ dataUrl: b.dataUrl })), lines: v.ln.filter(l => +l.price > 0).map(l => ({ lineId: l.lineId, price: +l.price })) }, { rid: rid(), offq: true }));
+    for (const a of att) { await api('ord.lineserial', { orderId: a.r.orderId, lineId: a.r.lineId, serial: (a.r.serial ? a.r.serial + ', ' : '') + a.ser }, { rid: rid() }); toast(a.name + ' no serial ' + a.r.orderId + ' ma pan nakhyo', 'ok'); }
     if (v.add.length) {
       for (const x of v.add) if (!(+x.price > 0)) throw new Error(x.p.Name + ': purchase price lakho.');
       const ra = oq(await api('pur.addlines', { id: p.purchaseId, lines: v.add.map(x => ({ productId: x.p.ProductID, qty: +x.qty, price: +x.price, serials: splitSerials(x.ser) })) }, { rid: rid(), offq: true }));

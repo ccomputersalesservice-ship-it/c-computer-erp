@@ -383,3 +383,54 @@ function SheetSales_day_(ctx, p) {
   }
   return { date: ds, url: 'https://docs.google.com/spreadsheets/d/' + id + '/edit#gid=' + sh.getSheetId(), rows: rows };
 }
+
+// ---------- SOLD SERIAL (additive) ----------
+// A Quantity-only product was sold without a serial. Later the serial is known (supplier bill sticker): write it on the sold bill line.
+// Stock is NOT touched (the piece is already held / sold on that order). Only SALES_ITEMS.MfrSerial gets text. Admin / Accounts.
+function soldSerialList_(txt) {
+  var out = [];
+  String(txt === undefined || txt === null ? '' : txt).split(/[\n,;]+/).forEach(function (x) { var u = up_(x).replace(/\s+/g, ''); if (u) out.push(u); });
+  return out;
+}
+function Ord_lineSerial_(ctx, p) {
+  var o = idx_('SALES_ORDERS', 'OrderID')[str_(p.orderId)];
+  must_(o, 'Order not found.');
+  must_(o.Status !== 'Cancelled' && o.Status !== 'Deleted', 'Cancelled order ma serial nakhi shakay nahi.');
+  var lines = all_('SALES_ITEMS'), l = null;
+  lines.forEach(function (x) { if (x.LineID === str_(p.lineId) && x.OrderID === o.OrderID) l = x; });
+  must_(l, 'Bill line malyi nahi.');
+  var prod = productById_(l.ProductID) || {};
+  must_(prod.TrackingType === 'QTY', (prod.Name || 'Aa product') + ': ema pehla thi serial / item tracking che. Serial "Edit bill" ma thi badlo.');
+  must_(!str_(l.ItemID), 'Aa line ma pehla thi item che.');
+  var list = soldSerialList_(p.serial), qty = Math.floor(num_(l.Qty)) || 1, seen = {}, sm = serialMap_();
+  must_(list.length <= qty, 'Aa line ma ' + qty + ' piece che, tame ' + list.length + ' serial lakhya.');
+  list.forEach(function (u) {
+    must_(u.length >= 3 && u.length <= 40, 'Serial 3 thi 40 akshar nu hovu joie: ' + u);
+    must_(!seen[u], 'Same serial 2 var lakhyu: ' + u); seen[u] = 1;
+    must_(!sm[u], 'Aa serial stock ma pehla thi chhe: ' + u);
+  });
+  lines.forEach(function (x) {
+    if (x.LineID === l.LineID || str_(x.OrderID).indexOf('X-') === 0 || !str_(x.MfrSerial)) return;
+    soldSerialList_(x.MfrSerial).forEach(function (u) { must_(!seen[u], 'Aa serial biji bill line (' + x.OrderID + ') ma pehla thi chhe: ' + u); });
+  });
+  var old = str_(l.MfrSerial);
+  l.MfrSerial = list.join(', ');
+  save_('SALES_ITEMS', l);
+  o.UpdatedAt = now_(); save_('SALES_ORDERS', o);
+  audit_(ctx, 'ORDER_SOLD_SERIAL', 'ORDER', o.OrderID, (prod.Name || l.ProductID) + ' ' + (old || '-') + ' -> ' + (l.MfrSerial || '-'));
+  return { orderId: o.OrderID, lineId: l.LineID, serial: l.MfrSerial };
+}
+// open sold lines of a Quantity-only product that still have no serial (Purchase screen offers to fill them)
+function Ord_soldLines_(ctx, p) {
+  var pid = str_(p.productId), orders = idx_('SALES_ORDERS', 'OrderID'), cust = idx_('CUSTOMERS', 'CustomerID'), out = [];
+  var prod = productById_(pid) || {};
+  if (prod.TrackingType !== 'QTY') return [];
+  all_('SALES_ITEMS').forEach(function (l) {
+    if (l.ProductID !== pid || str_(l.OrderID).indexOf('X-') === 0 || str_(l.ItemID)) return;
+    var o = orders[l.OrderID]; if (!o || o.Status === 'Cancelled' || o.Status === 'Deleted') return;
+    var have = soldSerialList_(l.MfrSerial).length, qty = Math.floor(num_(l.Qty)) || 1;
+    if (have >= qty) return;
+    out.push({ orderId: o.OrderID, lineId: l.LineID, qty: qty, have: have, serial: str_(l.MfrSerial), date: o.OrderDate, status: o.Status, customer: (cust[o.CustomerID] || {}).Name || '' });
+  });
+  return out.slice(-20);
+}
