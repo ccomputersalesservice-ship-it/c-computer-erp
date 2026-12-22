@@ -16,13 +16,22 @@ async function aiRead(partId) {
   }
 }
 
+/* guess how much of the total each part should take (by part type); the owner can still edit every price */
+const WT = [[/ryzen|core i\d|\bi[3579]\b|processor|\bcpu\b(?!\s*fan)|intel|pentium|celeron/i, 30], [/rtx|gtx|graphic|gpu|radeon/i, 30], [/mother|board|\b[hbazx]\d{2,3}m?\b|\bpro h\d/i, 18], [/ssd|nvme|m\.?2/i, 9], [/hdd|hard ?disk/i, 8], [/ram|ddr\d|\d+ ?gb.*mhz/i, 8], [/smps|psu|power ?supply|\d{3} ?w\b|pwx/i, 5], [/cabinet|case|dapper/i, 5], [/fan|cooler/i, 2], [/cable|wire/i, 1], [/keyboard|mouse|combo/i, 3]];
+const wOf = r => { const t = [r.part, r.brand, r.model].join(' '); for (const [re, w] of WT) if (re.test(t)) return w; return 3; };
+function splitTotal(rows, total) {
+  const T = Math.round(+total || 0); if (T <= 0 || !rows.length) return;
+  const ws = rows.map(wOf), sw = ws.reduce((a, x) => a + x, 0); let used = 0, big = 0;
+  rows.forEach((r, i) => { const p = Math.round(T * ws[i] / sw); r.price = String(p); used += p; if (ws[i] > ws[big]) big = i; });
+  rows[big].price = String(+rows[big].price + (T - used));
+}
 export function openBrecBill(b) {
   /* one line per active part; if a part has no photo, use the photo of its old (replaced) part with the same name */
   const rows = b.parts.filter(x => !SKIP.test(String(x.part || '').trim())).map(x => {
     const old = !x.thumb ? (b.history || []).filter(h => h.part === x.part && h.thumb).pop() : null;
     return { part: x.part, brand: x.brand || '', model: x.spec || '', serial: String(x.serial || '').toUpperCase(), price: '', photoId: x.thumb ? x.partId : old ? old.partId : '', thumb: x.thumb || (old && old.thumb) || '', state: 'wait', msg: '' };
   });
-  let rerender = () => { };
+  let rerender = () => { }, total = '';
   const Body = () => {
     const [, setN] = useState(0); rerender = () => setN(n => n + 1);
     useEffect(() => {
@@ -53,6 +62,10 @@ export function openBrecBill(b) {
     const busyN = rows.filter(r => r.state !== 'done').length;
     return <Stack gap={1.2}>
       <Alert severity="info"><b>Customer nu bill (stock vagar).</b> AI photo vanchi ne brand, model ane serial bhare che. Khotu hoy to ahiya j sudharo. Aa bill thi <b>stock ochho nathi thato</b> ane kai save nathi thatu. Stock valu (shop nu) bill "Sales Entry banavo" thi j bane che.</Alert>
+      <Paper variant="outlined" sx={{ p: 1.2, borderColor: '#2563eb' }}><Stack direction="row" gap={1} alignItems="center" flexWrap="wrap">
+        <TextField size="small" label="Customer nu Total Bill ₹" type="number" value={total} onChange={e => { total = e.target.value; rerender(); }} sx={{ width: 200 }} />
+        <Button variant="contained" disabled={!(+total > 0)} onClick={() => { splitTotal(rows, total); rerender(); }}>⚖ Auto bhav bhago</Button>
+        <Typography variant="caption" color="text.secondary">Total lakho, button dabavo. Darek part no bhav potanu bhari aape. Bhav ma ferfar karvo hoy to nichey badlo.{rows.some(r => +r.price) ? ' Atyar no sarvalo: ₹' + rows.reduce((a, r) => a + (+r.price || 0), 0) : ''}</Typography></Stack></Paper>
       {busyN > 0 && <Alert severity="warning">AI photo vanche che… {rows.length - busyN}/{rows.length}</Alert>}
       {rows.map((r, i) => <Paper key={i} variant="outlined" sx={{ p: 1.2, borderColor: r.msg ? '#f59e0b' : '#e5e7eb' }}>
         <Stack direction="row" gap={1.2} alignItems="flex-start">
@@ -74,6 +87,7 @@ export function openBrecBill(b) {
   openDialog('Customer Bill (stock vagar) · ' + b.recId, () => <Body />, {
     maxWidth: 'md', actions: close => <><Button color="inherit" onClick={close}>Bandh</Button>
       <Button variant="contained" onClick={() => {
+        if (+total > 0 && !rows.some(r => +r.price)) splitTotal(rows, total);
         const lines = rows.map(r => ({ name: [r.part, r.brand, r.model].filter(Boolean).join(' · '), serial: r.serial.trim(), qty: 1, unitPrice: +r.price || 0 }));
         if (!lines.length) return toast('Koi part nathi', 'bad');
         const d = new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10);
