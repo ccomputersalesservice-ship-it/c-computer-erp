@@ -122,7 +122,15 @@ function OrderForm({ params }) {
     const body = { customerId: c.id && c.name ? c.id : undefined, customer: { name: c.name, mobile: c.mobile, address: c.address }, status: st, note, lines: lines.map(l => ({ productId: l.productId, qty: +l.qty, itemId: l.itemId || undefined, unitPrice: l.price === '' ? undefined : +l.price })) };
     if (!lines.length) throw new Error('Add at least one product.');
     const r = await api('ord.create', body, { rid: RID.current }); RID.current = rid(); S.thumbs = {};
-    toast('Order ' + r.orderId + ' saved', 'ok'); go('sales');
+    let sm = '';
+    const sl = lines.filter(l => l.tr === 'QTY' && String(l.ser || '').trim());
+    if (sl.length && r && r.orderId) {
+      try {
+        const o = await api('ord.get', { id: r.orderId }, { loader: false }), taken = {};
+        for (const l of sl) { const ln = (o.lines || []).find(x => x.productId === l.productId && !x.itemId && !taken[x.lineId]); if (ln) { taken[ln.lineId] = 1; await api('ord.lineserial', { orderId: r.orderId, lineId: ln.lineId, serial: String(l.ser).trim() }, { rid: rid() }); } }
+      } catch (e) { sm = ' (Serial save na thayo: ' + (e.message || '') + ' - Order ma ✎ Serial thi nakho)'; }
+    }
+    toast('Order ' + r.orderId + ' saved' + sm, sm ? 'bad' : 'ok'); go('sales');
   });
   const tot = isAdmin() ? LT('total') + ': ' + inr(lines.reduce((a, l) => a + (+l.qty || 0) * (+l.price || 0), 0)) : 'Products: ' + lines.length + ' · Accounts will add the price';
   return <Box>
@@ -143,7 +151,7 @@ function OrderForm({ params }) {
       <Box sx={{ mt: 2 }}>{lines.length ? lines.map((l, i) => { const used = lines.filter((x, j) => j !== i).map(x => x.itemId); return <Paper key={i} variant="outlined" sx={{ p: 1.5, mb: 1.2 }}>
         <Stack direction="row" gap={1.5} alignItems="center"><Thumb id={l.productId} /><Box sx={{ flex: 1 }}><b>{l.name}</b><br /><Chip size="small" label={TRK[l.tr]} /></Box><IconButton color="error" onClick={() => setLines(ls => ls.filter((x, j) => j !== i))}><CloseIcon /></IconButton></Stack>
         <Stack direction={{ xs: 'column', sm: 'row' }} gap={1.5} sx={{ mt: 1.5 }} alignItems={{ sm: 'center' }}>
-          {l.tr === 'QTY' ? <TextField type="number" label={LT('qty')} inputProps={{ min: 1 }} value={l.qty} onChange={e => upd(i, 'qty', e.target.value)} />
+          {l.tr === 'QTY' ? <><TextField type="number" label={LT('qty')} inputProps={{ min: 1 }} value={l.qty} onChange={e => upd(i, 'qty', e.target.value)} />{(isAdmin() || isAcct()) && <TextField label="Serial number (hoy to)" value={l.ser || ''} onChange={e => upd(i, 'ser', e.target.value)} helperText="Stock ma ferfar nahi thay" sx={{ minWidth: 240 }} />}</>
             : <><TextField select fullWidth label={`${LT('serialno')} / ${LT('itemid')}`} value={l.itemId} onChange={e => upd(i, 'itemId', e.target.value)}><MenuItem value="">-- choose --</MenuItem>{(FREE[l.productId] || []).filter(f => f.itemId === l.itemId || used.indexOf(f.itemId) < 0).map(f => <MenuItem key={f.itemId} value={f.itemId}>{(f.serial || f.itemId) + (f.serial ? ' (' + f.itemId + ')' : '')}</MenuItem>)}</TextField>
               <Stack direction="row" gap={1}><IconButton onClick={() => scan(i)}><QrCodeScannerIcon /></IconButton><Button size="small" variant="outlined" onClick={() => photo(i)}>Photo</Button></Stack></>}
           {isAdmin() && <TextField type="number" label={LT('price') + ' ₹'} inputProps={{ min: 0, step: 0.01, inputMode: 'decimal' }} value={l.price} onChange={e => upd(i, 'price', e.target.value)} />}
