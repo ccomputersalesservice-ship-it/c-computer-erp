@@ -286,16 +286,26 @@ async function brReadSerials(b, parts, parent) {
   const tick = o => { Object.assign(P, o); subs.forEach(f => f({ ...P })); };
   openDialog('Photo thi serial vanchu chhu…', close => { closeRef.c = close; const Body = () => { const [p, setP] = useState({ ...P }); useEffect(() => { subs.add(setP); return () => subs.delete(setP); }, []); return <Stack gap={1.2} alignItems="center" sx={{ py: 2 }}><Loading /><b>{p.n} / {p.t} part vanchya</b><small>{p.name}</small><small style={{ color: '#64748b' }}>Thodi vaar lage chhe, bandh na karo.</small></Stack>; }; return <Body />; }, { maxWidth: 'xs' });
   /* all photos are fetched together, then read one by one (each part max 15 s) */
-  /* server is slow: only one photo is requested ahead (never all together), one retry each */
+  /* 3 photos are fetched at a time (9+ together timed out), each is read fast first; only misses get the slow deep search */
   const getPic = x => api('brec.photo', { partId: x.partId }, { loader: false }).catch(() => api('brec.photo', { partId: x.partId }, { loader: false }).catch(() => null));
-  const pend = {}; pend[0] = parts.length ? getPic(parts[0]) : null;
+  const cap = (pr, ms) => Promise.race([pr, new Promise(r => setTimeout(() => r(''), ms))]);
+  const clean = c => String(c || '').trim().toUpperCase().replace(/\s+/g, ''), okc = c => c && c.length >= 4 && !/^HTTPS?:/.test(c);
+  const pics = new Array(parts.length), pend = {}; let nxt = 0, done = 0;
+  const start = () => { while (nxt < parts.length && Object.keys(pend).length < 3) { const j = nxt++; pend[j] = getPic(parts[j]).then(du => { pics[j] = du; delete pend[j]; }); } };
+  start();
+  const left = [];
   for (let i = 0; i < parts.length; i++) {
-    const x = parts[i]; tick({ n: i, name: x.part });
-    try {
-      const du = await pend[i]; if (i + 1 < parts.length) pend[i + 1] = getPic(parts[i + 1]); delete pend[i]; if (!du) { miss.push(x.part); continue; }
-      const code = String(await Promise.race([barcodeFromImage(du), new Promise(r => setTimeout(() => r(''), 15000))]) || '').trim().toUpperCase().replace(/\s+/g, '');
-      if (code && code.length >= 4 && !/^HTTPS?:/.test(code)) found.push({ x, code, du }); else miss.push(x.part);
-    } catch (e) { miss.push(x.part); }
+    const x = parts[i]; while (pics[i] === undefined) { start(); await Promise.race(Object.values(pend)); }
+    tick({ n: done, name: x.part }); const du = pics[i];
+    if (!du) { miss.push(x.part); done++; start(); continue; }
+    let code = ''; try { code = clean(await cap(barcodeFromImage(du, true), 6000)); } catch (e) { }
+    if (okc(code)) found.push({ x, code, du }); else left.push({ x, du });
+    done++; start();
+  }
+  for (const L of left) {
+    tick({ n: parts.length - left.length + left.indexOf(L), name: L.x.part + ' (fari tapaso)' });
+    let code = ''; try { code = clean(await cap(barcodeFromImage(L.du), 9000)); } catch (e) { }
+    if (okc(code)) found.push({ x: L.x, code, du: L.du }); else miss.push(L.x.part);
   }
   tick({ n: parts.length, name: 'Puru thayu' }); try { closeRef.c && closeRef.c(); } catch (e) { }
   if (!found.length) return toast('Photo ma barcode vanchay nahi (' + miss.join(', ') + '). ✎ Serial thi hath thi lakho.', 'bad');
