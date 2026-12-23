@@ -243,10 +243,10 @@ async function pdfOpen(file) {
   const t = new Promise((_, no) => setTimeout(() => no(new Error('PDF vanchvama bov var lage chhe. Net check karo athva photo upload karo.')), 25000));
   return Promise.race([window.pdfjsLib.getDocument({ data }).promise, t]);
 }
-export async function piPdfPages(file) {
+export async function piPdfPages(file, maxPages) {
   await pdfLib();
   const pdf = await pdfOpen(file), pages = [];
-  for (let n = 1; n <= Math.min(pdf.numPages, 12); n++) {
+  for (let n = 1; n <= Math.min(pdf.numPages, maxPages || 12); n++) {
     const tc = await (await pdf.getPage(n)).getTextContent(), rows = [];
     tc.items.forEach(it => { if (!it.str || !it.str.trim()) return; const y = it.transform[5], x = it.transform[4]; let r = rows.find(q => Math.abs(q.y - y) < 3); if (!r) { r = { y, it: [] }; rows.push(r); } r.it.push({ x, w: it.width || 0, s: it.str }); });
     rows.sort((a, b) => b.y - a.y);

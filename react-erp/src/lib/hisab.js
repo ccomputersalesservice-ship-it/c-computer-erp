@@ -45,6 +45,20 @@ export function hisabParse(pages) {
   if (out.lines.some(l => l.gstPct > 0)) out.gst = true;
   return out;
 }
+/* one PDF can hold many Hisab bills (whole day download): split pages into bills.
+   A page whose invoice number differs from the bill before starts a new bill; other pages join the bill before. */
+export function hisabSplit(pages) {
+  const out = []; let cur = null, inv = '';
+  (pages || []).forEach(pg => {
+    const lines = (pg || []).map(s => String(s || ''));
+    let no = '';
+    lines.some(s => { const m = s.match(/(?:Invoice\s*(?:No\.?|#)?|Number)\s*:?\s*([A-Z0-9][A-Z0-9\-\/]{1,20})\b/i); if (m && /\d/.test(m[1])) { no = m[1]; return true; } return false; });
+    if (!cur || (no && no !== inv)) { cur = []; out.push(cur); inv = no; }
+    else if (no) inv = no;
+    cur.push(lines);
+  });
+  return out;
+}
 function finish(l) {
   /* lines before HSN / SN / warranty are the rest of the item name */
   const k = l.more.findIndex(x => /\bH?SN\s*:|\bS\/?N\s*[:.]|\bSERIAL|\bWARR|\bIMEI/i.test(x));
