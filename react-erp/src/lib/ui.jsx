@@ -190,10 +190,14 @@ export function Donut({ items, top, sub }) {
 /* same search typed again within 2 minutes shows at once */
 const PQC = {};
 export function ProductPicker({ onPick, placeholder, autoFocus }) {
-  const [q, setQ] = useState(''), [rows, setRows] = useState(null);
+  const [q, setQ] = useState(''), [rows, setRows] = useState(null), [sers, setSers] = useState([]);
   const anchor = useRef(null), seq = useRef(0), autoPick = useRef(null);
   const run = useRef(debounce(async (v, my) => {
-    if (v.length < 2) { setRows(null); return; }
+    if (v.length < 2) { setRows(null); setSers([]); return; }
+    /* part of a serial / sticker code (e.g. C266107): show the matching pieces in the dropdown */
+    if (v.length >= 4 && /\d/.test(v) && /^[A-Za-z0-9\-_.\/]+$/.test(v)) {
+      api('serial.list', { q: v, status: 'Available', size: 8 }, { loader: false }).then(r => { if (my === seq.current) setSers((r && r.rows || []).filter(x => x.serial || x.itemId)); }).catch(() => { });
+    } else setSers([]);
     const k = v.toLowerCase(), c = PQC[k];
     if (c && Date.now() - c.at < 120000) { if (my === seq.current) setRows(c.r); return; }
     try {
@@ -206,7 +210,8 @@ export function ProductPicker({ onPick, placeholder, autoFocus }) {
     } catch (e) { }
   }, 450)).current;
   const inp = useRef(null), rowsRef = useRef(null); rowsRef.current = rows;
-  const choose = (p, item) => { setRows(null); setQ(''); seq.current++; onPick(p, item); setTimeout(() => { try { inp.current && inp.current.focus(); } catch (e) { } }, 30); };
+  const choose = (p, item) => { setRows(null); setSers([]); setQ(''); seq.current++; onPick(p, item); setTimeout(() => { try { inp.current && inp.current.focus(); } catch (e) { } }, 30); };
+  const pickSer = async it => { try { const sc = await api('scan', { code: it.serial || it.itemId }, { loader: false }); if (sc && sc.product) choose(Object.assign({}, sc.product, { available: sc.product.stock.available }), sc.item); } catch (er) { toast(er.message, 'bad'); } };
   autoPick.current = sc => choose(Object.assign({}, sc.product, { available: sc.product.stock.available }), sc.item);
   /* barcode gun: Enter -> input is cleared and focused at once, so the next scan can start while this one is looked up */
   const onKey = async e => {
@@ -221,6 +226,8 @@ export function ProductPicker({ onPick, placeholder, autoFocus }) {
       if (r.kind === 'UNKNOWN') {
         const f = await api('prod.quick', { q: code }, { loader: false }).catch(() => []);
         if (f && f.length === 1) return onPick(f[0], null);
+        const sl = await api('serial.list', { q: code, status: 'Available', size: 5 }, { loader: false }).catch(() => null);
+        if (sl && sl.rows && sl.rows.length === 1) { const s2 = await api('scan', { code: sl.rows[0].serial || sl.rows[0].itemId }, { loader: false }); if (s2 && s2.product) return onPick(Object.assign({}, s2.product, { available: s2.product.stock.available }), s2.item); }
         return toast('Not found: ' + code, 'bad');
       }
       onPick(Object.assign({}, r.product, { available: r.product.stock.available }), r.item);
@@ -230,12 +237,15 @@ export function ProductPicker({ onPick, placeholder, autoFocus }) {
     <TextField fullWidth size="small" autoFocus={autoFocus} inputRef={inp} value={q} placeholder={placeholder || LT('search')} autoComplete="off"
       InputProps={{ startAdornment: <InputAdornment position="start"><SearchIcon fontSize="small" /></InputAdornment> }}
       onChange={e => { const v = e.target.value; setQ(v); run(v.trim(), ++seq.current); }} onKeyDown={onKey} />
-    <Popper open={!!rows} anchorEl={anchor.current} placement="bottom-start" style={{ zIndex: 2000, width: anchor.current ? anchor.current.offsetWidth : 300 }}>
+    <Popper open={!!rows || sers.length > 0} anchorEl={anchor.current} placement="bottom-start" style={{ zIndex: 2000, width: anchor.current ? anchor.current.offsetWidth : 300 }}>
       <Paper elevation={6} sx={{ maxHeight: 360, overflow: 'auto' }}>
-        <List dense>{rows && rows.length ? rows.map(p => <ListItemButton key={p.ProductID} onClick={() => choose(p, null)}>
+        <List dense>{sers.map(it => <ListItemButton key={it.itemId} onClick={() => pickSer(it)}>
+          <ListItemText primary={<b>{it.productName}</b>} secondary={`Serial: ${it.serial || it.itemId}`} />
+          <Chip size="small" color="info" label="serial" />
+        </ListItemButton>)}{rows && rows.length ? rows.map(p => <ListItemButton key={p.ProductID} onClick={() => choose(p, null)}>
           <ListItemText primary={<b>{p.Name}</b>} secondary={`${p.Category} · ${p.Brand} ${p.Model}`} />
           <Chip size="small" color={p.available > 0 ? 'success' : 'error'} label={nf(p.available)} />
-        </ListItemButton>) : <ListItemButton disabled><ListItemText primary="No product found" /></ListItemButton>}</List>
+        </ListItemButton>) : (sers.length ? null : <ListItemButton disabled><ListItemText primary="No product found" /></ListItemButton>)}</List>
       </Paper>
     </Popper>
   </Box></ClickAwayListener>;
