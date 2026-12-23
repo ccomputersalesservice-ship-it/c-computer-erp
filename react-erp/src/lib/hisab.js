@@ -8,7 +8,7 @@ const STOP = /^(Total qty|Generated using|Page \d|Net Payable|Basic Amount|Bank 
 
 export function hisabParse(pages) {
   const all = [].concat(...(pages || [])).map(s => String(s || ''));
-  const out = { invoiceNo: '', date: '', customer: { name: '', address: '', gstin: '' }, gst: false, lines: [] };
+  const out = { invoiceNo: '', date: '', customer: { name: '', address: '', gstin: '', mobile: '' }, gst: false, lines: [] };
   let cur = null, inTable = false, billTo = -1;
   const close = () => { if (cur) { finish(cur); out.lines.push(cur); } cur = null; };
   all.forEach((raw, i) => {
@@ -18,9 +18,13 @@ export function hisabParse(pages) {
     if (!out.date && (m = s.match(/Date\s*:?\s*(\d{1,2}[\s\-\/][A-Za-z]{3,9}[\s\-\/]\d{4}|\d{1,2}[\-\/]\d{1,2}[\-\/]\d{2,4})/i))) out.date = m[1];
     if (billTo < 0 && (m = s.match(/Bill\s*To\s*:?\s*(.*)/i))) { billTo = i; const n0 = (m[1].split(/\s{2,}/)[0] || '').trim(); out.customer.name = /^(Invoice|Tax Invoice)?$/i.test(n0) ? '' : n0; return; }
     if (billTo >= 0 && !out.customer.name && !inTable && left && !/^(Invoice|Number|Date|GSTIN)\b/i.test(left)) { out.customer.name = left.trim(); billTo = i; return; }
+    if (billTo >= 0 && !inTable && !out.customer.mobile && !/\b(Invoice|Date)\s*(No|Number)?\s*:/i.test(s)) {
+      const nm = s.match(/(?:Mo(?:b(?:ile)?)?\.?(?:\s*No\.?)?|Ph(?:one)?|Contact|Cell)\s*[:\-.]?\s*(?:\+?91[\s-]?)?([6-9]\d{4}[\s-]?\d{5})\b/i) || (i - billTo <= 10 && s.replace(/GSTIN\s*:?\s*\w+/ig, '').match(/(?:^|[^\d])([6-9]\d{9})(?!\d)/));
+      if (nm) out.customer.mobile = nm[1].replace(/\D/g, '');
+    }
     if (billTo >= 0 && !inTable && !out.customer.gstin) {
       if ((m = s.match(/GSTIN\s*:?\s*([0-9]{2}[A-Z0-9]{13})/i))) { out.customer.gstin = m[1].toUpperCase(); return; }
-      if (i - billTo <= 4 && left && !/^(Invoice|Number|Date)\b/i.test(left)) out.customer.address = (out.customer.address ? out.customer.address + ', ' : '') + left.replace(/,\s*$/, '');
+      if (i - billTo <= 4 && left && !/^(Invoice|Number|Date|Mo|Mob|Mobile|Phone|Item)\b/i.test(left)) out.customer.address = (out.customer.address ? out.customer.address + ', ' : '') + left.replace(/,\s*$/, '');
     }
     if (/\bItem\b.*\bQty\b.*\bRate\b/i.test(s)) { inTable = true; return; }
     if (/\b[CS]GST\b|\bIGST\b|\(\s*(5|12|18|28)\s*%\s*\)/.test(s)) out.gst = true;
