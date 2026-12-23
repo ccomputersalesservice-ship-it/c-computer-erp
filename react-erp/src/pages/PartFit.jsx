@@ -55,7 +55,7 @@ export default function PartFit() {
     const c = document.createElement('canvas'); c.width = v.videoWidth; c.height = v.videoHeight; c.getContext('2d').drawImage(v, 0, 0); st.getTracks().forEach(t => t.stop());
     const blob = await new Promise(r => c.toBlob(r, 'image/png')); await useFile(new File([blob], 'screen.png', { type: 'image/png' }));
   } catch (e) { toast('Screenshot lidho nahi. Upload ke Paste vaapro.', 'bad'); } };
-  const uploadPhoto = async () => { const files = await pickFile(false, 'image/*', true); for (const file of (files || [])) await useFile(file); };
+  const uploadPhoto = async () => { const files = await pickFile(false, 'image/*', true); for (const file of (files || [])) { await useFile(file); await new Promise(r => setTimeout(r, 80)); } };
   useEffect(() => {
     const c = f.code.trim(); if (c.length < 4) { if (f.pname) set({ pname: '' }); return; }
     let on = true; const t = setTimeout(() => { api('scan', { code: c }, { loader: false }).then(r => on && set({ pname: r && r.product ? r.product.Name : 'Stock ma nathi (navo serial)' })).catch(() => { }); }, 400);

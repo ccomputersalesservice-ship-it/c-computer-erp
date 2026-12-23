@@ -252,14 +252,18 @@ export function pickCode(res) { const v = (res || []).map(rawOf).filter(Boolean)
 export async function barcodeFromImage(src) {
   const img = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = src; }).catch(() => null);
   if (!img) return '';
-  let fallback = '';
+  const small = typeof navigator !== 'undefined' && /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent || ''), yieldUi = () => new Promise(r => setTimeout(r, 0));
+  let fallback = '', extra = 0;
   for (const forceZ of ('BarcodeDetector' in window) ? [false, true] : [true]) {
     let det; try { det = await scDetector(forceZ); } catch (e) { continue; }
-    for (const deg of [0, 90, 270, 180, 25, -25, 35, -35, 15, -15, 45, -45, 10, -10]) {
-      const up = Math.min(4, Math.max(1, 1000 / Math.max(1, img.naturalWidth))), rad = deg * Math.PI / 180, cs = Math.abs(Math.cos(rad)), sn = Math.abs(Math.sin(rad)), w = Math.round(img.naturalWidth * up), h = Math.round(img.naturalHeight * up);
+    /* phone: fewer angles + smaller pictures so the screen does not freeze when many photos are added together */
+    for (const deg of (small ? [0, 90, 270, 180, 25, -25, 15, -15] : [0, 90, 270, 180, 25, -25, 35, -35, 15, -15, 45, -45, 10, -10])) {
+      const cap = Math.min(1, (small ? 900 : 1400) / Math.max(img.naturalWidth, img.naturalHeight)), up = Math.min(4, Math.max(1, 1000 / Math.max(1, img.naturalWidth))) * cap, rad = deg * Math.PI / 180, cs = Math.abs(Math.cos(rad)), sn = Math.abs(Math.sin(rad)), w = Math.round(img.naturalWidth * up), h = Math.round(img.naturalHeight * up);
       const c = document.createElement('canvas'); c.width = Math.round(w * cs + h * sn); c.height = Math.round(w * sn + h * cs); const x = c.getContext('2d');
       x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.translate(c.width / 2, c.height / 2); x.rotate(rad); x.imageSmoothingQuality = 'high'; x.drawImage(img, -w / 2, -h / 2, w, h);
       try { const res = await det.detect(c), p = pickCode(res); if (p && OWN_SN.test(p)) return p.toUpperCase(); if (p && !fallback) fallback = p; } catch (e) { }
+      c.width = c.height = 0; await yieldUi();
+      if (fallback && ++extra >= 3) return fallback; /* some code found: do not keep hunting forever */
     }
   }
   return fallback;
