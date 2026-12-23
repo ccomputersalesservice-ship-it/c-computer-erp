@@ -61,6 +61,7 @@ function SalesList() {
 function OrderForm({ params }) {
   const RID = useRef(rid());
   const [c, setC] = useState({ mobile: '', name: '', address: '', id: null }), [found, setFound] = useState(null);
+  const cRef = useRef(c); cRef.current = c;
   const [lines, setLines] = useState([]), [st, setSt] = useState('Reserved'), [note, setNote] = useState(''), [, setN] = useState(0), [hb, setHb] = useState(null);
   const linesRef = useRef(lines); linesRef.current = lines;
   /* a new ERP version must not reload the page while a bill is half made */
@@ -81,7 +82,9 @@ function OrderForm({ params }) {
     }
   };
   useEffect(() => { if (params.productId) { const pid = params.productId, it = params.itemId; params.productId = ''; params.itemId = ''; api('prod.get', { id: pid }).then(p => addLine({ ProductID: p.ProductID, Name: p.Name, TrackingType: p.TrackingType, SellPrice: p.SellPrice }, it ? { itemId: it } : null)).catch(() => { }); } }, []);
-  const mobSearch = useDebounced(async v => { const d = v.replace(/\D/g, ''); if (d.length < 4) return setFound(null); try { setFound(await api('cust.search', { q: d })); } catch (e) { } });
+  const mobSearch = useDebounced(async v => { const t = String(v || '').trim(), d = t.replace(/\D/g, ''), isNum = /^[\d\s+\-]+$/.test(t); if ((isNum ? d.length < 4 : t.length < 2)) return setFound(null); try { const r = await api('cust.search', { q: isNum ? d : t }, { loader: false }); setFound(r);
+    /* full 10-digit mobile that belongs to exactly one old customer: fill name + address by itself */
+    if (isNum && d.length >= 10 && r && r.length === 1 && String(r[0].mobile || '').replace(/\D/g, '').slice(-10) === d.slice(-10) && !cRef.current.id) { setC({ id: r[0].id, mobile: r[0].mobile, name: r[0].name, address: r[0].address || '' }); setFound(null); } } catch (e) { } });
   const upd = (i, k, v) => setLines(ls => ls.map((l, j) => j === i ? { ...l, [k]: v } : l));
   const photo = async i => {
     const l = lines[i]; const fs = await pickFiles(true); if (!fs.length) return;
@@ -160,7 +163,7 @@ function OrderForm({ params }) {
       <Typography variant="h6" fontWeight={800} sx={{ mb: 1 }}>{LI('customers')}</Typography>
       <Stack direction={{ xs: 'column', sm: 'row' }} gap={2}>
         <TextField fullWidth label={LT('mobile') + ' *'} placeholder="10 digit mobile" inputProps={{ inputMode: 'numeric', maxLength: 13 }} value={c.mobile} onChange={e => { setC({ ...c, mobile: e.target.value }); mobSearch(e.target.value); }} />
-        <TextField fullWidth label={LT('name') + ' *'} value={c.name} onChange={e => setC({ ...c, name: e.target.value })} />
+        <TextField fullWidth label={LT('name') + ' *'} value={c.name} onChange={e => { setC({ ...c, name: e.target.value }); if (!c.id) mobSearch(e.target.value); }} />
         <TextField fullWidth label={LT('address')} value={c.address} onChange={e => setC({ ...c, address: e.target.value })} />
       </Stack>
       <Stack direction="row" gap={1} flexWrap="wrap" sx={{ mt: 1 }}>{c.id ? <Chip color="success" label={'✓ ' + c.id} /> : found && found.map(x => <Button key={x.id} size="small" variant="outlined" onClick={() => { setC({ id: x.id, mobile: x.mobile, name: x.name, address: x.address || '' }); setFound(null); }}>{x.name} · {x.mobile}</Button>)}</Stack>
