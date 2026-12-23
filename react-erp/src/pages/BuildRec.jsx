@@ -282,16 +282,20 @@ function SerialField({ v, k, label }) {
 }
 /* read the manufacturer serial (barcode) from the saved part photos and fill it in; old state stays in history */
 async function brReadSerials(b, parts, parent) {
-  const found = [], miss = [];
-  await work(async () => {
-    for (const x of parts) {
-      try {
-        const du = await api('brec.photo', { partId: x.partId }, { loader: false });
-        const code = String(await barcodeFromImage(du) || '').trim().toUpperCase().replace(/\s+/g, '');
-        if (code && code.length >= 4 && !/^HTTPS?:/.test(code)) found.push({ x, code, du }); else miss.push(x.part);
-      } catch (e) { miss.push(x.part); }
-    }
-  });
+  const found = [], miss = [], P = { n: 0, t: parts.length, name: 'Photo laavu chhu…' }, subs = new Set(), closeRef = {};
+  const tick = o => { Object.assign(P, o); subs.forEach(f => f({ ...P })); };
+  openDialog('Photo thi serial vanchu chhu…', close => { closeRef.c = close; const Body = () => { const [p, setP] = useState({ ...P }); useEffect(() => { subs.add(setP); return () => subs.delete(setP); }, []); return <Stack gap={1.2} alignItems="center" sx={{ py: 2 }}><Loading /><b>{p.n} / {p.t} part vanchya</b><small>{p.name}</small><small style={{ color: '#64748b' }}>Thodi vaar lage chhe, bandh na karo.</small></Stack>; }; return <Body />; }, { maxWidth: 'xs' });
+  /* all photos are fetched together, then read one by one (each part max 15 s) */
+  const pics = await Promise.all(parts.map(x => api('brec.photo', { partId: x.partId }, { loader: false }).catch(() => null)));
+  for (let i = 0; i < parts.length; i++) {
+    const x = parts[i]; tick({ n: i, name: x.part });
+    try {
+      const du = pics[i]; if (!du) { miss.push(x.part); continue; }
+      const code = String(await Promise.race([barcodeFromImage(du), new Promise(r => setTimeout(() => r(''), 15000))]) || '').trim().toUpperCase().replace(/\s+/g, '');
+      if (code && code.length >= 4 && !/^HTTPS?:/.test(code)) found.push({ x, code, du }); else miss.push(x.part);
+    } catch (e) { miss.push(x.part); }
+  }
+  tick({ n: parts.length, name: 'Puru thayu' }); try { closeRef.c && closeRef.c(); } catch (e) { }
   if (!found.length) return toast('Photo ma barcode vanchay nahi (' + miss.join(', ') + '). ✎ Serial thi hath thi lakho.', 'bad');
   const sel = {}; found.forEach(f => { sel[f.x.partId] = true; });
   openDialog('Photo thi malya serial', close => { const Body = () => { const [, bump] = useState(0); return <Stack gap={1}>
