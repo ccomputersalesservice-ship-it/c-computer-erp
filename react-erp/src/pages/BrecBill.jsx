@@ -25,6 +25,11 @@ function splitTotal(rows, total) {
   rows.forEach((r, i) => { const p = Math.round(T * ws[i] / sw); r.price = String(p); used += p; if (ws[i] > ws[big]) big = i; });
   rows[big].price = String(+rows[big].price + (T - used));
 }
+async function showPhoto(r) {
+  let src = r.thumb;
+  if (r.photoId) { try { src = (await api('brec.photo', { partId: r.photoId }, { loader: true })) || src; } catch (e) { toast('Moti photo na khuli, nani batavu chhu', 'bad'); } }
+  openDialog(r.part + (r.serial ? ' · ' + r.serial : ''), () => <Box sx={{ textAlign: 'center' }}><img src={src} alt="" style={{ maxWidth: '100%', maxHeight: '75vh', borderRadius: 8 }} /></Box>, { maxWidth: 'md', actions: close => <Button onClick={close}>Bandh</Button> });
+}
 export function openBrecBill(b) {
   /* one line per active part; if a part has no photo, use the photo of its old (replaced) part with the same name */
   const rows = b.parts.filter(x => !SKIP.test(String(x.part || '').trim())).map(x => {
@@ -69,7 +74,7 @@ export function openBrecBill(b) {
       {busyN > 0 && <Alert severity="warning">AI photo vanche che… {rows.length - busyN}/{rows.length}</Alert>}
       {rows.map((r, i) => <Paper key={i} variant="outlined" sx={{ p: 1.2, borderColor: r.msg ? '#f59e0b' : '#e5e7eb' }}>
         <Stack direction="row" gap={1.2} alignItems="flex-start">
-          {r.thumb ? <img src={r.thumb} alt="" style={{ width: 56, height: 56, objectFit: 'cover', borderRadius: 8, flexShrink: 0 }} /> : <Box sx={{ width: 56 }} />}
+          {r.thumb ? <img src={r.thumb} alt="" title="Moti photo jova dabavo" onClick={() => showPhoto(r)} style={{ width: 56, height: 56, objectFit: 'cover', borderRadius: 8, flexShrink: 0, cursor: 'zoom-in' }} /> : <Box sx={{ width: 56 }} />}
           <Box sx={{ flex: 1 }}>
             <Typography fontWeight={800}>{r.part} {r.state === 'read' && <small style={{ color: '#64748b' }}>· AI vanche che…</small>}</Typography>
             {r.msg && <Typography variant="caption" color="warning.main">{r.msg}</Typography>}
