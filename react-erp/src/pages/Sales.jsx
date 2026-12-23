@@ -124,7 +124,7 @@ function OrderForm({ params }) {
       toast(out.length + ' item bharya' + (miss.length ? '. Aa nathi malya, jate umero: ' + miss.join(', ') : '. Badhu check karo ane Save karo.'), miss.length ? 'bad' : 'ok');
     } catch (e) { toast(e.message || 'Error', 'bad'); } finally { busy(false); }
   };
-  const save = () => work(async () => {
+  const save = (mode) => { let pw = null; if (mode === 'print') { try { pw = window.open('', '_blank'); } catch (e) { } } return work(async () => {
     const body = { customerId: c.id && c.name ? c.id : undefined, customer: { name: c.name, mobile: c.mobile, address: c.address }, status: st, note, lines: lines.map(l => ({ productId: l.productId, qty: +l.qty, itemId: l.itemId || undefined, unitPrice: l.price === '' ? undefined : +l.price })) };
     if (!lines.length) throw new Error('Add at least one product.');
     const r = await api('ord.create', body, { rid: RID.current }); RID.current = rid(); S.thumbs = {};
@@ -141,7 +141,14 @@ function OrderForm({ params }) {
       } catch (e) { sm = ' (Serial save na thayo: ' + (e.message || '') + ' - Order ma ✎ Serial thi nakho)'; }
     }
     toast('Order ' + r.orderId + ' saved' + sm, sm ? 'bad' : 'ok'); go('sales');
-  });
+    if (mode && r && r.orderId) {
+      try {
+        const o = await api('ord.get', { id: r.orderId }, { loader: false });
+        if (mode === 'print') { if (pw) { pw.document.open(); pw.document.write(invoiceHtml(o)); pw.document.close(); } else printInvoice(o); }
+        else await docPdfWa(invoiceHtml(o), ((o.customer || {}).name ? o.customer.name + ' - ' : '') + 'Invoice ' + o.orderId, (o.customer || {}).mobile, `Namaste ${(o.customer || {}).name || ''}, C COMPUTER thi tamaru bill (${o.orderId}) mokli chhe. Total ₹${Math.round(+o.total || 0)}. Aabhar! – C COMPUTER, 8160088439`);
+      } catch (e) { try { if (pw) pw.close(); } catch (e2) { } toast('Order save thayo. Bill mate order kholi ne Print / WhatsApp dabavo', 'bad'); openOrder(r.orderId); }
+    } else if (pw) { try { pw.close(); } catch (e) { } }
+  }); };
   const tot = (isAdmin() || isAcct()) ? LT('total') + ': ' + inr(lines.reduce((a, l) => a + (+l.qty || 0) * (+l.price || 0), 0)) : 'Products: ' + lines.length + ' · Accounts will add the price';
   return <Box>
     <PageHead title={LI('neworder')}>{(isAdmin() || isAcct()) && <Button variant="contained" color="success" onClick={hisabBill} sx={{ mr: 1 }}>📄 Hisab bill upload (PDF)</Button>}<Button variant="outlined" onClick={() => go('sales')}>{LT('cancel')}</Button></PageHead>
@@ -170,7 +177,7 @@ function OrderForm({ params }) {
     </CardContent></Card>
     <Card sx={{ mt: 2 }}><CardContent><Stack gap={2}>
       <Stack direction={{ xs: 'column', sm: 'row' }} gap={2}><TextField select fullWidth label={LT('status')} value={st} onChange={e => setSt(e.target.value)}><MenuItem value="Reserved">Reserved (hold stock now)</MenuItem><MenuItem value="Pending">Pending (no stock held yet)</MenuItem></TextField><TextField fullWidth label="Note" value={note} onChange={e => setNote(e.target.value)} /></Stack>
-      <Stack direction="row" alignItems="center" justifyContent="space-between" flexWrap="wrap" gap={1}><Typography variant="h6" fontWeight={800}>{tot}</Typography><Button variant="contained" color="success" size="large" startIcon={<SaveIcon />} onClick={save}>{LT('save')}</Button></Stack>
+      <Stack direction="row" alignItems="center" justifyContent="space-between" flexWrap="wrap" gap={1}><Typography variant="h6" fontWeight={800}>{tot}</Typography><Stack direction="row" gap={1} flexWrap="wrap">{seesPrice() && <><Button variant="contained" size="large" sx={{ bgcolor: '#16a34a' }} onClick={() => save('wa')}>📲 Save + WhatsApp</Button><Button variant="contained" size="large" sx={{ bgcolor: '#0b1f4b', color: '#f5b800' }} onClick={() => save('print')}>🖨 Save + Print</Button></>}<Button variant="contained" color="success" size="large" startIcon={<SaveIcon />} onClick={() => save()}>{LT('save')}</Button></Stack></Stack>
     </Stack></CardContent></Card>
   </Box>;
 }
