@@ -474,3 +474,17 @@ function Serial_edit_(ctx, p) {
   audit_(ctx, 'SERIAL_EDIT', 'ITEM', id, (old || '-') + ' -> ' + ns);
   return { itemId: id, serial: ns, old: old };
 }
+
+/* delete (clear) the manufacturer serial of one piece: ItemID, stock and sticker stay; old serial is kept in the audit log. Admin only, Available pieces only. */
+function Serial_clear_(ctx, p) {
+  must_(ctx.role === 'ADMIN', 'Only Admin can delete a serial number.');
+  var id = str_(p.itemId), it = idx_('SERIAL_REGISTER', 'ItemID')[id];
+  must_(it && it.Status !== 'Deleted', 'Item not found.');
+  must_(it.Status === 'Available', 'Aa piece Available nathi (' + it.Status + '), etle serial delete nahi thay.');
+  var old = it.MfrSerial || '';
+  must_(old, 'Aa piece par delete karva jevo serial nathi.');
+  it.MfrSerial = ''; it.UpdatedAt = now_(); save_('SERIAL_REGISTER', it);
+  G.sm = null;
+  audit_(ctx, 'SERIAL_CLEAR', 'ITEM', id, old + ' -> (khali)');
+  return { itemId: id, old: old };
+}

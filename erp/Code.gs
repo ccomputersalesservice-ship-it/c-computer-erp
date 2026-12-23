@@ -191,6 +191,7 @@ function routes_() {
     'serial.list':    { r: 'USER',   f: Serial_list_ },
     'serial.item':    { r: 'USER',   f: Serial_item_ },
     'serial.edit':    { r: 'ADMIN',  w: true, f: Serial_edit_ },
+    'serial.clear':   { r: 'ADMIN',  w: true, f: Serial_clear_ },
     'serial.free':    { r: 'USER',   f: Serial_free_ },
     'pur.list':       { r: 'USER',   f: Pur_list_ },
     'pur.get':        { r: 'USER',   f: Pur_get_ },
