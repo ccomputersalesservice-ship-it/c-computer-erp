@@ -35,7 +35,7 @@ export default function PartFit() {
     const code = await barcodeFromImage(img);
     if (!code) {
       /* barcode too small/blurry: read the printed serial text instead (free Google text reader), the staff only has to check it */
-      let tok = ''; try { const r = await api('serial.photo', { dataUrl: img, productId: '' }, { rid: rid() }); const t = (r.tokens || []).filter(x => x.replace(/[^A-Z0-9]/g, '').length >= 8 && !/^[A-Z]-?\d{2}-/.test(x)); tok = t.sort((a, b) => b.length - a.length)[0] || ''; } catch (e) { tok = ''; }
+      let tok = ''; try { const r = await api('serial.photo', { dataUrl: img, productId: '' }, { rid: rid() }); const t = (r.tokens || []).filter(x => x.replace(/[^A-Z0-9]/g, '').length >= 8 && !/^[A-Z]-?\d{2}-/.test(x)); tok = t.filter(x => !/^(https?:|www\.)/i.test(x)).sort((a, b) => (/^[A-Z]{2,3}\d{6}-[A-Z0-9]{4,6}$/i.test(b) ? 1 : 0) - (/^[A-Z]{2,3}\d{6}-[A-Z0-9]{4,6}$/i.test(a) ? 1 : 0) || b.length - a.length)[0] || ''; } catch (e) { tok = ''; }
       set({ photo: img, thumb: th, code: tok || f.code });
       if (tok) toast('📖 Photo ma lakhelo serial vanchyo: ' + tok + ' — barabar chhe ke check karo, pachhi ➕ dabavo.', 'ok');
       else toast('Photo mathi serial vanchayo nahi. Nazik thi saaf photo lo ke serial haathe lakho, pachhi ➕ dabavo.', 'bad');

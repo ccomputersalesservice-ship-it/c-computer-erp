@@ -245,19 +245,24 @@ async function scDetector(forceZ) {
   };
 }
 /* read a barcode from a saved photo (straight, then turned 90 / 270 / 180 degrees). Returns the text or ''. */
+/* our own stock sticker (e.g. CC261209-F22AJ) beats supplier codes; web links (QR on the carton) are never a serial */
+const OWN_SN = /^[A-Z]{2,3}\d{6}-[A-Z0-9]{4,6}$/i, IS_URL = /^(https?:|www\.)|\.(com|me|in)\//i;
+const rawOf = r => String((r && r.rawValue) || '').trim();
+export function pickCode(res) { const v = (res || []).map(rawOf).filter(Boolean); return v.find(x => OWN_SN.test(x)) || v.find(x => !IS_URL.test(x)) || ''; }
 export async function barcodeFromImage(src) {
   const img = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = src; }).catch(() => null);
   if (!img) return '';
+  let fallback = '';
   for (const forceZ of ('BarcodeDetector' in window) ? [false, true] : [true]) {
     let det; try { det = await scDetector(forceZ); } catch (e) { continue; }
     for (const deg of [0, 90, 270, 180, 25, -25, 35, -35, 15, -15, 45, -45, 10, -10]) {
       const up = Math.min(4, Math.max(1, 1000 / Math.max(1, img.naturalWidth))), rad = deg * Math.PI / 180, cs = Math.abs(Math.cos(rad)), sn = Math.abs(Math.sin(rad)), w = Math.round(img.naturalWidth * up), h = Math.round(img.naturalHeight * up);
       const c = document.createElement('canvas'); c.width = Math.round(w * cs + h * sn); c.height = Math.round(w * sn + h * cs); const x = c.getContext('2d');
       x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.translate(c.width / 2, c.height / 2); x.rotate(rad); x.imageSmoothingQuality = 'high'; x.drawImage(img, -w / 2, -h / 2, w, h);
-      try { const res = await det.detect(c); if (res && res[0] && res[0].rawValue) return String(res[0].rawValue).trim(); } catch (e) { }
+      try { const res = await det.detect(c), p = pickCode(res); if (p && OWN_SN.test(p)) return p.toUpperCase(); if (p && !fallback) fallback = p; } catch (e) { }
     }
   }
-  return '';
+  return fallback;
 }
 function ScannerBody({ close, onCode, onPhoto }) {
   const [v, setV] = useState(''), [msg, setMsg] = useState(null), [cam, setCam] = useState(false);
@@ -273,18 +278,18 @@ function ScannerBody({ close, onCode, onPhoto }) {
       setCam(true); setMsg('Hold the barcode inside the picture.');
       setTimeout(async () => {
         const el = vid.current; if (!el) return; el.srcObject = stream.current; await el.play();
-        timer.current = setInterval(async () => { try { const r = await det.detect(el); if (r.length) fin(r[0].rawValue); } catch (e) { } }, 350);
+        timer.current = setInterval(async () => { try { const r = await det.detect(el), p = pickCode(r); if (p) fin(p); } catch (e) { } }, 350);
       }, 50);
       return;
     } catch (e) { stop(); }
     setMsg('Live camera is blocked here, so take a clear photo of the barcode.');
     const f = await pickFile(true); if (!f) return;
-    try { const bmp = await createImageBitmap(f); const r = await det.detect(bmp); if (r.length) fin(r[0].rawValue); else setMsg('Barcode not found in photo. Move closer and try again, or type it.'); }
+    try { const bmp = await createImageBitmap(f); const r = await det.detect(bmp), p = pickCode(r); if (p) fin(p); else setMsg('Barcode not found in photo. Move closer and try again, or type it.'); }
     catch (e) { setMsg('Could not read the photo. Type the number instead.'); }
   };
   const takePhoto = async () => {
     const f = await pickFile(true); if (!f) return;
-    try { const det = await scDetector(), bmp = await createImageBitmap(f), r = await det.detect(bmp); if (r.length) return fin(r[0].rawValue); } catch (e) { }
+    try { const det = await scDetector(), bmp = await createImageBitmap(f), r = await det.detect(bmp), p = pickCode(r); if (p) return fin(p); } catch (e) { }
     stop(); close(); onPhoto(f);
   };
   return <Box sx={{ textAlign: 'center' }}>
