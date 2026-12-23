@@ -1,6 +1,8 @@
 /* ================= POS – photo based quick order (same logic as the live ERP JS_POS.html) ================= */
 import { offlineBillHtml, printHtml } from '../lib/offbill.js';
-import { supaOn, prodListDb, serialFindDb } from '../lib/supa.js';
+import { supaOn, prodListDb, serialFindDb, serialAllDb } from '../lib/supa.js';
+import { kvGet, kvPut } from '../lib/offline.js';
+import { serKey } from '../lib/hisab.js';
 import React, { useEffect, useRef, useState } from 'react';
 import { ThemeProvider, createTheme } from '@mui/material';
 import { Box, Button, Checkbox, FormControlLabel, IconButton, MenuItem, Paper, Select, Stack, TextField, Typography, Chip, Tabs, Tab, useMediaQuery, Divider, Alert } from '@mui/material';
@@ -10,7 +12,7 @@ import { LOGO, api, S, inr, nf, isAdmin, rid, toast, work, store, debounce, slee
 import { Skel, Thumb, openDialog, openScanner, Empty, confirmBox, promptBox } from '../lib/ui.jsx';
 import { go } from '../lib/nav.js';
 import { openOrder } from './Sales.jsx';
-import { DOCS } from '../docs/invoice.jsx';
+import { DOCS, invoiceHtml, printInvoice, docPdfWa } from '../docs/invoice.jsx';
 
 export const POS = { free: {}, cat: 'all', q: '', brand: '', stock: '', sort: 'pop', view: 'grid', prods: null, price: {}, cart: [], cust: null, pay: 'Cash', disc: 0, gst: false, mode: 'walkin', fav: {}, loading: false, step: 'shop' };
 try { POS.fav = JSON.parse(store.lget('pos_fav') || '{}'); } catch (e) { }
@@ -105,16 +107,111 @@ async function posFindItem(code) {
   try { const r = await api('scan', { code }, { loader: false }); if (r.kind === 'ITEM' && r.item) return { item: r.item }; if (r.kind === 'PRODUCT' && r.product) return { pid: r.product.ProductID }; } catch (e) { }
   return null;
 }
-/* scanner gun / camera: product barcode -> product, serial -> that exact piece */
+/* ---------- serial list kept on this phone / PC, so a scan shows the piece at once, also with no internet ---------- */
+const SC = { rows: null, map: null, at: 0, busy: false };
+function scIndex(rows) {
+  const m = {};
+  rows.forEach(r => [r.serial, r.barcode, r.itemId].forEach(v => { const k = serKey(v); if (k && (!m[k] || (m[k].status !== 'Available' && r.status === 'Available'))) m[k] = r; }));
+  return m;
+}
+async function scLoad(force) {
+  if (!SC.rows) { const v = await kvGet('pos_serials'); if (v && v.rows) { SC.rows = v.rows; SC.at = v.at || 0; SC.map = scIndex(v.rows); } }
+  if (SC.busy || (!force && Date.now() - SC.at < 5 * 60 * 1000) || navigator.onLine === false || !supaOn()) return;
+  SC.busy = true;
+  try {
+    const rows = (await serialAllDb()).map(r => ({ itemId: r.itemId, serial: r.serial || '', barcode: r.barcode || '', productId: r.productId, status: r.status, orderId: r.orderId || '' }));
+    if (rows.length) { SC.rows = rows; SC.map = scIndex(rows); SC.at = Date.now(); kvPut('pos_serials', { at: SC.at, rows }); }
+  } catch (e) { } finally { SC.busy = false; }
+}
+function scFind(code) {
+  if (!SC.map) return null;
+  const c = String(code || '').trim(), C = c.toUpperCase();
+  let m = C.match(/^CC-ITM-(\d+)$/); if (m) return SC.map[serKey('CC-ITM-' + String(+m[1]).padStart(5, '0'))] || null;
+  if (/^90\d{8}$/.test(c)) { const r = SC.map[serKey('CC-ITM-' + String(+c.slice(2)).padStart(5, '0'))]; if (r) return r; }
+  return SC.map[serKey(c)] || null;
+}
+function scMark(ids, status, orderId) {
+  if (!SC.rows || !ids.length) return;
+  SC.rows.forEach(r => { if (ids.indexOf(r.itemId) >= 0) { r.status = status; if (orderId) r.orderId = orderId; } });
+  SC.map = scIndex(SC.rows); kvPut('pos_serials', { at: SC.at, rows: SC.rows });
+}
+/* one scanned / typed code -> what it is (product barcode, a stock piece, or nothing) */
+async function posResolve(code0) {
+  const code = String(code0 || '').trim(), c = code.toLowerCase();
+  const prodOf = id => POS.prods.find(p => p.ProductID === id) || null;
+  const hit = POS.prods.find(p => [p.Barcode, p.SKU].some(x => x && String(x).toLowerCase() === c));
+  if (hit) return { code, kind: 'prod', prod: hit };
+  const loc = scFind(code);
+  if (loc) return { code, kind: 'item', it: loc, prod: prodOf(loc.productId), local: true };
+  if (navigator.onLine === false) return { code, kind: 'none', off: true };
+  const f = await posFindItem(code);
+  if (f && f.item) return { code, kind: 'item', it: f.item, prod: prodOf(f.item.productId) };
+  if (f && f.pid && prodOf(f.pid)) return { code, kind: 'prod', prod: prodOf(f.pid) };
+  return { code, kind: 'none' };
+}
+function posRowOk(r) {
+  if (r.kind === 'prod') return { ok: true };
+  if (r.kind === 'none') return { ok: false, why: r.off ? 'Internet nathi ane aa serial aa phone/PC ni yaadi ma nathi.' : 'ERP ma aa serial ke barcode nathi. Purchase ma chadavyo chhe ke nahi te tapaso.' };
+  if (!r.prod) return { ok: false, why: 'Aa piece nu product POS ma nathi (product band hoy shake).' };
+  if (POS.cart.some(l => l.item === r.it.itemId)) return { ok: false, why: 'Aa serial yaadi ma pehla thi chhe.' };
+  if (r.it.status && r.it.status !== 'Available') return { ok: false, why: (ST_GU[r.it.status] || ('Status: ' + r.it.status)) + (r.it.orderId ? ' (' + r.it.orderId + ')' : '') };
+  return { ok: true };
+}
+/* the scan check screen: serial shown big, staff press OK, only then it goes in the list */
+export const SCANDLG = { cur: null };
+function ScanOK({ codes, A, close, cam }) {
+  const [rows, setRows] = useState(codes.map(code => ({ code, wait: true }))), [typed, setTyped] = useState('');
+  const look = async list => {
+    setRows(list.map(code => ({ code, wait: true })));
+    const out = await Promise.all(list.map(x => posResolve(x).catch(() => ({ code: x, kind: 'none' }))));
+    setRows(out);
+    /* a piece found in the phone/PC copy is checked again live, when there is internet */
+    out.forEach((r, i) => { if (r.local && navigator.onLine !== false) posFindItem(r.code).then(f => { if (f && f.item && f.item.itemId === r.it.itemId && f.item.status !== r.it.status) { setRows(rs => rs.map((x, j) => j === i ? { ...x, it: f.item, live: true } : x)); scMark([f.item.itemId], f.item.status, f.item.orderId); } }).catch(() => { }); });
+  };
+  useEffect(() => { look(codes); }, []);
+  const chk = rows.map(r => r.wait ? { ok: false, wait: true } : posRowOk(r)), good = rows.filter((r, i) => chk[i].ok), busy = chk.some(x => x.wait);
+  const ok = () => {
+    if (busy) return;
+    good.forEach(r => { if (r.kind === 'prod') A.add(r.prod.ProductID); else posAddItem(r.it, A); });
+    close(); if (cam && good.length) setTimeout(() => posCam(A), 300);
+  };
+  const again = () => { close(); if (cam || window.matchMedia('(pointer:coarse)').matches) posCam(A); else toast('Have fari scan karo'); };
+  SCANDLG.cur = { ok, busy };
+  useEffect(() => () => { if (SCANDLG.cur && SCANDLG.cur.ok === ok) SCANDLG.cur = null; });
+  const one = rows.length === 1;
+  return <Box>
+    <Stack gap={1.2}>{rows.map((r, i) => { const c = chk[i], p = r.prod; return <Paper key={i} variant="outlined" sx={{ p: one ? 2 : 1.2, borderWidth: 2, borderColor: c.wait ? LN : c.ok ? '#16a34a' : '#dc2626', bgcolor: c.wait ? '#fff' : c.ok ? '#f0fdf4' : '#fef2f2' }}>
+      <Typography sx={{ fontFamily: 'monospace', fontWeight: 900, fontSize: one ? { xs: 30, md: 40 } : 22, letterSpacing: 1, wordBreak: 'break-all', lineHeight: 1.15 }}>{(r.it && r.it.serial) || r.code}</Typography>
+      {r.it && r.it.serial && serKey(r.it.serial) !== serKey(r.code) && <Typography variant="caption" sx={{ display: 'block' }}>Scan karelu: {r.code}</Typography>}
+      {c.wait ? <Typography sx={{ mt: .5 }}>Shodhu chhu…</Typography> : <>
+        {p && <Typography sx={{ fontWeight: 800, fontSize: one ? 20 : 16, mt: .5 }}>{p.Name}</Typography>}
+        {p && <Stack direction="row" gap={1} flexWrap="wrap" sx={{ mt: .6 }}>
+          <Chip label={'Kimmat ' + inr(posPriceOf(p))} sx={{ fontWeight: 800, fontSize: one ? 16 : 13 }} />
+          <Chip color={posAvail(p) > 0 ? 'success' : 'error'} label={'Stock ' + posAvail(p)} sx={{ fontWeight: 800, fontSize: one ? 16 : 13 }} />
+          {r.local && !r.live && navigator.onLine === false && <Chip size="small" label="📴 Phone/PC ni yaadi mathi" />}
+        </Stack>}
+        <Typography sx={{ mt: .6, fontWeight: 700, color: c.ok ? '#15803d' : '#b91c1c' }}>{c.ok ? '✅ Barabar, OK dabavo' : '❌ ' + c.why}</Typography>
+      </>}
+    </Paper>; })}</Stack>
+    <Stack direction="row" gap={1} sx={{ mt: 1.5 }}>
+      <TextField fullWidth size="small" value={typed} onChange={e => setTyped(e.target.value)} placeholder="Serial haathe lakho (ek ke vadhare, comma thi)"
+        onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); const l = typed.split(/[,\n;]+/).map(x => x.trim()).filter(Boolean); if (l.length) { setTyped(''); look(l); } } }} />
+      <Button variant="outlined" onClick={() => { const l = typed.split(/[,\n;]+/).map(x => x.trim()).filter(Boolean); if (l.length) { setTyped(''); look(l); } }}>Shodho</Button>
+    </Stack>
+    <Stack direction={{ xs: 'column', sm: 'row' }} gap={1} sx={{ mt: 1.5 }}>
+      <Button autoFocus fullWidth size="large" variant="contained" disabled={busy || !good.length} onClick={ok} sx={{ background: GRN, fontWeight: 900, fontSize: 18, minHeight: 54 }}>✅ OK, yaadi ma umero{good.length > 1 ? ' (' + good.length + ')' : ''}</Button>
+      <Button fullWidth size="large" variant="outlined" onClick={again} sx={{ fontWeight: 800, minHeight: 54 }}>🔄 Fari scan</Button>
+      <Button size="large" color="inherit" onClick={close} sx={{ minHeight: 54 }}>Rad karo</Button>
+    </Stack>
+    <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1 }}>Gun hoy to Enter = OK. Bijo piece scan karo to aa OK thai ne biju khulshe.</Typography>
+  </Box>;
+}
+function posScanOK(codes, A, cam) { return openDialog('Scan tapaso', close => <ScanOK codes={codes} A={A} close={close} cam={cam} />, { maxWidth: 'sm', sticky: true }); }
+function posCam(A) { return openScanner(code => posScanOK([code], A, true), 'Barcode / Serial scan'); }
+/* scanner gun / camera / typed code: show the check screen first */
 async function posScanCode(code0, A) {
   const code = String(code0 || '').trim(); if (!code) return false;
-  const c = code.toLowerCase(), hit = POS.prods.find(p => [p.Barcode, p.SKU].some(x => x && String(x).toLowerCase() === c));
-  if (hit) { A.add(hit.ProductID); return true; }
-  const f = await posFindItem(code);
-  if (f && f.item) return posAddItem(f.item, A);
-  if (f && f.pid && POS.prods.some(p => p.ProductID === f.pid)) { A.add(f.pid); return true; }
-  posWarn('Code malyo nahi', '"' + code + '" ERP ma koi product ke serial nathi.\nPurchase ma aa serial chadavyo chhe ke nahi te tapaso.');
-  return false;
+  posScanOK([code], A, false); return true;
 }
 /* saved sets (full PC set etc.) – kept in this browser */
 function posSets() { try { return JSON.parse(localStorage.getItem('pos_sets') || '[]'); } catch (e) { return []; } }
@@ -166,6 +263,7 @@ function POSInner() {
   const re = () => setN(n => n + 1);
   const wide = useMediaQuery('(min-width:1000px)');
   useEffect(() => { if (!POS.prods) posLoad().then(() => setReady(true), e => setErr(e.message)); }, []);
+  useEffect(() => { scLoad(); const t = setInterval(() => scLoad(), 5 * 60 * 1000); return () => clearInterval(t); }, []);
   useEffect(() => { if (!ready) return; const ids = posFiltered().slice(0, 60).map(p => p.ProductID); if (!POS._pf) { POS._pf = 1; posPrices(ids, true).then(c => c && re()); } else posPrices(ids).then(c => c && re()); });
   useEffect(() => { // free serial lists for tracked lines
     const need = [...new Set(POS.cart.filter(l => l.track !== 'QTY' && !POS.free[l.id]).map(l => l.id))]; if (!need.length) return;
@@ -177,12 +275,21 @@ function POSInner() {
     const kd = e => {
       const t = e.target, tag = (t && t.tagName) || '';
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (t && t.isContentEditable)) { buf = ''; return; }
-      if (document.querySelector('.MuiDialog-root')) { buf = ''; return; }
+      const dlg = document.querySelectorAll('.MuiDialog-root').length;
+      if (dlg && !(dlg === 1 && SCANDLG.cur)) { buf = ''; return; }
       const now = Date.now(); if (now - last > 80) buf = ''; last = now;
-      if (e.key === 'Enter') { const code = buf; buf = ''; if (code.length >= 4 && Aref.current) { e.preventDefault(); posScanCode(code, Aref.current); } return; }
+      if (e.key === 'Enter') {
+        const code = buf; buf = '';
+        if (code.length >= 4 && Aref.current) {
+          e.preventDefault(); e.stopPropagation();
+          if (dlg && SCANDLG.cur) { const go2 = n => { const c = SCANDLG.cur; if (c && c.busy && n < 30) return setTimeout(() => go2(n + 1), 100); if (c) c.ok(); setTimeout(() => posScanCode(code, Aref.current), 250); }; go2(0); }
+          else posScanCode(code, Aref.current);
+        }
+        return;
+      }
       if (e.key && e.key.length === 1) buf += e.key;
     };
-    window.addEventListener('keydown', kd); return () => window.removeEventListener('keydown', kd);
+    window.addEventListener('keydown', kd, true); return () => window.removeEventListener('keydown', kd, true);
   }, []);
   if (err) return <Alert severity="error" action={<Button color="inherit" size="small" onClick={() => { setErr(''); POS.prods = null; POS.loading = false; posLoad().then(() => setReady(true), e => setErr(e.message)); }}>Fari try karo</Button>}>Product list aavi nahi ({err}). "Fari try karo" dabavo.</Alert>;
   if (!ready) return <><Typography variant="h5" fontWeight={800} sx={{ mb: 2 }}>POS – Quick Order</Typography><Skel /></>;
@@ -240,7 +347,7 @@ function Center({ A, wide }) {
   const deb = useRef(debounce(() => { POS.q = qRef.current; A.re(); }, 150)).current;
   const l = posFiltered(), shown = l.slice(0, 60);
   const sel = { bgcolor: '#fff', borderRadius: 99, height: 'clamp(34px,5vh,40px)', fontSize: 14, fontWeight: 600, '& fieldset': { borderColor: LN } };
-  const scan = () => openScanner(code => { posScanCode(code, A); }, 'Barcode / Serial scan');
+  const scan = () => posCam(A);
   return <Box sx={wide ? { display: 'flex', flexDirection: 'column', minHeight: 0, height: '100%' } : undefined}>
     <Box sx={{ flex: 'none' }}>
     <TextField fullWidth placeholder="Naam / model shodho, athva Barcode / Serial scan karo" value={q} onChange={e => { setQ(e.target.value); deb(e.target.value); }}
@@ -446,6 +553,27 @@ function posHold(A) {
   const h = posHeld(); h.unshift({ at: Date.now(), cart: POS.cart, cust: POS.cust, disc: POS.disc, gst: POS.gst, mode: POS.mode, pay: POS.pay }); store.lset('pos_hold', JSON.stringify(h.slice(0, 10)));
   A.newOrder(); toast('Order held. Open "Held orders" to continue.');
 }
+/* after one button: bill ready -> Print / WhatsApp / open / next bill */
+function posBillDone(id, o, warn) {
+  const cu = (o && o.customer) || {};
+  const d = openDialog('✅ Bill taiyar', () => <Box>
+    <Typography sx={{ fontSize: 26, fontWeight: 900 }}>{id}</Typography>
+    <Typography sx={{ fontWeight: 700 }}>{cu.name || ''}{cu.mobile ? ' · ' + cu.mobile : ''}</Typography>
+    {o && o.total !== undefined && <Typography sx={{ fontSize: 22, fontWeight: 900, mt: .5 }}>{inr(o.total)}</Typography>}
+    {o && <Typography variant="body2" sx={{ mt: .3 }}>Status: {o.status}</Typography>}
+    {warn && <Alert severity="warning" sx={{ mt: 1 }}>{warn}</Alert>}
+    {!o && <Alert severity="info" sx={{ mt: 1 }}>Bill save thayu. Print / WhatsApp mate "Bill kholo" dabavo.</Alert>}
+    <Stack direction={{ xs: 'column', sm: 'row' }} gap={1} sx={{ mt: 2 }}>
+      <Button fullWidth size="large" variant="contained" disabled={!o} onClick={() => printInvoice(o)} sx={{ minHeight: 52, fontWeight: 800 }}>🖨 Print</Button>
+      <Button fullWidth size="large" variant="contained" color="success" disabled={!o} onClick={() => docPdfWa(invoiceHtml(o), (cu.name ? cu.name + ' - ' : '') + 'Invoice ' + id, cu.mobile, `Namaste ${cu.name || ''}, C COMPUTER thi tamaru bill (${id}) mokli chhe. Total ₹${Math.round(+o.total || 0)}. Aabhar! – C COMPUTER, 8160088439`).catch(e => toast(e.message || 'WhatsApp na thayu', 'bad'))} sx={{ minHeight: 52, fontWeight: 800 }}>📲 WhatsApp</Button>
+    </Stack>
+    <Stack direction="row" gap={1} sx={{ mt: 1 }}>
+      <Button fullWidth variant="outlined" onClick={() => { d.close(); go('sales'); setTimeout(() => openOrder(id), 600); }}>📄 Bill kholo</Button>
+      <Button fullWidth variant="outlined" onClick={() => d.close()}>➕ Navo bill</Button>
+    </Stack>
+  </Box>, { maxWidth: 'xs', sticky: true });
+  toast('Bill ' + id + ' save thayu', warn ? 'bad' : 'ok');
+}
 function posSave(k, A) {
   return (async () => {
   /* mistake checks first (the loading screen would cover this question) */
@@ -472,16 +600,22 @@ function posSave(k, A) {
     if (!POS._rid || POS._ridSig !== sig) { POS._rid = rid(); POS._ridSig = sig; }
     const r = await api('ord.create', body, { rid: POS._rid, loader: true });
     POS._rid = null; POS._ridSig = null;
+    const ids = POS.cart.map(l => l.item).filter(Boolean);
     if (r.offline) {   /* no internet: bill is kept on this PC, temporary bill is printed */
+      scMark(ids, 'Reserved', r.orderId);
       toast('📴 Internet nathi. Bill aa PC par save thayu (' + r.orderId + '). Internet aave tyare ERP ma chadhi jase.');
       A.newOrder();
       try { printHtml(offlineBillHtml(Object.assign({ no: r.orderId, date: new Date().toLocaleDateString('en-IN') }, snap))); } catch (e) { }
       return;
     }
-    toast('Order ' + r.orderId + ' saved');
     try { localStorage.setItem('pos_last', JSON.stringify({ sig, at: Date.now(), id: r.orderId })); } catch (e) { }
+    /* walk-in: the customer takes the goods now, so the bill is marked Delivered (pieces go out of stock as sold) */
+    let warn = '';
+    if (k === 'walkin' && body.status === 'Reserved') { try { await api('ord.status', { orderId: r.orderId, status: 'Delivered', note: 'POS walk-in' }, { rid: rid(), loader: false }); scMark(ids, 'Sold', r.orderId); } catch (e) { warn = 'Bill Reserved rahyu, Delivered na thayu: ' + (e.message || ''); scMark(ids, 'Reserved', r.orderId); } }
+    else scMark(ids, body.status === 'Reserved' ? 'Reserved' : 'Available', r.orderId);
     A.newOrder();
-    if (k === 'walkin' || k === 'invoice') { go('sales'); setTimeout(() => openOrder(r.orderId), 600); }
+    let o = null; try { o = await api('ord.get', { id: r.orderId }, { loader: false }); } catch (e) { o = null; }
+    posBillDone(r.orderId, o, warn);
   });
   })();
 }
