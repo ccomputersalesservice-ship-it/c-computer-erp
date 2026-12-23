@@ -286,11 +286,13 @@ async function brReadSerials(b, parts, parent) {
   const tick = o => { Object.assign(P, o); subs.forEach(f => f({ ...P })); };
   openDialog('Photo thi serial vanchu chhu…', close => { closeRef.c = close; const Body = () => { const [p, setP] = useState({ ...P }); useEffect(() => { subs.add(setP); return () => subs.delete(setP); }, []); return <Stack gap={1.2} alignItems="center" sx={{ py: 2 }}><Loading /><b>{p.n} / {p.t} part vanchya</b><small>{p.name}</small><small style={{ color: '#64748b' }}>Thodi vaar lage chhe, bandh na karo.</small></Stack>; }; return <Body />; }, { maxWidth: 'xs' });
   /* all photos are fetched together, then read one by one (each part max 15 s) */
-  const pics = await Promise.all(parts.map(x => api('brec.photo', { partId: x.partId }, { loader: false }).catch(() => null)));
+  /* server is slow: only one photo is requested ahead (never all together), one retry each */
+  const getPic = x => api('brec.photo', { partId: x.partId }, { loader: false }).catch(() => api('brec.photo', { partId: x.partId }, { loader: false }).catch(() => null));
+  const pend = {}; pend[0] = parts.length ? getPic(parts[0]) : null;
   for (let i = 0; i < parts.length; i++) {
     const x = parts[i]; tick({ n: i, name: x.part });
     try {
-      const du = pics[i]; if (!du) { miss.push(x.part); continue; }
+      const du = await pend[i]; if (i + 1 < parts.length) pend[i + 1] = getPic(parts[i + 1]); delete pend[i]; if (!du) { miss.push(x.part); continue; }
       const code = String(await Promise.race([barcodeFromImage(du), new Promise(r => setTimeout(() => r(''), 15000))]) || '').trim().toUpperCase().replace(/\s+/g, '');
       if (code && code.length >= 4 && !/^HTTPS?:/.test(code)) found.push({ x, code, du }); else miss.push(x.part);
     } catch (e) { miss.push(x.part); }
