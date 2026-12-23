@@ -191,15 +191,23 @@ export function Donut({ items, top, sub }) {
 const PQC = {};
 export function ProductPicker({ onPick, placeholder, autoFocus }) {
   const [q, setQ] = useState(''), [rows, setRows] = useState(null);
-  const anchor = useRef(null), seq = useRef(0);
+  const anchor = useRef(null), seq = useRef(0), autoPick = useRef(null);
   const run = useRef(debounce(async (v, my) => {
     if (v.length < 2) { setRows(null); return; }
     const k = v.toLowerCase(), c = PQC[k];
     if (c && Date.now() - c.at < 120000) { if (my === seq.current) setRows(c.r); return; }
-    try { const r = await api('prod.quick', { q: v }, { loader: false }); PQC[k] = { at: Date.now(), r }; if (my === seq.current) setRows(r); } catch (e) { }
-  }, 220)).current;
+    try {
+      const r = await api('prod.quick', { q: v }, { loader: false }); PQC[k] = { at: Date.now(), r }; if (my === seq.current) setRows(r);
+      /* typed/scanned our own sticker serial or item code (no name match): look it up and add it by itself, no Enter needed */
+      if (!r.length && my === seq.current && /^[A-Za-z0-9\-_.\/]{6,}$/.test(v) && /\d/.test(v)) {
+        const sc = await api('scan', { code: v.trim() }, { loader: false });
+        if (sc && sc.kind !== 'UNKNOWN' && sc.product && my === seq.current && autoPick.current) autoPick.current(sc);
+      }
+    } catch (e) { }
+  }, 450)).current;
   const inp = useRef(null), rowsRef = useRef(null); rowsRef.current = rows;
   const choose = (p, item) => { setRows(null); setQ(''); seq.current++; onPick(p, item); setTimeout(() => { try { inp.current && inp.current.focus(); } catch (e) { } }, 30); };
+  autoPick.current = sc => choose(Object.assign({}, sc.product, { available: sc.product.stock.available }), sc.item);
   /* barcode gun: Enter -> input is cleared and focused at once, so the next scan can start while this one is looked up */
   const onKey = async e => {
     if (e.key !== 'Enter') return; e.preventDefault();
