@@ -1,7 +1,7 @@
 /* ===== Team Orders / PC Build Orders: orders given to staff (assigned, target date, status, PC build parts with serials) ===== */
 import React, { useEffect, useMemo, useState } from 'react';
 import { Box, Button, Chip, MenuItem, Paper, Select, Stack, TextField, Typography, IconButton } from '@mui/material';
-import { api, apiFast, rid, toast, work, S, isAdmin, esc } from '../lib/core.js';
+import { api, apiFast, rid, toast, work, S, isAdmin, esc, shrinkImage, pickFile } from '../lib/core.js';
 import { openDialog, confirmBox } from '../lib/ui.jsx';
 
 const NAVY = '#0a2a6b', ST = {
@@ -14,11 +14,16 @@ const today = () => { const d = new Date(), z = n => String(n).padStart(2, '0');
 const wa = o => 'https://wa.me/91' + String(o.mobile || '').replace(/\D/g, '').slice(-10) + '?text=' + encodeURIComponent('Namaste ' + o.customer + ', tamaro order ' + o.id + ' (' + o.type + ') ni status: ' + o.status + (o.targetDate ? '. Target: ' + dmy(o.targetDate) : '') + '. - C COMPUTER');
 const meOf = () => String((S.user && S.user.name) || '').trim();
 let RELOAD = () => { };
+/* serial photo of a part: choose/take photo -> shrink -> kept in the form until Save, then uploaded */
+const addPh = async (cfg, i, bump) => { try { const f = await pickFile(true, 'image/*'); if (!f) return; const [full, thumb] = [await shrinkImage(f, 1100, 0.72), await shrinkImage(f, 150, 0.6)]; cfg[i].ph = { full, thumb }; bump(n => n + 1); } catch (e) { toast(e.message || 'Photo na aavyo', 'bad'); } };
+const showTp = tpid => work(async () => { const u = await api('tor.photo.full', { tpid }); openDialog('Serial photo', () => <img src={u} alt="" style={{ width: '100%', borderRadius: 10 }} />, { maxWidth: 'sm' }); });
+const upPhotos = async (id, cfg) => { for (let i = 0; i < cfg.length; i++) { const p = cfg[i].ph; if (p) await api('tor.photo.add', { id, part: i, partName: cfg[i].c, dataUrl: p.full, thumbUrl: p.thumb }, { rid: rid() }); } };
 const Pill = ({ s }) => { const c = ST[s] || ST.Pending; return <Box component="span" sx={{ display: 'inline-block', px: 1.2, py: .3, borderRadius: 5, fontWeight: 800, fontSize: 12.5, bgcolor: c.bg, color: c.fg, whiteSpace: 'nowrap' }}>{c.ic} {s}</Box>; };
 
 function OrderForm({ v, meta }) {
   const [, bump] = useState(0), set = (k, x) => { v[k] = x; bump(n => n + 1); };
   const cfg = v.config;
+  useEffect(() => { if (v.id && !v.photos) api('tor.photos', { id: v.id }, { fresh: true }).then(r => { v.photos = {}; (r || []).forEach(x => { v.photos[x.part] = x.thumb; }); bump(n => n + 1); }, () => { }); }, []);
   const setRow = (i, k, x) => { cfg[i][k] = x; bump(n => n + 1); };
   return <Stack gap={1.5} sx={{ pt: .5 }}>
     <Stack direction={{ xs: 'column', sm: 'row' }} gap={1.5}>
@@ -43,7 +48,9 @@ function OrderForm({ v, meta }) {
         <TextField size="small" label="Model / details" sx={{ flex: 1 }} value={r.m} onChange={e => setRow(i, 'm', e.target.value)} />
         <TextField size="small" label="Qty" type="number" inputProps={{ min: 1, max: 999 }} sx={{ width: 72 }} value={r.q === undefined || r.q === '' ? 1 : r.q} onChange={e => setRow(i, 'q', e.target.value)} />
         <TextField size="small" label="Serial" sx={{ width: 150 }} value={r.s} onChange={e => setRow(i, 's', e.target.value)} />
-        <IconButton size="small" color="error" onClick={() => { cfg.splice(i, 1); bump(n => n + 1); }}>✕</IconButton>
+        <Box onClick={() => addPh(cfg, i, bump)} title="Serial no photo" sx={{ width: 40, height: 40, borderRadius: 1.5, border: '1px solid #d3dcee', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, overflow: 'hidden', bgcolor: '#f8fafc' }}>
+          {(r.ph || (v.photos || {})[i]) ? <img src={(r.ph || {}).thumb || (v.photos || {})[i]} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : <span style={{ fontSize: 20 }}>📷</span>}</Box>
+        <IconButton size="small" color="error" onClick={() => { if (v.photos && v.id) return toast('Photo vala order ma part delete na karo (photo mix thai jase)', 'bad'); cfg.splice(i, 1); bump(n => n + 1); }}>✕</IconButton>
       </Stack>)}
       <Button size="small" variant="outlined" onClick={() => { cfg.push({ c: '', m: '', q: 1, s: '' }); bump(n => n + 1); }}>+ Part umero</Button>
     </Box>}
@@ -61,7 +68,7 @@ function openForm(o, meta) {
         if (!v.customer.trim()) return toast('Customer naam lakho', 'bad');
         if (v.mobile && v.mobile.length !== 10) return toast('Mobile 10 ank no lakho', 'bad');
         if (!v.assigned) return toast('Konne soupyo te pasand karo', 'bad');
-        work(async () => { await api('tor.save', { ...v }, { rid: _r }); toast('Order save thayo ✓', 'ok'); close(); RELOAD(); });
+        work(async () => { const { config, ...rest } = v, r = await api('tor.save', { ...rest, config: config.map(({ ph, ...x }) => x) }, { rid: _r }); let pe = ''; try { await upPhotos(r.id || v.id, config); } catch (e) { pe = ' (photo upload na thayo: ' + e.message + ')'; } toast('Order save thayo ✓' + pe, pe ? 'bad' : 'ok'); close(); RELOAD(); });
       }}>💾 Save Order</Button></>
   });
 }
@@ -71,6 +78,8 @@ function openView(o, meta) {
   const Body = () => {
     const [st, setSt] = useState(o.status), [tab, setTab] = useState(0);
     const cfg = (o.config || []).filter(c => c.c || c.m || c.s);
+    const [ph, setPh] = useState({});
+    useEffect(() => { api('tor.photos', { id: o.id }, { fresh: true }).then(r => { const m = {}; (r || []).forEach(x => { m[x.part] = x; }); setPh(m); }, () => { }); }, []);
     const chg = s => work(async () => { await api('tor.status', { id: o.id, status: s }, { rid: rid() }); o.status = s; setSt(s); toast('Status badlayo ✓', 'ok'); RELOAD(); });
     return <Box>
       <Stack direction="row" justifyContent="space-between" alignItems="flex-start" gap={1} sx={{ mb: 1.5 }}>
@@ -85,8 +94,8 @@ function openView(o, meta) {
         {o.details && <Paper variant="outlined" sx={{ p: 1.2, mb: 1.5, whiteSpace: 'pre-wrap', bgcolor: '#f8fafc' }}>{o.details}</Paper>}
         {o.serial && <Typography variant="body2" sx={{ mb: 1 }}>Serial (PC / Product): <b>{o.serial}</b></Typography>}
         {cfg.length > 0 && <Box component="table" sx={{ width: '100%', borderCollapse: 'collapse', '& td,& th': { border: '1px solid #d3dcee', p: '6px 8px', fontSize: 13, textAlign: 'left' }, '& th': { background: NAVY, color: '#fff' } }}>
-          <thead><tr><th>Component</th><th>Model / Details</th><th>Qty</th><th>Serial Number</th></tr></thead>
-          <tbody>{cfg.map((c, i) => <tr key={i}><td><b>{c.c}</b></td><td>{c.m}</td><td>{c.q || 1}</td><td>{c.s || '—'}</td></tr>)}</tbody></Box>}
+          <thead><tr><th>Component</th><th>Model / Details</th><th>Qty</th><th>Serial Number</th><th>Photo</th></tr></thead>
+          <tbody>{(o.config || []).map((c, i) => ({ c, i })).filter(({ c }) => c.c || c.m || c.s).map(({ c, i }) => <tr key={i}><td><b>{c.c}</b></td><td>{c.m}</td><td>{c.q || 1}</td><td>{c.s || '—'}</td><td>{ph[i] ? <img src={ph[i].thumb} alt="" onClick={() => showTp(ph[i].tpid)} style={{ width: 44, height: 44, objectFit: 'cover', borderRadius: 6, cursor: 'pointer' }} /> : '—'}</td></tr>)}</tbody></Box>}
       </>}
       {tab === 1 && <Paper variant="outlined" sx={{ p: 1.2, whiteSpace: 'pre-wrap', minHeight: 60 }}>{o.notes || 'Koi notes nathi.'}</Paper>}
       <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1.5 }}>Banavyu: {o.by} · {o.at}</Typography>

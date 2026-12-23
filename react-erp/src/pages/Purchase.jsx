@@ -96,7 +96,7 @@ function PurchaseForm({ params }) {
     const ex = linesRef.current.find(l => l.productId === p.ProductID);
     if (ex && p.TrackingType === 'SERIAL' && item) return toast('Scan the NEW serial number, not an item already in stock', 'bad');
     if (ex) return toast('Product already in list', '');
-    const l = { productId: p.ProductID, name: p.Name, tr: p.TrackingType, qo: (ex0 && ex0.qty) || 1, qr: (ex0 && ex0.qty) || 1, price: (ex0 && ex0.price) || '', ser: PF.current.preSerial && p.TrackingType === 'SERIAL' ? PF.current.preSerial : '' }; PF.current.preSerial = '';
+    const l = { productId: p.ProductID, name: p.Name, tr: p.TrackingType, qo: (ex0 && ex0.qty) || 1, qr: (ex0 && ex0.qty) || 1, price: (ex0 && ex0.price) || '', ser: (ex0 && ex0.ser && p.TrackingType !== 'QTY') ? ex0.ser : (PF.current.preSerial && p.TrackingType === 'SERIAL' ? PF.current.preSerial : '') }; PF.current.preSerial = '';
     setLines(x => x.concat([l]));
   };
   useEffect(() => { if (params.productId) { const id = params.productId; params.productId = ''; api('prod.get', { id }).then(p => addLine({ ProductID: p.ProductID, Name: p.Name, TrackingType: p.TrackingType, Category: p.Category })).catch(() => { }); } }, []);
@@ -187,7 +187,7 @@ function PurchaseForm({ params }) {
     </Stack></CardContent></Card>
     <Card sx={{ mt: 2 }}><CardContent>
       <Typography variant="h6" fontWeight={800} sx={{ mb: 1 }}>{LT('products')}</Typography>
-      <Stack direction={{ xs: 'column', sm: 'row' }} gap={1} alignItems={{ sm: 'center' }}><ProductPicker placeholder="Search product or scan barcode to add" onPick={addLine} /><Button variant="contained" color="secondary" onClick={() => openMultiPick(linesRef.current.map(l => l.productId), sel => sel.forEach(x => addLine(x.p, null, { qty: x.qty, price: x.price })))}>☑ Ghana product ek sathe</Button>{canEditProd() && <Button variant="outlined" onClick={() => newManual()}>➕ Navu product (photo sathe)</Button>}</Stack>
+      <Stack direction={{ xs: 'column', sm: 'row' }} gap={1} alignItems={{ sm: 'center' }}><ProductPicker placeholder="Search product or scan barcode to add" onPick={addLine} /><Button variant="contained" color="secondary" onClick={() => openMultiPick(linesRef.current.map(l => l.productId), sel => sel.forEach(x => addLine(x.p, null, { qty: x.qty, price: x.price, ser: x.ser })))}>☑ Ghana product ek sathe</Button>{canEditProd() && <Button variant="outlined" onClick={() => newManual()}>➕ Navu product (photo sathe)</Button>}</Stack>
       <Box sx={{ mt: 2 }}>{lines.length ? lines.map((l, i) => <Paper key={l.productId} variant="outlined" sx={{ p: 1.5, mb: 1.2 }}>
         <Stack direction="row" gap={1.5} alignItems="center"><Thumb id={l.productId} /><Box sx={{ flex: 1 }}><b>{l.name}</b><br /><Chip size="small" label={lineTrkNote(l.tr)} /></Box>{canEditProd() && <Button size="small" onClick={() => work(() => openEditProd(l, setLines))}>✏️ Name / Photo</Button>}<IconButton color="error" onClick={() => setLines(ls => ls.filter((x, j) => j !== i))}><CloseIcon /></IconButton></Stack>
         <Stack direction={{ xs: 'column', sm: 'row' }} gap={1.5} sx={{ mt: 1.5 }}>
@@ -272,7 +272,7 @@ function editPurchase(p, closeParent) {
       <Card variant="outlined"><CardContent>
         <Typography variant="h6" fontWeight={800} sx={{ mb: 1 }}>Products</Typography>
         <Stack direction={{ xs: 'column', sm: 'row' }} gap={1} alignItems={{ sm: 'center' }}><ProductPicker placeholder="Search product or scan barcode to add" onPick={pr => { pickAdd(pr); re(); }} />
-          <Button variant="contained" color="secondary" onClick={() => openMultiPick(v.ln.map(l => l.pid).concat(v.add.map(x => x.p.ProductID)), sel => { sel.forEach(x => v.add.push({ p: x.p, qty: x.qty, price: x.price, ser: '' })); re(); })}>☑ Ghana product ek sathe</Button></Stack>
+          <Button variant="contained" color="secondary" onClick={() => openMultiPick(v.ln.map(l => l.pid).concat(v.add.map(x => x.p.ProductID)), sel => { sel.forEach(x => v.add.push({ p: x.p, qty: x.qty, price: x.price, ser: x.ser || '' })); re(); })}>☑ Ghana product ek sathe</Button></Stack>
         <Box sx={{ mt: 2 }}>
           {v.ln.map((l, i) => <Paper key={l.lineId} variant="outlined" sx={{ p: 1.5, mb: 1.2 }}>
             <Stack direction="row" gap={1.5} alignItems="center"><Thumb id={l.pid} /><Box sx={{ flex: 1 }}><b>{l.name0}</b><br /><Chip size="small" label={lineTrkNote(l.tr)} /></Box>{l.tr === 'QTY' && !(p.items || []).some(it => it.productId === l.pid) && <Button size="small" variant="contained" color="warning" onClick={() => serializeLine(l.pid, l.name0, () => { })}>🔢 Serial + Sticker banavo</Button>}{l.tr === 'QTY' && !(p.items || []).some(it => it.productId === l.pid) && <Button size="small" variant="contained" color="success" onClick={() => billSerials(l.pid, l.name0, () => { })}>✍️ Bill na serial nakho</Button>}<Button size="small" variant="outlined" onClick={() => work(() => openEditProd({ productId: l.pid }, fn => { l.name = fn(l.name); l.name0 = l.name; re(); }, true))}>📷 Photo / 🔍 Google</Button></Stack>
@@ -430,12 +430,14 @@ function MultiPickBody({ have, onDone, close }) {
         <Stack direction="row" gap={1}><Button variant="contained" color="success" onClick={makeNew}>Banavo ane tick karo</Button><Button onClick={() => setNw(null)}>Cancel</Button></Stack>
       </Stack></Paper>}
     {list.length > 0 && <Box><Typography fontWeight={800} sx={{ mb: .5 }}>Pasand karela: {list.length}</Typography>
-      {list.map(x => <Stack key={x.p.ProductID} direction="row" gap={1} alignItems="center" sx={{ mb: .8 }}>
+      {list.map(x => <Box key={x.p.ProductID}><Stack direction="row" gap={1} alignItems="center" sx={{ mb: .8 }}>
         <Typography sx={{ flex: 1, fontSize: 14 }}>{x.p.Name}</Typography>
         <TextField size="small" type="number" label="Qty" value={x.qty} onChange={e => upd(x.p.ProductID, 'qty', Math.max(1, +e.target.value || 1))} sx={{ width: 80 }} />
         {(isAdmin() || isAcct()) && <TextField size="small" type="number" label="Price" value={x.price} onChange={e => upd(x.p.ProductID, 'price', e.target.value)} sx={{ width: 110 }} />}
         <IconButton size="small" onClick={() => tog(x.p)}><CloseIcon fontSize="small" /></IconButton>
-      </Stack>)}</Box>}
+      </Stack>
+      {x.p.TrackingType !== 'QTY' && <TextField size="small" fullWidth multiline minRows={2} sx={{ mb: 1.2 }} label={(x.p.TrackingType === 'SERIAL' ? 'Serial numbers' : 'Manufacturer serials (optional)') + ' — ek line ma ek · ' + splitSerials(x.ser).length + ' / ' + x.qty} value={x.ser || ''} onChange={e => upd(x.p.ProductID, 'ser', e.target.value)} InputProps={{ endAdornment: <IconButton size="small" title="Scan" onClick={() => openScanner(code => upd(x.p.ProductID, 'ser', ((x.ser || '').trim() ? x.ser.trim() + '\n' : '') + code), LT('scanserial'))}><QrCodeScannerIcon fontSize="small" /></IconButton> }} />}
+      </Box>)}</Box>}
     <Button variant="contained" size="large" disabled={!list.length} onClick={() => { onDone(list); close(); toast(list.length + ' product list ma umeraya', 'ok'); }}>✓ {list.length} product purchase ma umero</Button>
   </Stack>;
 }

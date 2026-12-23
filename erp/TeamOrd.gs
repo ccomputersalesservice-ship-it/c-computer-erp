@@ -71,3 +71,31 @@ function Pcm_del_(ctx, p) {
   var id = t.PCID; t.PCID = '~' + id; save_('PRICE_COMPARES', t); audit_(ctx, 'PCOMPARE_DEL', 'PRICE_COMPARES', id, t.Customer);
   return { ok: true };
 }
+
+/* ===== Serial photos of PC Build parts (new sheet TEAM_ORDER_PHOTOS; old photo of the same part is only hidden, never deleted) ===== */
+function Tor_photoAdd_(ctx, p) {
+  var o = idx_('TEAM_ORDERS', 'TOID')[str_(p.id)]; must_(o, 'Order malyo nahi.');
+  var part = Math.floor(Number(p.part)); must_(part >= 0 && part < 25, 'Part barabar nathi.');
+  var full = dataUrlParts_(p.dataUrl);
+  must_(full.b64.length < 4000000, 'Photo bahu moto chhe.');
+  must_(String(p.thumbUrl || '').length < 45000, 'Thumbnail bahu motu chhe.');
+  var bytes = Utilities.base64Decode(full.b64), hash = md5hex_(bytes);
+  var have = all_('TEAM_ORDER_PHOTOS').filter(function (f) { return f.TOID === o.TOID && String(f.TPID).charAt(0) !== '~'; });
+  for (var i = 0; i < have.length; i++) if (have[i].Hash === hash && Number(have[i].Part) === part) return { duplicate: true, tpid: have[i].TPID };
+  must_(have.length < 40, 'Ek order ma vadhu ma vadhu 40 photo.');
+  have.forEach(function (f) { if (Number(f.Part) === part) { var t = idx_('TEAM_ORDER_PHOTOS', 'TPID')[f.TPID]; t.TPID = '~' + f.TPID; save_('TEAM_ORDER_PHOTOS', t); } });
+  var folder = DriveApp.getFolderById(prop_('PHOTOS_FOLDER'));
+  var file = folder.createFile(Utilities.newBlob(bytes, full.mime, o.TOID + '_' + part + '_' + Date.now() + (full.mime === 'image/png' ? '.png' : '.jpg')));
+  var id = nextId_('TPH');
+  add_('TEAM_ORDER_PHOTOS', { TPID: id, TOID: o.TOID, Part: part, PartName: str_(p.partName).slice(0, 40), FileID: file.getId(), Hash: hash, Thumb: str_(p.thumbUrl), CreatedBy: ctx.name, CreatedAt: now_() });
+  audit_(ctx, 'TEAM_ORDER_PHOTO', 'TEAM_ORDERS', o.TOID, str_(p.partName).slice(0, 40));
+  return { tpid: id };
+}
+function Tor_photos_(ctx, p) {
+  return all_('TEAM_ORDER_PHOTOS').filter(function (f) { return f.TOID === str_(p.id) && String(f.TPID).charAt(0) !== '~'; }).map(function (f) { return { tpid: f.TPID, part: Number(f.Part), thumb: String(f.Thumb || ''), by: f.CreatedBy }; });
+}
+function Tor_photoFull_(ctx, p) {
+  var f = idx_('TEAM_ORDER_PHOTOS', 'TPID')[str_(p.tpid)]; must_(f, 'Photo malyo nahi.');
+  var b = DriveApp.getFileById(f.FileID).getBlob();
+  return 'data:' + b.getContentType() + ';base64,' + Utilities.base64Encode(b.getBytes());
+}
