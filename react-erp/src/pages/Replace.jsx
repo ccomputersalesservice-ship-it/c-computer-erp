@@ -3,7 +3,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Autocomplete, Box, Button, MenuItem, Paper, Stack, TextField, Typography, Chip, IconButton, Card, CardContent } from '@mui/material';
 import CloseIcon from '@mui/icons-material/Close';
 import { api, rid, toast, work, shrinkImage, pickFile, debounce, todayStr, isAdmin } from '../lib/core.js';
-import { PageHead, Skel, openDialog, Loading, confirmBox } from '../lib/ui.jsx';
+import { PageHead, Skel, openDialog, Loading, confirmBox, barcodeFromImage } from '../lib/ui.jsx';
 import { rpTime, rpHtml, REP_GU } from '../docs/replace.js';
 import { docPdfWa } from '../docs/invoice.jsx';
 
@@ -29,7 +29,8 @@ const companies = () => [CCS, ...new Set((RP.list || []).map(y => y.company).fil
 
 export default function Replace() {
   const empty = () => ({ mobile: '', name: '', date: todayStr(), product: 'SSD', size: '', brand: '', billNo: '', company: '', oldSerial: '', note: '' });
-  const [v, setV] = useState(empty()), [imgs, setImgs] = useState([]), [list, setList] = useState(null), [q, setQ] = useState(''), [tab, setTab] = useState(RP.tab || 'old'), [f, setF] = useState(RP.f), [vf, setVf] = useState(RP.vf || '');
+  const draft = (() => { try { return JSON.parse(sessionStorage.getItem('ccRplDraft') || 'null'); } catch (e) { return null; } })();
+  const [v, setV] = useState(() => draft && draft.v ? { ...empty(), ...draft.v } : empty()), [imgs, setImgs] = useState(() => (draft && draft.imgs) || []), [list, setList] = useState(null), [q, setQ] = useState(''), [tab, setTab] = useState(RP.tab || 'old'), [f, setF] = useState(RP.f), [vf, setVf] = useState(RP.vf || '');
   const load = qq => api('rpl.list', { q: qq || '' }, { loader: false }).then(r => { RP.list = r; setList(r); }, e => setList({ err: e.message }));
   useEffect(() => { load(''); }, []);
   const qd = useRef(debounce(load, 300)).current;
@@ -38,7 +39,8 @@ export default function Replace() {
     if (mo.length < 10) return;
     try { const r = await api('cust.search', { q: mo }, { loader: false }); const c = (r || []).find(x => String(x.mobile || x.Mobile || '').replace(/\D/g, '').slice(-10) === mo); if (c) { setV(o => o.name.trim() ? o : { ...o, name: c.name || c.Name }); toast('Customer: ' + (c.name || c.Name), 'ok'); } } catch (e) { }
   }, 300)).current;
-  const add = async files => { const l = imgs.slice(); for (const x of files) { if (l.length >= 4) { toast('Vadhu ma vadhu 4 photo', 'bad'); break; } try { l.push(await shrinkImage(x, 1600, 0.8)); } catch (e) { toast(e.message, 'bad'); } } setImgs(l); };
+  const add = async files => { const l = imgs.slice(); for (const x of files) { if (l.length >= 4) { toast('Vadhu ma vadhu 4 photo', 'bad'); break; } try { l.push(await shrinkImage(x, 1600, 0.8)); } catch (e) { toast(e.message, 'bad'); } } setImgs(l);
+    if (!String(v.oldSerial || '').trim() && l.length) { for (const im of l) { try { const c = String(await barcodeFromImage(im) || '').trim().toUpperCase().replace(/\s+/g, ''); if (c && c.length >= 4 && !/^HTTPS?:/.test(c)) { setV(o => String(o.oldSerial || '').trim() ? o : { ...o, oldSerial: c }); toast('📖 Photo mathi juno serial vanchyo: ' + c + ' (check karo)', 'ok'); break; } } catch (e) { } } } };
   const save = () => work(async () => {
     const t = s => String(s || '').trim();
     if (t(v.name).length < 2) return toast('Customer naam lakho', 'bad');
@@ -46,8 +48,10 @@ export default function Replace() {
     if (t(v.oldSerial).length < 3) return toast('Juno serial no. lakho - serial vagar save nahi thay', 'bad');
     if (!imgs.length) return toast('Serial number no photo pado - photo vagar save nahi thay', 'bad');
     const r = await api('rpl.save', { name: t(v.name), mobile: t(v.mobile), date: t(v.date), product: t(v.product), size: t(v.size), brand: t(v.brand), billNo: t(v.billNo), company: t(v.company), oldSerial: t(v.oldSerial), note: t(v.note), images: imgs }, { rid: rid() });
-    toast('Save thayu ✓ ' + r.id, 'ok'); setV(empty()); setImgs([]); load(q); RP.tab = 'old'; setTab('old');
+    toast('Save thayu ✓ ' + r.id, 'ok'); try { sessionStorage.removeItem('ccRplDraft'); } catch (e) { } setV(empty()); setImgs([]); load(q); RP.tab = 'old'; setTab('old');
   });
+  /* phone reloads the page when the camera opens: keep the half-filled entry so nothing is lost */
+  useEffect(() => { try { if (v.name || v.mobile || v.oldSerial || imgs.length) sessionStorage.setItem('ccRplDraft', JSON.stringify({ v, imgs })); else sessionStorage.removeItem('ccRplDraft'); } catch (e) { } }, [v, imgs]);
   const rows = list && !list.err ? list : [];
   const cnt = {}; rows.forEach(x => { cnt[x.status] = (cnt[x.status] || 0) + 1; });
   const vcnt = {}; rows.forEach(x => { const c = (x.company || '').trim(); if (c) vcnt[c] = (vcnt[c] || 0) + 1; });
