@@ -12,7 +12,7 @@ import CameraAltIcon from '@mui/icons-material/CameraAlt';
 import CloseIcon from '@mui/icons-material/Close';
 import QrCodeScannerIcon from '@mui/icons-material/QrCodeScanner';
 import { api, S, isAdmin, isAcct, rid, toast, work, dtm, shrinkImage, shrinkPair, pickFile, debounce } from '../lib/core.js';
-import { PageHead, Skel, DataTable, openDialog, openScanner, promptBox, Loading } from '../lib/ui.jsx';
+import { PageHead, Skel, DataTable, openDialog, openScanner, promptBox, Loading, barcodeFromImage } from '../lib/ui.jsx';
 import { refresh } from '../lib/nav.js';
 
 
@@ -252,10 +252,11 @@ export async function openBrec(id) {
     {b.status === 'Cancelled' ? <Alert severity="error" sx={{ mt: 1 }}><b>Aa record Cancel thayelo che.</b> Serial pachha free che. History sachvayeli che.</Alert>
       : <Stack direction="row" gap={1} flexWrap="wrap" sx={{ my: 1.5 }}><Button variant="contained" startIcon={<AddIcon />} onClick={() => brAdd(b, dl)}>Part add</Button>{isAdmin() && <Button variant="contained" color="success" onClick={() => openBrecSale(b)}>🧾 Sales Entry banavo (stock sathe - shop mate)</Button>}{(isAdmin() || isAcct()) && <Button variant="contained" sx={{ bgcolor: '#0b1f4b' }} onClick={() => openBrecBill(b)}>📄 Customer Bill (stock vagar)</Button>}{isAdmin() && <Button variant="outlined" onClick={() => brCancel(b, dl)}>Cancel Record</Button>}</Stack>}
     {isAdmin() && <Box sx={{ mb: 1.5 }}><Button variant="outlined" color="error" onClick={() => brDelete(b, dl)}>Delete Record</Button></Box>}
+    {b.status !== 'Cancelled' && b.parts.some(x => !x.serial && x.thumb) && <Button variant="contained" color="success" sx={{ mb: 1 }} onClick={() => brReadSerials(b, b.parts.filter(x => !x.serial && x.thumb), dl)}>🔍 Badha ni photo thi serial vancho ({b.parts.filter(x => !x.serial && x.thumb).length})</Button>}
     <TableContainer component={Paper} variant="outlined"><Table size="small"><TableHead><TableRow><TableCell><b>Part</b></TableCell><TableCell><b>Serial</b></TableCell><TableCell><b>Photo</b></TableCell></TableRow></TableHead>
       <TableBody>{b.parts.map(x => <TableRow key={x.partId}><TableCell><b>{x.part}</b>{x.brand && <><br /><small>{x.brand}</small></>}{sp(x) && <><br /><small>{sp(x)}</small></>}{x.changedFrom && <><br /><small style={{ color: '#b45309' }}>Badlayu: {x.by} · {dtm('', x.at)}</small></>}
         {b.status !== 'Cancelled' && <><br /><Button size="small" variant="outlined" sx={{ mt: .5 }} onClick={() => brChange(b, x, dl)}>Badlo</Button></>}</TableCell>
-        <TableCell>{x.serial ? <><b>{x.serial}</b><br /><Button size="small" variant="outlined" sx={{ mt: .5 }} onClick={() => printOwnStickers([{ name: x.part + (x.brand ? ' ' + x.brand : ''), serial: x.serial }])}>🖨️ Sticker print</Button>{b.status !== 'Cancelled' && <><br /><Button size="small" variant="outlined" color="warning" sx={{ mt: .5 }} onClick={() => brSerialEdit(b, x, dl)}>✎ Serial sudharo</Button></>}</> : <><small>Serial nathi</small>{b.status !== 'Cancelled' && <><br /><Button size="small" variant="contained" sx={{ mt: .5 }} onClick={() => work(async () => { const sn = makeOwnSerials(1, [])[0]; await api('brec.change', { partId: x.partId, serial: sn, brand: x.brand, spec: x.spec, note: 'Own serial' }, { rid: rid(), loader: true }); printOwnStickers([{ name: x.part + (x.brand ? ' ' + x.brand : ''), serial: sn }]); dl.close(); refresh(); openBrec(b.recId); })}>🔢 Serial banavo + print</Button></>}</>}</TableCell>
+        <TableCell>{x.serial ? <><b>{x.serial}</b><br /><Button size="small" variant="outlined" sx={{ mt: .5 }} onClick={() => printOwnStickers([{ name: x.part + (x.brand ? ' ' + x.brand : ''), serial: x.serial }])}>🖨️ Sticker print</Button>{b.status !== 'Cancelled' && <><br /><Button size="small" variant="outlined" color="warning" sx={{ mt: .5 }} onClick={() => brSerialEdit(b, x, dl)}>✎ Serial sudharo</Button></>}</> : <><small>Serial nathi</small>{b.status !== 'Cancelled' && x.thumb && <><br /><Button size="small" variant="contained" color="success" sx={{ mt: .5 }} onClick={() => brReadSerials(b, [x], dl)}>🔍 Photo thi serial vancho</Button></>}{b.status !== 'Cancelled' && <><br /><Button size="small" variant="contained" sx={{ mt: .5 }} onClick={() => work(async () => { const sn = makeOwnSerials(1, [])[0]; await api('brec.change', { partId: x.partId, serial: sn, brand: x.brand, spec: x.spec, note: 'Own serial' }, { rid: rid(), loader: true }); printOwnStickers([{ name: x.part + (x.brand ? ' ' + x.brand : ''), serial: sn }]); dl.close(); refresh(); openBrec(b.recId); })}>🔢 Serial banavo + print</Button></>}</>}</TableCell>
         <TableCell><Stack direction="row" gap={1} alignItems="center">{x.thumb ? <img src={x.thumb} alt="" style={{ width: 64, height: 64, objectFit: 'cover', borderRadius: 8, cursor: 'pointer' }} onClick={() => openDialog('Photo', () => <FullPhoto partId={x.partId} thumb={x.thumb} />, { maxWidth: 'lg' })} /> : <small>Photo nathi</small>}
           {b.status !== 'Cancelled' && <Button size="small" variant="outlined" startIcon={<CameraAltIcon />} onClick={() => brSetPhoto(b, x, dl)}>{x.thumb ? 'Photo badlo' : 'Photo umero'}</Button>}</Stack></TableCell></TableRow>)}</TableBody></Table></TableContainer>
     {b.history.length > 0 && <><Typography fontWeight={800} sx={{ mt: 2, mb: 1 }}>Juna (badlayela) part</Typography><DataTable rows={b.history} cols={[{ h: 'Part', k: x => x.part }, { h: 'Serial', k: x => x.serial || '-' }, { h: 'Photo', k: x => x.thumb ? <img src={x.thumb} alt="" title="Juno photo - click karo" style={{ width: 64, height: 64, objectFit: 'cover', borderRadius: 8, cursor: 'pointer' }} onClick={() => openDialog('Juno photo: ' + x.part, () => <FullPhoto partId={x.partId} thumb={x.thumb} />, { maxWidth: 'lg' })} /> : '-' }, { h: 'When', k: x => <small>{dtm('', x.at)}<br />{x.by}</small> }]} /></>}
@@ -278,6 +279,25 @@ function PhotoPick({ v }) {
 function SerialField({ v, k, label }) {
   const [, setN] = useState(0);
   return <Stack direction="row" gap={.5}><TextField fullWidth label={label} autoComplete="off" inputProps={{ autoCapitalize: 'characters' }} value={v[k]} onChange={e => { v[k] = e.target.value; setN(n => n + 1); }} /><IconButton onClick={() => openScanner(c => { v[k] = String(c).toUpperCase(); setN(n => n + 1); }, 'Serial')}><QrCodeScannerIcon /></IconButton></Stack>;
+}
+/* read the manufacturer serial (barcode) from the saved part photos and fill it in; old state stays in history */
+async function brReadSerials(b, parts, parent) {
+  const found = [], miss = [];
+  await work(async () => {
+    for (const x of parts) {
+      try {
+        const du = await api('brec.photo', { partId: x.partId }, { loader: false });
+        const code = String(await barcodeFromImage(du) || '').trim().toUpperCase().replace(/\s+/g, '');
+        if (code && code.length >= 4 && !/^HTTPS?:/.test(code)) found.push({ x, code, du }); else miss.push(x.part);
+      } catch (e) { miss.push(x.part); }
+    }
+  });
+  if (!found.length) return toast('Photo ma barcode vanchay nahi (' + miss.join(', ') + '). ✎ Serial thi hath thi lakho.', 'bad');
+  const sel = {}; found.forEach(f => { sel[f.x.partId] = true; });
+  openDialog('Photo thi malya serial', close => { const Body = () => { const [, bump] = useState(0); return <Stack gap={1}>
+    {found.map(f => <FormControlLabel key={f.x.partId} control={<Checkbox checked={!!sel[f.x.partId]} onChange={e => { sel[f.x.partId] = e.target.checked; bump(n => n + 1); }} />} label={<span><b>{f.x.part}</b>: <b style={{ color: '#15803d' }}>{f.code}</b></span>} />)}
+    {miss.length > 0 && <Alert severity="warning">Aa ma barcode na malyo (hath thi lakho): {miss.join(', ')}</Alert>}
+    <Button variant="contained" onClick={() => work(async () => { let n = 0; for (const f of found) if (sel[f.x.partId]) { await api('brec.change', { partId: f.x.partId, serial: f.code, brand: f.x.brand, spec: f.x.spec, note: 'Photo thi serial', dataUrl: f.du, thumbUrl: f.x.thumb }, { rid: rid(), loader: true }); n++; } toast(n + ' serial save thaya ✓', 'ok'); close(); parent.close(); openBrec(b.recId); })}>✓ Serial save karo</Button></Stack>; }; return <Body />; }, { maxWidth: 'sm' });
 }
 /* quick serial correction: same part, new serial. The old serial stays in history; the photo is carried over. */
 async function brSerialEdit(b, part, parent) {
