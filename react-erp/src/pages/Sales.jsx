@@ -18,6 +18,100 @@ const ORD_ST = ['Pending', 'Reserved', 'Processing', 'Ready', 'Delivered', 'Canc
 const FREE = {};
 export async function freeItems(pid) { if (!FREE[pid]) FREE[pid] = await api('serial.free', { productId: pid }); return FREE[pid]; }
 
+/* ---------- Hisab sale bill PDF -> ready order lines (shared by New Order upload and the many-PDF list). Nothing is saved here. ---------- */
+async function hisabPrep(f) {
+  const bill = hisabParse(await piPdfPages(f));
+  if (!bill || !bill.lines || !bill.lines.length) throw new Error('Aa PDF mathi item vanchaya nahi. Hisab no bill PDF j nakho.');
+  const { matchLines } = await import('./AiAgents.jsx');
+  const rows = await matchLines(bill.lines);
+  const out = [], miss = [], used = {};
+  for (const r of rows) {
+    const x = r.m.find(y => y.id === r.pick);
+    if (!x) { miss.push(r.name + ' → ERP ma aa product malyu nahi'); continue; }
+    const price = r.rate > 0 ? Math.round(r.rate * 100) / 100 : (x.price || '');
+    const all = (r.items || []).filter(z => z.item && z.item.productId === x.id);
+    all.filter(z => z.item.status && z.item.status !== 'Available' && z.item.orderId).forEach(z => { used[z.item.orderId] = (used[z.item.orderId] || 0) + 1; });
+    const its = all.filter(z => !z.no && z.item.status === 'Available' && !out.some(l => l.itemId === z.item.itemId));
+    if (x.track === 'QTY' || x.tr === 'QTY') { if ((x.avail || 0) < (r.qty || 1)) miss.push(x.name + ' → stock ma ' + (x.avail || 0) + ' j che'); out.push({ productId: x.id, name: x.name, tr: 'QTY', qty: r.qty || 1, price, itemId: '' }); continue; }
+    its.forEach(z => out.push({ productId: x.id, name: x.name, tr: x.track || x.tr || 'SERIAL', qty: 1, price, itemId: z.item.itemId, near: z.approx ? z.code : '' }));
+    const left = (r.qty || 1) - its.length;
+    if (left > 0) { const u = all.filter(z => z.item.status && z.item.status !== 'Available'); miss.push(x.name + ' → ' + (u.length ? 'serial ' + (u[0].item.serial || u[0].item.itemId) + ' pehla thi ' + u[0].item.status + ' che (vechai/reserve thai gayo)' : (r.serial ? 'serial ' + r.serial + ' stock ma nathi' : 'serial malyo nahi, jate pasand karo'))); }
+  }
+  const bc = bill.customer || {};
+  return { bill, lines: out, miss, cust: { id: null, name: bc.name || '', mobile: String(bc.mobile || ''), address: bc.address || '' }, note: 'Hisab bill ' + (bill.invoiceNo || '') + (bill.date ? ' · ' + bill.date : ''), usedBy: Object.keys(used) };
+}
+
+/* many Hisab PDFs at once: kept here while the page is open (Sales list <-> New Order) */
+export const HB = { bills: [], busy: false };
+const hbSaved = () => { try { return JSON.parse(localStorage.getItem('ccHbSaved') || '{}'); } catch (e) { return {}; } };
+const hbMark = (inv, oid) => { if (!inv) return; try { const m = hbSaved(); m[inv] = oid; localStorage.setItem('ccHbSaved', JSON.stringify(m)); } catch (e) { } };
+const hbBasic = b => b.lines.reduce((a, l) => a + (+l.qty || 0) * (+l.price || 0), 0);
+async function hbLoad(files, re) {
+  const pdfs = files.filter(f => /pdf$/i.test(f.type) || /\.pdf$/i.test(f.name || ''));
+  if (!pdfs.length) return toast('Hisab na bill PDF j pasand karo.', 'bad');
+  HB.busy = true; re();
+  const saved = hbSaved();
+  for (const f of pdfs) {
+    const b = { file: f.name, inv: '', status: 'wait' }; HB.bills.push(b); re();
+    try {
+      Object.assign(b, await hisabPrep(f)); b.inv = b.bill.invoiceNo || f.name;
+      if (HB.bills.some(o => o !== b && o.inv === b.inv)) { b.status = 'same'; b.why = 'Aa bill list ma be vaar chhe'; re(); continue; }
+      /* already in the ERP? 1) saved from here before 2) its serial pieces already sit in an order 3) same customer with the same amount */
+      let dup = saved[b.inv] || b.usedBy[0] || '';
+      if (!dup && b.cust.name) { try { const r = await api('ord.list', { q: b.cust.mobile && b.cust.mobile.length >= 10 ? b.cust.mobile.slice(-10) : b.cust.name, page: 1, size: 30 }, { loader: false }); const t = hbBasic(b); const hit = (r.rows || []).find(o => o.status !== 'Cancelled' && t > 0 && Math.abs((+o.total || 0) - t) < 2); if (hit) dup = hit.orderId; } catch (e) { } }
+      if (b.cust.mobile && String(b.cust.mobile).replace(/\D/g, '').length >= 10) { try { const d = String(b.cust.mobile).replace(/\D/g, '').slice(-10), r = await api('cust.search', { q: d }, { loader: false }); const one = (r || []).filter(x => String(x.mobile || '').replace(/\D/g, '').slice(-10) === d); if (one.length === 1) b.cust = { id: one[0].id, name: one[0].name, mobile: one[0].mobile, address: one[0].address || b.cust.address }; } catch (e) { } }
+      if (!b.cust.id && b.cust.name && String(b.cust.mobile || '').replace(/\D/g, '').length < 10) { try { const r = await api('cust.search', { q: b.cust.name }, { loader: false }); const one = (r || []).filter(x => String(x.name || '').trim().toLowerCase() === b.cust.name.trim().toLowerCase()); if (one.length === 1) b.cust = { id: one[0].id, name: one[0].name, mobile: one[0].mobile || '', address: one[0].address || b.cust.address }; } catch (e) { } }
+      b.status = dup ? 'dup' : (b.miss.length || !b.lines.length) ? 'miss' : b.lines.some(l => l.near) ? 'near' : (String(b.cust.mobile || '').replace(/\D/g, '').length < 10 ? 'nomob' : 'ready');
+      b.dup = dup;
+    } catch (e) { b.status = 'err'; b.why = e.message || 'Error'; }
+    re();
+  }
+  HB.busy = false; re();
+}
+/* same save as the New Order form (Reserved, Hisab bill number in the note) */
+async function hbSaveOne(b) {
+  const body = { customerId: b.cust.id && b.cust.name ? b.cust.id : undefined, customer: { name: b.cust.name, mobile: b.cust.mobile, address: b.cust.address }, status: 'Reserved', note: b.note, lines: b.lines.map(l => ({ productId: l.productId, qty: +l.qty, itemId: l.itemId || undefined, unitPrice: l.price === '' ? undefined : +l.price })) };
+  const r = await api('ord.create', body, { rid: rid() });
+  if (!isAdmin() && isAcct() && r && r.orderId && b.lines.some(l => +l.price > 0)) {
+    try { const o = await api('ord.get', { id: r.orderId }, { loader: false }); await api('ord.price', { orderId: r.orderId, lines: (o.lines || []).map((x, i) => ({ lineId: x.lineId, unitPrice: +(b.lines[i] || {}).price || 0 })) }, { rid: rid() }); }
+    catch (e) { b.why = 'Price save na thayo, order ma Save price thi nakho'; }
+  }
+  b.status = 'saved'; b.orderId = r.orderId; hbMark(b.inv, r.orderId); return r.orderId;
+}
+const HB_ST = { wait: ['Vanchu chhu…', 'default'], ready: ['✅ Taiyar', 'success'], miss: ['⚠ Kaik khute che, kholi ne juo', 'warning'], near: ['⚠ Serial thodo alag, kholi ne juo', 'warning'], nomob: ['⚠ Mobile nathi, kholi ne nakho', 'warning'], dup: ['🔁 Pehla thi ERP ma lage che', 'info'], same: ['🔁 Be vaar', 'info'], err: ['❌ Vanchayu nahi', 'error'], saved: ['✔ Save thayu', 'success'] };
+function HisabBatch({ re }) {
+  if (!HB.bills.length) return null;
+  const ready = HB.bills.filter(b => b.status === 'ready'), sp = seesPrice();
+  const saveAll = async () => {
+    if (!ready.length) return;
+    if (!(await confirmBox(ready.length + ' taiyar bill ERP ma Save karva che? Darek bill Reserved order banshe ane stock hold thashe.\n\n' + ready.map(b => b.inv + ' · ' + b.cust.name + (sp ? ' · ' + inr(hbBasic(b)) : '')).join('\n')))) return;
+    work(async () => { let n = 0; for (const b of ready) { try { await hbSaveOne(b); n++; } catch (e) { b.status = 'err'; b.why = 'Save na thayu: ' + (e.message || ''); } re(); } S.thumbs = {}; toast(n + ' bill Save thaya', n === ready.length ? 'ok' : 'bad'); refresh(); });
+  };
+  return <Paper variant="outlined" sx={{ p: 1.5, mb: 2, borderColor: '#16a34a' }}>
+    <Stack direction="row" justifyContent="space-between" alignItems="center" flexWrap="wrap" gap={1} sx={{ mb: 1 }}>
+      <Typography fontWeight={800}>📄 Hisab na bill: {HB.bills.length} · Taiyar {ready.length} · Save {HB.bills.filter(b => b.status === 'saved').length}{HB.busy ? ' · vanchu chhu…' : ''}</Typography>
+      <Stack direction="row" gap={1}>
+        <Button variant="contained" color="success" disabled={!ready.length || HB.busy} onClick={saveAll}>Badha taiyar bill Save karo ({ready.length})</Button>
+        <Button variant="outlined" disabled={HB.busy} onClick={() => { HB.bills = HB.bills.filter(b => b.status !== 'saved'); if (HB.bills.every(b => b.status === 'saved')) HB.bills = []; re(); }}>Save thayela kadho</Button>
+        <Button color="inherit" disabled={HB.busy} onClick={() => { HB.bills = []; re(); }}>Yaadi band karo</Button>
+      </Stack>
+    </Stack>
+    <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1 }}>✅ Taiyar bill ma badha item ane serial ERP stock sathe malya che. ⚠ vala bill "Kholo" dabavi ne check kari ne Save karo. Kai pan Save dabavya vagar ERP ma jatu nathi.</Typography>
+    <Stack gap={.8}>{HB.bills.map((b, i) => { const t = HB_ST[b.status] || HB_ST.err; return <Paper key={i} variant="outlined" sx={{ p: 1, display: 'flex', gap: 1, alignItems: 'center', flexWrap: 'wrap' }}>
+      <Box sx={{ flex: 1, minWidth: 200 }}>
+        <b>{b.inv || b.file}</b>{b.bill && b.bill.date ? ' · ' + b.bill.date : ''}{b.cust && b.cust.name ? ' · ' + b.cust.name : ''}{b.cust && b.cust.mobile ? ' · ' + b.cust.mobile : ''}
+        {b.lines && <Typography variant="caption" sx={{ display: 'block' }}>{b.lines.length} line ERP ma malya / {b.bill.lines.length} bill ma{sp ? ' · ' + inr(hbBasic(b)) + ' (GST vagar)' : ''}{b.lines.some(l => l.near) ? ' · ⚠ ' + b.lines.filter(l => l.near).length + ' serial thoda alag hata, kholi ne juo' : ''}</Typography>}
+        {b.miss && b.miss.length > 0 && <Typography variant="caption" color="warning.main" sx={{ display: 'block' }}>{b.miss.join(' · ')}</Typography>}
+        {b.dup && b.status !== 'saved' && <Typography variant="caption" color="info.main" sx={{ display: 'block' }}>Aa bill kadach pehla thi {b.dup} ma nakhelu che. Bev vaar Save na karta.</Typography>}
+        {b.why && <Typography variant="caption" color="error" sx={{ display: 'block' }}>{b.why}</Typography>}
+      </Box>
+      <Chip size="small" color={t[1]} label={b.status === 'saved' ? '✔ ' + b.orderId : t[0]} />
+      {b.lines && b.status !== 'saved' && <Button size="small" variant="outlined" disabled={HB.busy} onClick={() => go('sales', { new: 1, hb: String(i) })}>Kholo</Button>}
+      {b.status !== 'saved' && <IconButton size="small" title="Yaadi mathi kadho" disabled={HB.busy} onClick={() => { HB.bills.splice(i, 1); re(); }}><CloseIcon fontSize="small" /></IconButton>}
+    </Paper>; })}</Stack>
+  </Paper>;
+}
+
 export default function Sales({ params }) {
   if (params.new) return <OrderForm params={params} />;
   return <SalesList />;
@@ -36,6 +130,7 @@ async function delOrder(o) {
   });
 }
 function SalesList() {
+  const [, setHbN] = useState(0), reHb = () => setHbN(n => n + 1);
   const [f, set] = useFilter(of_);
   const [r] = useList('ord.list', f);
   const q = useDebounced(v => set('q', v));
@@ -43,7 +138,8 @@ function SalesList() {
   useEffect(() => { if (goOne.current && r) { goOne.current = false; if (r.rows.length === 1) openOrder(r.rows[0].orderId); } }, [r]);
   const allNames = (e, o) => { e.stopPropagation(); work(async () => { const d = await api('ord.get', { id: o.orderId }); openDialog(o.orderId + ' · badha product', () => <Stack gap={.8}>{(d.lines || []).map((l, i) => <Box key={l.lineId || i} sx={{ borderBottom: '1px solid #eee', pb: .6 }}><b>{l.name}</b>{l.model ? ' ' + l.model : ''} <small>× {l.qty}</small>{(l.serial || l.itemId) && <div><small>Serial: {l.serial || l.itemId}</small></div>}</Box>)}</Stack>, { maxWidth: 'sm' }); }); };
   return <Box>
-    <PageHead title={LI('sales')}><Button variant="contained" startIcon={<AddIcon />} onClick={() => go('sales', { new: 1 })}>{LT('neworder')}</Button></PageHead>
+    <PageHead title={LI('sales')}>{(isAdmin() || isAcct()) && <Button variant="contained" color="success" sx={{ mr: 1 }} disabled={HB.busy} onClick={async () => { const fs = await pickFiles(false); if (fs.length) hbLoad(fs, reHb); }}>📄 Hisab na badha bill (PDF) ek sathe</Button>}<Button variant="contained" startIcon={<AddIcon />} onClick={() => go('sales', { new: 1 })}>{LT('neworder')}</Button></PageHead>
+    <HisabBatch re={reHb} />
     <Stack direction="row" gap={1} flexWrap="wrap" sx={{ mb: 2 }}>
       <TextField placeholder={`${LT('name')} / ${LT('mobile')} / Order / Serial`} defaultValue={f.q} onChange={e => q(e.target.value)} onKeyDown={e => { if (e.key !== 'Enter') return; e.preventDefault(); const v = e.target.value.trim(); goOne.current = true; if (v === String(f.q || '').trim()) { if (r && r.rows.length === 1) openOrder(r.rows[0].orderId); } else set('q', v); e.target.select(); }} sx={{ flex: 1, minWidth: 200, bgcolor: '#fff' }} />
       <Select value={f.status} displayEmpty onChange={e => set('status', e.target.value)} sx={{ minWidth: 150, bgcolor: '#fff' }}><MenuItem value="">{LT('all')}</MenuItem>{ORD_ST.map(s => <MenuItem key={s} value={s}>{s}</MenuItem>)}</Select>
@@ -102,38 +198,25 @@ function OrderForm({ params }) {
     const fs = await pickFiles(false); const f = fs && fs[0]; if (!f) return;
     if (!/pdf$/i.test(f.type) && !/\.pdf$/i.test(f.name || '')) return toast('Hisab no bill PDF j pasand karo.', 'bad');
     busy(true);
-    try {
-      const bill = hisabParse(await piPdfPages(f));
-      if (!bill || !bill.lines || !bill.lines.length) throw new Error('Aa PDF mathi item vanchaya nahi. Hisab no bill PDF j nakho.');
-      const { matchLines } = await import('./AiAgents.jsx');
-      const rows = await matchLines(bill.lines);
-      const out = []; const miss = [];
-      for (const r of rows) {
-        const x = r.m.find(y => y.id === r.pick);
-        if (!x) { miss.push(r.name + ' → ERP ma aa product malyu nahi'); continue; }
-        const price = r.rate > 0 ? Math.round(r.rate * 100) / 100 : (x.price || '');
-        const all = (r.items || []).filter(z => z.item && z.item.productId === x.id);
-        const its = all.filter(z => !z.no && z.item.status === 'Available' && !out.some(l => l.itemId === z.item.itemId));
-        if (x.track === 'QTY' || x.tr === 'QTY') { if ((x.avail || 0) < (r.qty || 1)) miss.push(x.name + ' → stock ma ' + (x.avail || 0) + ' j che'); out.push({ productId: x.id, name: x.name, tr: 'QTY', qty: r.qty || 1, price, itemId: '' }); continue; }
-        its.forEach(z => out.push({ productId: x.id, name: x.name, tr: x.track || x.tr || 'SERIAL', qty: 1, price, itemId: z.item.itemId }));
-        const left = (r.qty || 1) - its.length;
-        if (left > 0) { const used = all.filter(z => z.item.status && z.item.status !== 'Available'); miss.push(x.name + ' → ' + (used.length ? 'serial ' + (used[0].item.serial || used[0].item.itemId) + ' pehla thi ' + used[0].item.status + ' che (vechai/reserve thai gayo)' : (r.serial ? 'serial ' + r.serial + ' stock ma nathi' : 'serial malyo nahi, jate pasand karo'))); }
-        await freeItems(x.id);
-      }
-      setHb({ inv: bill.invoiceNo || '', total: bill.lines.length, got: out.length, miss });
-      if (!out.length) throw new Error('Koi item ERP stock sathe maltu avyu nahi. Upar nu kaaran juo.');
-      setLines(out);
-      const bc = bill.customer || {};
-      if (bc.name) setC({ id: null, name: bc.name, mobile: String(bc.mobile || ''), address: bc.address || '' });
-      if (bc.mobile) mobSearch(String(bc.mobile));
-      setNote('Hisab bill ' + (bill.invoiceNo || '') + (bill.date ? ' · ' + bill.date : ''));
-      toast(out.length + ' item bharya' + (miss.length ? '. Aa nathi malya, jate umero: ' + miss.join(', ') : '. Badhu check karo ane Save karo.'), miss.length ? 'bad' : 'ok');
-    } catch (e) { toast(e.message || 'Error', 'bad'); } finally { busy(false); }
+    try { hbFill(await hisabPrep(f)); } catch (e) { toast(e.message || 'Error', 'bad'); } finally { busy(false); }
   };
+  /* fill the form from a prepared Hisab bill (single upload, or "Kholo" from the many-PDF list) */
+  const hbFill = async b => {
+    for (const pid of Array.from(new Set(b.lines.filter(l => l.tr !== 'QTY').map(l => l.productId)))) { try { await freeItems(pid); } catch (e) { } }
+    setHb({ inv: b.bill.invoiceNo || '', total: b.bill.lines.length, got: b.lines.length, miss: b.miss });
+    if (!b.lines.length) throw new Error('Koi item ERP stock sathe maltu avyu nahi. Upar nu kaaran juo.');
+    setLines(b.lines.map(l => ({ ...l })));
+    if (b.cust.name) setC({ ...b.cust });
+    if (b.cust.mobile && !b.cust.id) mobSearch(String(b.cust.mobile));
+    setNote(b.note);
+    toast(b.lines.length + ' item bharya' + (b.miss.length ? '. Aa nathi malya, jate umero: ' + b.miss.join(', ') : '. Badhu check karo ane Save karo.'), b.miss.length ? 'bad' : 'ok');
+  };
+  useEffect(() => { const b = params.hb !== undefined && params.hb !== '' ? HB.bills[+params.hb] : null; if (b && b.lines) hbFill(b).catch(e => toast(e.message || 'Error', 'bad')); }, []);
   const save = (mode) => { let pw = null; if (mode === 'print') { try { pw = window.open('', '_blank'); } catch (e) { } } return work(async () => {
     const body = { customerId: c.id && c.name ? c.id : undefined, customer: { name: c.name, mobile: c.mobile, address: c.address }, status: st, note, lines: lines.map(l => ({ productId: l.productId, qty: +l.qty, itemId: l.itemId || undefined, unitPrice: l.price === '' ? undefined : +l.price })) };
     if (!lines.length) throw new Error('Add at least one product.');
     const r = await api('ord.create', body, { rid: RID.current }); RID.current = rid(); S.thumbs = {};
+    { const hbb = params.hb !== undefined && params.hb !== '' ? HB.bills[+params.hb] : null; if (hbb && r && r.orderId) { hbb.status = 'saved'; hbb.orderId = r.orderId; hbMark(hbb.inv, r.orderId); } }
     let sm = '';
     if (!isAdmin() && isAcct() && r && r.orderId && lines.some(l => +l.price > 0)) {
       try { const o = await api('ord.get', { id: r.orderId }, { loader: false }); await api('ord.price', { orderId: r.orderId, lines: (o.lines || []).map((x, i) => ({ lineId: x.lineId, unitPrice: +(lines[i] || {}).price || 0 })) }, { rid: rid() }); }
