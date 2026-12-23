@@ -27,9 +27,12 @@ async function delOrder(o) {
   const c = o.status === 'Cancelled';
   if (!(await confirmBox(c ? `${o.orderId} (${o.customer}, ${inr(o.total)}) list mathi delete karvu? Record audit mate safe rahese.` : `${o.orderId} (${o.customer}, ${inr(o.total)}) pehla CANCEL thashe (stock pachho aavse), pachhi list mathi delete thashe. Karvu che?`))) return;
   work(async () => {
-    if (!c) await api('ord.status', { orderId: o.orderId, status: 'Cancelled', note: 'Delete from list' }, { rid: rid() });
+    /* the list can show an old status: ask the live status first, cancel only if it is really not cancelled yet */
+    let live = o.status; try { const g = await api('ord.get', { id: o.orderId }, { loader: false }); if (g && g.status) live = g.status; } catch (e) { }
+    if (live === 'Deleted') { toast(o.orderId + ' pehla thi delete che', 'ok'); S.thumbs = {}; refresh(); return; }
+    if (live !== 'Cancelled') await api('ord.status', { orderId: o.orderId, status: 'Cancelled', note: 'Delete from list' }, { rid: rid() });
     await api('ord.delete', { orderId: o.orderId }, { rid: rid() });
-    toast(o.orderId + ' delete thayo', 'ok'); refresh();
+    toast(o.orderId + ' delete thayo', 'ok'); S.thumbs = {}; refresh();
   });
 }
 function SalesList() {
