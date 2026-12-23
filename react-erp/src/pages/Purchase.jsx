@@ -90,6 +90,8 @@ function PurchaseForm({ params }) {
   const [head, setHead] = useState({ vendor: '', billNo: '', date: todayStr(), note: '', gst: '' });
   const [lines, setLines] = useState([]), [bills, setBills] = useState([]), [pending, setPending] = useState([]), [msg, setMsg] = useState(null);
   const [dup, setDup] = useState(null);
+  useEffect(() => { window.ccDirty = !!(lines.length || head.billNo || head.vendor); }, [lines, head.billNo, head.vendor]);
+  useEffect(() => () => { window.ccDirty = false; }, []);
   useEffect(() => { let on = true; const t = setTimeout(async () => { const d = await findDupBill(head.vendor, head.billNo); if (on) setDup(d); }, 500); return () => { on = false; clearTimeout(t); }; }, [head.billNo, head.vendor]);
   const linesRef = useRef(lines); linesRef.current = lines;
   const addLine = (p, item, ex0) => {

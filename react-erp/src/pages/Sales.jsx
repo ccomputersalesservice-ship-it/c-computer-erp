@@ -60,6 +60,9 @@ function OrderForm({ params }) {
   const [c, setC] = useState({ mobile: '', name: '', address: '', id: null }), [found, setFound] = useState(null);
   const [lines, setLines] = useState([]), [st, setSt] = useState('Reserved'), [note, setNote] = useState(''), [, setN] = useState(0), [hb, setHb] = useState(null);
   const linesRef = useRef(lines); linesRef.current = lines;
+  /* a new ERP version must not reload the page while a bill is half made */
+  useEffect(() => { window.ccDirty = !!(lines.length || c.name || c.mobile); }, [lines, c.name, c.mobile]);
+  useEffect(() => () => { window.ccDirty = false; }, []);
   useEffect(() => { Object.keys(FREE).forEach(k => delete FREE[k]); }, []);
   const addLine = async (p, item) => {
     const ls = linesRef.current;
