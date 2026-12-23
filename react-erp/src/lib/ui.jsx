@@ -198,18 +198,28 @@ export function ProductPicker({ onPick, placeholder, autoFocus }) {
     if (c && Date.now() - c.at < 120000) { if (my === seq.current) setRows(c.r); return; }
     try { const r = await api('prod.quick', { q: v }, { loader: false }); PQC[k] = { at: Date.now(), r }; if (my === seq.current) setRows(r); } catch (e) { }
   }, 220)).current;
-  const choose = (p, item) => { setRows(null); setQ(''); onPick(p, item); };
+  const inp = useRef(null), rowsRef = useRef(null); rowsRef.current = rows;
+  const choose = (p, item) => { setRows(null); setQ(''); seq.current++; onPick(p, item); setTimeout(() => { try { inp.current && inp.current.focus(); } catch (e) { } }, 30); };
+  /* barcode gun: Enter -> input is cleared and focused at once, so the next scan can start while this one is looked up */
   const onKey = async e => {
     if (e.key !== 'Enter') return; e.preventDefault();
     const code = q.trim(); if (!code) return;
+    const shown = rowsRef.current, codeLike = /^[A-Za-z0-9\-_.\/]{5,}$/.test(code) && /\d/.test(code);
+    if (!codeLike && shown && shown.length) return choose(shown[0], null); /* typed a name: first match, no waiting */
+    setQ(''); setRows(null); seq.current++;
+    setTimeout(() => { try { inp.current && inp.current.focus(); } catch (e) { } }, 30);
     try {
-      const r = await api('scan', { code });
-      if (r.kind === 'UNKNOWN') { if (rows && rows.length === 1) return choose(rows[0], null); return toast('Not found: ' + code, 'bad'); }
-      choose(Object.assign({}, r.product, { available: r.product.stock.available }), r.item);
+      const r = await api('scan', { code }, { loader: false });
+      if (r.kind === 'UNKNOWN') {
+        const f = await api('prod.quick', { q: code }, { loader: false }).catch(() => []);
+        if (f && f.length === 1) return onPick(f[0], null);
+        return toast('Not found: ' + code, 'bad');
+      }
+      onPick(Object.assign({}, r.product, { available: r.product.stock.available }), r.item);
     } catch (er) { toast(er.message, 'bad'); }
   };
   return <ClickAwayListener onClickAway={() => setRows(null)}><Box ref={anchor} sx={{ position: 'relative', flex: 1, minWidth: 220 }}>
-    <TextField fullWidth size="small" autoFocus={autoFocus} value={q} placeholder={placeholder || LT('search')} autoComplete="off"
+    <TextField fullWidth size="small" autoFocus={autoFocus} inputRef={inp} value={q} placeholder={placeholder || LT('search')} autoComplete="off"
       InputProps={{ startAdornment: <InputAdornment position="start"><SearchIcon fontSize="small" /></InputAdornment> }}
       onChange={e => { const v = e.target.value; setQ(v); run(v.trim(), ++seq.current); }} onKeyDown={onKey} />
     <Popper open={!!rows} anchorEl={anchor.current} placement="bottom-start" style={{ zIndex: 2000, width: anchor.current ? anchor.current.offsetWidth : 300 }}>
