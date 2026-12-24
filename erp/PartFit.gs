@@ -143,7 +143,12 @@ function Part_list_(ctx, p) {
 function Part_pending_(ctx, p) {
   pfLinkPurchase_(ctx);
   var td = today_(), admin = ctx.role === 'ADMIN';
-  var rows = all_('PARTFIT').filter(function (f) { return (f.Status === 'Serial Pending' || f.Status === 'Purchase Pending') && (admin || f.Staff === ctx.name); });
+  var live = {}; all_('BREC_PARTS').forEach(function (x) { if (x.Status === 'Active' && x.Serial) live[x.RecID + '|' + x.Serial] = 1; });
+  var rows = all_('PARTFIT').filter(function (f) {
+    if (!(f.Status === 'Serial Pending' || f.Status === 'Purchase Pending') || !(admin || f.Staff === ctx.name)) return false;
+    if (f.Target === 'BREC' && f.Serial && !live[f.TargetID + '|' + String(f.Serial).toUpperCase().replace(/\s+/g, '')] && !live[f.TargetID + '|' + f.Serial]) return false;   // serial was corrected in the Build Record: no longer pending
+    return true;
+  });
   var out = rows.map(function (f) { var r = pfRow_(f); r.overdue = String(f.CreatedAt).slice(0, 10) < td; return r; });
   return { count: out.length, overdue: out.filter(function (x) { return x.overdue; }).length, rows: out.slice(0, 50) };
 }

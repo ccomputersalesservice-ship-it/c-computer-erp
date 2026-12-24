@@ -116,6 +116,7 @@ function Brec_change_(ctx, p) {
   var fid = p.dataUrl ? brecFile_(ctx, old.RecID, c.part, p.dataUrl) : '', now = now_();
   old.Status = 'Replaced'; old.Note = str_(p.note).slice(0, 120) || old.Note; save_('BREC_PARTS', old);
   add_('BREC_PARTS', { PartID: nextId_('BRP'), RecID: old.RecID, Part: c.part, Brand: c.brand, Spec: c.spec, Serial: c.serial, FileID: fid, Thumb: p.dataUrl ? str_(p.thumbUrl) : '', Status: 'Active', ChangedFrom: old.PartID, AddedBy: ctx.name, AddedAt: now, Note: '' });
+  if (old.Serial) all_('PARTFIT').forEach(function (f) { if (f.Target === 'BREC' && f.TargetID === old.RecID && f.Serial === old.Serial && (f.Status === 'Serial Pending' || f.Status === 'Purchase Pending')) { f.Status = 'Replaced'; save_('PARTFIT', f); } });
   var r = idx_('BREC_MAIN', 'RecID')[old.RecID]; r.UpdatedAt = now; save_('BREC_MAIN', r);
   audit_(ctx, 'BREC_PART_CHANGED', 'BREC', old.RecID, c.part + ' ' + (old.Serial || 'photo') + ' -> ' + (c.serial || 'photo'));
   return { recId: old.RecID };
