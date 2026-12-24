@@ -22,6 +22,12 @@ export default function PartFit() {
   const kindRef = useRef(''); kindRef.current = f.kind;
   const load = () => { api('part.pending', {}, { loader: false, fresh: true }).then(setPend).catch(() => { }); api('part.list', {}, { loader: false, fresh: true }).then(setList).catch(() => { }); };
   useEffect(load, []);
+  /* parts already saved (here or by another staff) must not stay in the unsaved list */
+  useEffect(() => {
+    if (!list || !list.length) return;
+    const done = new Set(list.filter(p => p.serial).map(p => String(p.serial).toLowerCase()));
+    setF(x => { const keep = x.items.filter(i => !i.code || !done.has(i.code.toLowerCase())); if (keep.length === x.items.length) return x; setTimeout(() => toast('✅ ' + (x.items.length - keep.length) + ' part pehla thi save thai gayela hata, list mathi kadhi nakhya', 'ok'), 0); return { ...x, items: keep }; });
+  }, [list]);
   useEffect(() => {
     if (f.kind !== 'SERVICE' && f.kind !== 'BREC') return;
     let on = true; const t = setTimeout(() => {
