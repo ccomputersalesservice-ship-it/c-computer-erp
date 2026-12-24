@@ -104,16 +104,17 @@ function mailPdfParts_(part, out) {
   return out;
 }
 function PurImp_mailFetch_() {
-  var rows = all_('PURIMP_MAIL'), seen = {}, hashes = {}, added = 0, first = !rows.length;
+  // Step 1 - NO lock: read Gmail and save the PDFs to Drive (slow part). Other staff can keep saving meanwhile.
+  var rows = all_('PURIMP_MAIL'), seen = {}, hashes = {}, got = [], first = !rows.length;
   rows.forEach(function (x) { seen[x.MsgID + '|' + x.FileName] = 1; if (x.FileHash) hashes[x.FileHash] = 1; });
   all_('PURIMP').forEach(function (x) { if (x.FileHash) hashes[x.FileHash] = 1; });
   var q = 'has:attachment filename:pdf newer_than:' + (first ? '7d' : '3d');
   var list = mailApi_('messages?maxResults=25&q=' + encodeURIComponent(q)).messages || [], folder = null;
-  for (var i = 0; i < list.length && added < 10; i++) {
+  for (var i = 0; i < list.length && got.length < 10; i++) {
     var msg = mailApi_('messages/' + list[i].id + '?format=full'), hd = {};
     ((msg.payload || {}).headers || []).forEach(function (h) { hd[String(h.name).toLowerCase()] = h.value; });
     var pdfs = mailPdfParts_(msg.payload, []);
-    for (var k = 0; k < pdfs.length && added < 10; k++) {
+    for (var k = 0; k < pdfs.length && got.length < 10; k++) {
       var a = pdfs[k];
       if (seen[msg.id + '|' + a.name] || a.size > 5000000) continue;
       var bytes = Utilities.base64DecodeWebSafe(mailApi_('messages/' + msg.id + '/attachments/' + a.att).data), h = sha256hex_(bytes);
@@ -122,14 +123,24 @@ function PurImp_mailFetch_() {
       hashes[h] = 1;
       folder = folder || DriveApp.getFolderById(prop_('BILLS_FOLDER'));
       var f = folder.createFile(Utilities.newBlob(bytes, 'application/pdf', 'mail_' + Date.now() + '_' + a.name.slice(0, 60)));
-      add_('PURIMP_MAIL', { MailID: nextId_('PMI'), MsgID: msg.id, From: str_(hd.from).slice(0, 120), Subject: str_(hd.subject).slice(0, 200), MailDate: str_(hd.date).slice(0, 40), FileName: a.name.slice(0, 120), FileID: f.getId(), FileHash: h, Status: 'New', ImpID: '', CreatedAt: now_() });
-      added++;
+      got.push({ MsgID: msg.id, From: str_(hd.from).slice(0, 120), Subject: str_(hd.subject).slice(0, 200), MailDate: str_(hd.date).slice(0, 40), FileName: a.name.slice(0, 120), FileID: f.getId(), FileHash: h });
     }
   }
-  return added;
+  if (!got.length) return 0;
+  // Step 2 - short locked save: write the inbox rows ONCE (this also stops the same PDF being saved to Drive again every hour)
+  return runTx_(function () {
+    var have = {}; all_('PURIMP_MAIL').forEach(function (x) { have[x.MsgID + '|' + x.FileName] = 1; if (x.FileHash) have['H' + x.FileHash] = 1; });
+    var added = 0;
+    got.forEach(function (g) {
+      if (have[g.MsgID + '|' + g.FileName] || have['H' + g.FileHash]) return;   // another run saved it a moment ago
+      add_('PURIMP_MAIL', { MailID: nextId_('PMI'), MsgID: g.MsgID, From: g.From, Subject: g.Subject, MailDate: g.MailDate, FileName: g.FileName, FileID: g.FileID, FileHash: g.FileHash, Status: 'New', ImpID: '', CreatedAt: now_() });
+      added++;
+    });
+    return added;
+  });
 }
 /** Time trigger (every hour). Only fetches bill PDFs into the ERP inbox. */
-function mailBillsTrigger() { try { PurImp_mailFetch_(); } catch (e) { } }
+function mailBillsTrigger() { try { resetMemo_(); PurImp_mailFetch_(); } catch (e) { try { console.error(String(e && e.stack || e)); } catch (e2) { } } }
 function mailTriggerOn_() {
   var on = ScriptApp.getProjectTriggers().some(function (t) { return t.getHandlerFunction() === 'mailBillsTrigger'; });
   if (!on) ScriptApp.newTrigger('mailBillsTrigger').timeBased().everyHours(1).create();

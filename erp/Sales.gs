@@ -102,7 +102,7 @@ function Ord_create_(ctx, p) {
     if (status === 'Reserved') reserveLine_(ctx, ln, c.prod, oid, c.it);
   });
   audit_(ctx, 'ORDER_CREATED', 'ORDER', oid, cust.Name + ' ' + status);
-  if (p.sheet && p.sheet.bill !== undefined) { var sd = clean.map(function (c) { return c.prod.Name + (c.qty > 1 ? ' x' + c.qty : ''); }).join(', '), cn = cust.Name, cm = cust.Mobile, sv = p.sheet; after_(function () { staffSheetPush_(ctx, oid, cn, cm, sd, sv); }); }
+  if (p.sheet && p.sheet.bill !== undefined) { var sd = clean.map(function (c) { return c.prod.Name + (c.qty > 1 ? ' x' + c.qty : ''); }).join(', '), cn = cust.Name, cm = cust.Mobile, sv = p.sheet; post_(function () { staffSheetPush_(ctx, oid, cn, cm, sd, sv); }); }
   return { orderId: oid, status: status, total: ctx.role === 'ADMIN' ? total : undefined };
 }
 
@@ -345,8 +345,12 @@ function staffSheetCols_(sh) {
   return c;
 }
 function staffSheetPush_(ctx, oid, custName, mobile, desc, s) {
+  // runs after the ERP save lock is let go; its own small lock so two bills never pick the same empty Staff Sheet row
+  var lk = null;
+  try { lk = LockService.getDocumentLock() || LockService.getUserLock(); if (!lk.tryLock(20000)) { props_().setProperty('STAFFSS_LASTERR', now_() + ' ' + oid + ' busy'); return 'busy'; } } catch (e0) { lk = null; }
   try { var r = staffSheetPush0_(ctx, oid, custName, mobile, desc, s); SpreadsheetApp.flush(); return r; }
   catch (e) { try { props_().setProperty('STAFFSS_LASTERR', now_() + ' ' + oid + ' ' + String(e && e.message || e).slice(0, 300)); } catch (e2) {} return 'err'; }
+  finally { if (lk) { try { lk.releaseLock(); } catch (e3) {} } }
 }
 function staffSheetPush0_(ctx, oid, custName, mobile, desc, s) {
   if (prop_('STAFFSS_OFF') === '1') return 'off';

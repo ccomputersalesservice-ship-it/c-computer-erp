@@ -4,6 +4,11 @@ import { Box, Button, MenuItem, Paper, Stack, TextField, Typography, Chip, Alert
 import { api, apiFast, isAcct, inr, nf, esc, rid, toast, work, dtm, debounce } from '../lib/core.js';
 import { PageHead, Skel, DataTable, openDialog, confirmBox } from '../lib/ui.jsx';
 
+/* one id per entry: pressing Save again for the SAME entry (slow server) does not save it twice */
+const CASH_RID = {};
+const ridFor = (k, o) => { const key = k + JSON.stringify(o); return CASH_RID[key] || (CASH_RID[key] = rid()); };
+const ridDone = (k, o) => { delete CASH_RID[k + JSON.stringify(o)]; };
+
 export const CB = { month: new Date().toISOString().slice(0, 7), q: '', type: '', mode: '', by: '', range: 'all', cat: '', from: '', to: '', view: 'hist', data: null, sort: 'entry' };
 /* last entry number the owner has already seen (to mark new staff entries as NAVI) */
 let SEEN = 0; try { SEEN = +localStorage.getItem('ccCashSeen') || 0; } catch (e) { }
@@ -125,7 +130,7 @@ function EntryForm({ ac, onSaved }) {
     <TextField type="number" placeholder="Amount" inputProps={{ inputMode: 'decimal' }} value={v.amount} onChange={e => S_('amount', e.target.value)} />
     <TextField select value={v.mode} onChange={e => S_('mode', e.target.value)}>{ac.map(a => <MenuItem key={a} value={a}>{a}</MenuItem>)}</TextField>
     <TextField type="date" value={v.date} onChange={e => S_('date', e.target.value)} />
-    <Button variant="contained" onClick={() => work(async () => { const c0 = cats.includes(v.cat) ? v.cat : cats[0], yb = c0 === YB; const cr = await api('cash.add', { _rid: rid(), type: v.type, cat: yb ? 'Personal' : c0, party: yb ? ('Yogesh Bhai' + (v.party ? ' - ' + v.party : '')) : v.party, note: v.note, amount: v.amount, mode: v.mode, date: v.date }, { offq: true }); setV(o => ({ ...o, party: '', note: '', amount: '' })); if (cr && cr.offline) { toast('📴 Internet nathi. Entry aa PC par save thai, internet aave tyare ERP ma chadhse. (Balance hamna juno dekhase)'); return; } toast(yb ? 'Yogesh Bhai ni entry save thai ✓ (Admin ne dekhase)' : 'Saved'); await onSaved(); })}>Add Entry</Button>
+    <Button variant="contained" onClick={() => work(async () => { const c0 = cats.includes(v.cat) ? v.cat : cats[0], yb = c0 === YB; const cb = { type: v.type, cat: yb ? 'Personal' : c0, party: yb ? ('Yogesh Bhai' + (v.party ? ' - ' + v.party : '')) : v.party, note: v.note, amount: v.amount, mode: v.mode, date: v.date }; const cr = await api('cash.add', { ...cb, _rid: ridFor('add', cb) }, { offq: true }); ridDone('add', cb); setV(o => ({ ...o, party: '', note: '', amount: '' })); if (cr && cr.offline) { toast('📴 Internet nathi. Entry aa PC par save thai, internet aave tyare ERP ma chadhse. (Balance hamna juno dekhase)'); return; } toast(yb ? 'Yogesh Bhai ni entry save thai ✓ (Admin ne dekhase)' : 'Saved'); await onSaved(); })}>Add Entry</Button>
   </Stack></CardContent></Card>;
 }
 function TransferForm({ ac, onSaved }) {
@@ -137,7 +142,7 @@ function TransferForm({ ac, onSaved }) {
     <TextField type="number" placeholder="Amount" inputProps={{ inputMode: 'decimal' }} value={v.amount} onChange={e => S_('amount', e.target.value)} />
     <TextField placeholder="Note" value={v.note} onChange={e => S_('note', e.target.value)} />
     <TextField type="date" value={v.date} onChange={e => S_('date', e.target.value)} />
-    <Button variant="contained" sx={{ bgcolor: '#6b7280' }} onClick={() => work(async () => { await api('cash.transfer', { _rid: rid(), from: v.from, to: v.to, amount: v.amount, note: v.note, date: v.date }); setV(o => ({ ...o, amount: '', note: '' })); toast('Transfer saved'); await onSaved(); })}>Transfer</Button>
+    <Button variant="contained" sx={{ bgcolor: '#6b7280' }} onClick={() => work(async () => { const tb = { from: v.from, to: v.to, amount: v.amount, note: v.note, date: v.date }; await api('cash.transfer', { ...tb, _rid: ridFor('tr', tb) }); ridDone('tr', tb); setV(o => ({ ...o, amount: '', note: '' })); toast('Transfer saved'); await onSaved(); })}>Transfer</Button>
   </Stack></CardContent></Card>;
 }
 function EditBody({ r, v, ac }) {

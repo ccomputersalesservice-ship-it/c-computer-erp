@@ -209,7 +209,7 @@ function routes_() {
     'purimp.reject':  { r: 'ADMIN',  w: true, f: PurImp_reject_ },
     'purimp.inbox':   { r: 'ADMIN',  f: PurImp_inbox_ },
     'purimp.pdf':     { r: 'ADMIN',  f: PurImp_pdf_ },
-    'purimp.mailcheck': { r: 'ADMIN', w: true, f: PurImp_mailCheck_ },
+    'purimp.mailcheck': { r: 'ADMIN', f: PurImp_mailCheck_ },
     'purimp.mailignore': { r: 'ADMIN', w: true, f: PurImp_mailIgnore_ },
     'chal.scan':      { r: 'ADMIN',  f: Chal_scan_ },
     'chal.save':      { r: 'ADMIN',  w: true, f: Chal_save_ },
@@ -362,11 +362,18 @@ function api(token, action, payload) {
       if (prev) return JSON.parse(prev);            // double-click / retry protection
     }
     if (r.w) { locked = LockService.getScriptLock(); try { locked.waitLock(25000); } catch (le) { return { ok: false, error: 'Server is busy. Please try again in a few seconds.' }; } }
+    if (rid) {   // same save sent again while the first one was still running: give back the first result, do not save twice
+      var prev2 = CacheService.getScriptCache().get(rid);
+      if (prev2) return JSON.parse(prev2);
+    }
     resetMemo_();
     var data = r.f(ctx, payload, token);
     flush_();
     var res = { ok: true, data: data, ms: Date.now() - t0 };
     if (rid) { try { var s = JSON.stringify(res); if (s.length < 90000) CacheService.getScriptCache().put(rid, s, 600); } catch (e2) {} }
+    var post = G.post || []; G.post = [];
+    if (locked) { try { locked.releaseLock(); } catch (e5) {} locked = null; }   // other staff can save now
+    post.forEach(function (f) { try { f(); } catch (e6) { try { console.error('post job: ' + String(e6 && e6.stack || e6)); } catch (e7) {} } });
     return res;
   } catch (err) {
     discard_();
@@ -394,10 +401,12 @@ function must_(cond, msg) { if (!cond) throw userErr_(msg); }
 function monthKey_(s) { return String(s || '').slice(0, 7); }
 
 // ---------- database layer (batched, atomic per request) ----------
-function resetMemo_() { G.memo = {}; G.idx = {}; G.pending = {}; G.dirty = {}; G.after = []; G.settings = null; G.pm = null; G.photos = null; G.sm = null; }
-function discard_() { G.pending = {}; G.dirty = {}; G.memo = {}; G.idx = {}; G.after = []; }
+function resetMemo_() { G.memo = {}; G.idx = {}; G.pending = {}; G.dirty = {}; G.after = []; G.post = []; G.settings = null; G.pm = null; G.photos = null; G.sm = null; }
+function discard_() { G.pending = {}; G.dirty = {}; G.memo = {}; G.idx = {}; G.after = []; G.post = []; }
 // run something (e.g. clear a cache) only after the data was really written
 function after_(fn) { G.after.push(fn); }
+// slow outside work (other spreadsheet, mail...) that may run AFTER the save lock is let go, so other staff do not wait for it
+function post_(fn) { (G.post = G.post || []).push(fn); }
 
 function ss_() {
   if (!G.ss) {
@@ -441,6 +450,7 @@ function all_(name) {
       out.push(o);
     }
   }
+  if (G.pending[name] && G.pending[name].length) out = out.concat(G.pending[name]);   // rows added earlier in this request (not written yet)
   G.memo[name] = out;
   return out;
 }
@@ -448,7 +458,7 @@ function all_(name) {
 function tail_(name, n) {
   if (G.memo[name]) return G.memo[name].slice(-n);
   var s = sh_(name), def = TB[name], cn = def.cols.length, lr = s.getLastRow(), out = [];
-  if (lr < 2) return out;
+  if (lr < 2) return (G.pending[name] || []).slice(-n);
   var start = Math.max(2, lr - n + 1);
   var v = s.getRange(start, 1, lr - start + 1, cn).getValues();
   for (var i = 0; i < v.length; i++) {
@@ -457,6 +467,7 @@ function tail_(name, n) {
     for (var j = 0; j < cn; j++) o[def.cols[j]] = normCell_(v[i][j], def.num[def.cols[j]]);
     out.push(o);
   }
+  if (G.pending[name] && G.pending[name].length) out = out.concat(G.pending[name]).slice(-n);
   return out;
 }
 function idx_(name, col) {
@@ -474,10 +485,9 @@ function addIdx_(name, o) {
 }
 // queue a new row (written at the end of the request)
 function add_(name, o) {
-  all_(name);
-  var rows = G.memo[name];
+  // speed: the whole sheet is NOT read just to add one row (AUDIT_LOG, STOCK_MOVEMENTS grow every day). all_/tail_ add these rows if read later.
   o._r = 0; o._new = true;
-  rows.push(o);
+  if (G.memo[name]) G.memo[name].push(o);
   (G.pending[name] = G.pending[name] || []).push(o);
   addIdx_(name, o);
   return o;

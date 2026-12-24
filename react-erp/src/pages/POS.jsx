@@ -468,7 +468,10 @@ function posSave(k, A) {
     const allSer = POS.cart.every(l => l.track === 'QTY' || l.item);
     const body = { status: allSer ? 'Reserved' : 'Pending', customerId: c.id || undefined, customer: { name: c.name, mobile: c.mobile, address: c.address || '' }, note: ('POS ' + (k === 'walkin' ? 'walk-in' : k) + ' · Pay: ' + POS.pay + (payBk > 0 ? ' · Aavya ' + payPd + ' · BAKI ' + payBk : '') + (t.od ? ' · Disc ' + t.od : '') + (POS.gst ? ' · GST 18%' : '') + (POS.cart.some(l => l.typed) ? ' · SN: ' + POS.cart.filter(l => l.typed).map(l => l.name.split(' ').slice(0, 3).join(' ') + ' ' + l.typed).join(', ') : '')).slice(0, 200), lines: POS.cart.map(l => ({ productId: l.id, qty: l.qty, unitPrice: l.price, itemId: l.item || undefined })), sheet: (k === 'walkin' || k === 'invoice') ? { bill: t.total, paid: payPd, pay: POS.pay } : undefined };
     const snap = { lines: POS.cart.map(l => ({ name: l.name, serial: l.serial || l.typed || '', qty: l.qty, price: l.price, disc: l.disc })), totals: t, cust: { name: c.name, mobile: c.mobile, address: c.address || '' }, pay: POS.pay, paid: payPd, baki: payBk };
-    const r = await api('ord.create', body, { rid: rid(), loader: true });
+    /* one id per bill: if the first Save is slow and Save is pressed again for the same bill, the server returns the first bill (no double bill) */
+    if (!POS._rid || POS._ridSig !== sig) { POS._rid = rid(); POS._ridSig = sig; }
+    const r = await api('ord.create', body, { rid: POS._rid, loader: true });
+    POS._rid = null; POS._ridSig = null;
     if (r.offline) {   /* no internet: bill is kept on this PC, temporary bill is printed */
       toast('📴 Internet nathi. Bill aa PC par save thayu (' + r.orderId + '). Internet aave tyare ERP ma chadhi jase.');
       A.newOrder();
