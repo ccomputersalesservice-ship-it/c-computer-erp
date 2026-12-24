@@ -20,7 +20,7 @@ const BR_BASE = ['Dell', 'HP', 'Lenovo', 'Acer', 'Asus', 'MSI', 'Apple', 'Samsun
 const brTitles = () => { let h = []; try { h = JSON.parse(localStorage.getItem('brecTitles') || '[]'); } catch (e) { } return Array.from(new Set(h.concat(BR_BASE))); };
 const brRemember = t => { t = String(t || '').trim(); if (t.length < 2) return; try { let h = JSON.parse(localStorage.getItem('brecTitles') || '[]'); h = [t].concat(h.filter(x => x.toLowerCase() !== t.toLowerCase())).slice(0, 60); localStorage.setItem('brecTitles', JSON.stringify(h)); } catch (e) { } };
 
-const BR_KINDS = [['SET', 'Aakho Set', 'CPU + Monitor + Keyboard + Mouse'], ['CPU', 'Fakt CPU', 'Cabinet vala PC (monitor vagar)'], ['LAPTOP', 'Laptop', 'Laptop + Charger'], ['OTHER', 'Biju / Part', 'Koi pan ek ke vadhu part']];
+const BR_KINDS = [['SET', 'Complete Set', 'CPU + Monitor + Keyboard + Mouse'], ['CPU', 'CPU Only', 'Cabinet PC (without monitor)'], ['LAPTOP', 'Laptop', 'Laptop + Charger'], ['OTHER', 'Other / Part', 'Any one or more parts']];
 const BR_BRANDS = {
   cpu: ['Intel', 'AMD'], mb: ['Gigabyte', 'Asus', 'MSI', 'ASRock', 'Biostar', 'Zebronics', 'Intel'], ram: ['Crucial', 'Kingston', 'Adata', 'Corsair', 'Samsung', 'Hynix', 'Transcend'],
   ssd: ['Crucial', 'Kingston', 'WD', 'Samsung', 'Adata', 'Transcend', 'Zebronics'], hdd: ['Seagate', 'WD', 'Toshiba'], cab: ['Zebronics', 'Ant Esports', 'Cooler Master', 'Circle', 'Frontech', 'Foxin'],
@@ -196,7 +196,7 @@ function PartRow({ p, re }) {
 }
 function NewRec({ st }) {
   const [, setN] = useState(0); const re = () => setN(n => n + 1); st.re = re;
-  if (!st.kind) return <Box><Typography fontWeight={800} sx={{ mb: 1.5 }}>Shu vechyu?</Typography>
+  if (!st.kind) return <Box><Typography fontWeight={800} sx={{ mb: 1.5 }}>What did you sell?</Typography>
     <Box sx={{ display: 'grid', gap: 1.5, gridTemplateColumns: { xs: '1fr 1fr', md: 'repeat(4,1fr)' } }}>{BR_KINDS.map(k => <Button key={k[0]} variant="outlined" sx={{ flexDirection: 'column', py: 2, textTransform: 'none' }} onClick={() => { st.kind = k[0]; st.parts = brParts(k[0]); re(); }}><b>{k[1]}</b><small>{k[2]}</small></Button>)}</Box></Box>;
   const H = (k, v) => { st[k] = v; re(); };
   return <Stack gap={1.5}>
@@ -221,7 +221,7 @@ function brNew(st0) {
   const st = st0 || { kind: '', parts: [], cn: '', cm: '', ti: '', no: '' };
   openDialog('New Build Record', () => <NewRec st={st} />, {
     maxWidth: 'lg', sticky: true, actions: close => <Button variant="contained" onClick={() => {
-      if (!st.kind) return toast('Pehla upar thi choose karo shu vechyu (Aakho Set / Fakt CPU / Biju Part ...).', 'bad');
+      if (!st.kind) return toast('First choose what you sold above (Complete Set / CPU Only / Other Part ...).', 'bad');
       if (String(st.cn || '').trim().length < 2) return toast('Customer nu naam lakho.', 'bad');
       if (!st.ch && st.kind !== 'OTHER' && !isAdmin()) return toast('Amaru Challan no photo jaruri chhe. Pehla challan no photo pado.', 'bad');
       const parts = st.parts.filter(x => !x.skip);
