@@ -277,6 +277,8 @@ async function scDetector(forceZ) {
 /* our own stock sticker (e.g. CC261209-F22AJ) beats supplier codes; web links (QR on the carton) are never a serial */
 const OWN_SN = /^[A-Z]{2,3}\d{6}-[A-Z0-9]{4,6}$/i, IS_URL = /^(https?:|www\.)|\.(com|me|in)\//i;
 const rawOf = r => String((r && r.rawValue) || '').trim();
+const EAN_ONLY = /^(\d{8}|\d{12,14})$/; /* shop product barcodes (EAN/UPC): same on every piece, so never a serial */
+const pickSn = res => pickCode((res || []).filter(r => !EAN_ONLY.test(rawOf(r))));
 export function pickCode(res) { const v = (res || []).map(rawOf).filter(Boolean); return v.find(x => OWN_SN.test(x)) || v.find(x => !IS_URL.test(x)) || ''; }
 export async function barcodeFromImage(src, quick) {
   const img = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = src; }).catch(() => null);
@@ -290,7 +292,7 @@ export async function barcodeFromImage(src, quick) {
       const cap = Math.min(1, (small ? 900 : 1400) / Math.max(img.naturalWidth, img.naturalHeight)), up = Math.min(4, Math.max(1, 1000 / Math.max(1, img.naturalWidth))) * cap, rad = deg * Math.PI / 180, cs = Math.abs(Math.cos(rad)), sn = Math.abs(Math.sin(rad)), w = Math.round(img.naturalWidth * up), h = Math.round(img.naturalHeight * up);
       const c = document.createElement('canvas'); c.width = Math.round(w * cs + h * sn); c.height = Math.round(w * sn + h * cs); const x = c.getContext('2d');
       x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.translate(c.width / 2, c.height / 2); x.rotate(rad); x.imageSmoothingQuality = 'high'; x.drawImage(img, -w / 2, -h / 2, w, h);
-      try { const res = await det.detect(c), p = pickCode(res); if (p && OWN_SN.test(p)) return p.toUpperCase(); if (p && !fallback) fallback = p; } catch (e) { }
+      try { const res = await det.detect(c), p = pickSn(res); if (p && (OWN_SN.test(p) || (/[A-Za-z]/.test(p) && /\d/.test(p) && p.length >= 6))) return p.toUpperCase(); if (p && !fallback) fallback = p; } catch (e) { }
       c.width = c.height = 0; await yieldUi();
       if (fallback && ++extra >= 3) return fallback; /* some code found: do not keep hunting forever */
     }
@@ -306,7 +308,7 @@ export async function barcodeFromImage(src, quick) {
           const rad = deg * Math.PI / 180, w = Math.round(tw * k), h = Math.round(th * k), c = document.createElement('canvas');
           c.width = deg ? h : w; c.height = deg ? w : h; const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height);
           x.translate(c.width / 2, c.height / 2); x.rotate(rad); x.drawImage(img, sx, sy, tw, th, -w / 2, -h / 2, w, h);
-          try { const p = pickCode(await det.detect(c)); if (p && OWN_SN.test(p)) return p.toUpperCase(); if (p && !fallback) fallback = p; } catch (e) { }
+          try { const p = pickSn(await det.detect(c)); if (p && OWN_SN.test(p)) return p.toUpperCase(); if (p && !fallback) fallback = p; } catch (e) { }
           c.width = c.height = 0; await yieldUi();
         }
         if (fallback) return fallback;
