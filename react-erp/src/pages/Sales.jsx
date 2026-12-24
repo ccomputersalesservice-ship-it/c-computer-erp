@@ -69,6 +69,39 @@ function OrderForm({ params }) {
   useEffect(() => { window.ccDirty = !!(lines.length || c.name || c.mobile); }, [lines, c.name, c.mobile]);
   useEffect(() => () => { window.ccDirty = false; }, []);
   useEffect(() => { Object.keys(FREE).forEach(k => delete FREE[k]); Object.keys(FREE_PART).forEach(k => delete FREE_PART[k]); }, []);
+  /* whole PC: scan the Build Record barcode (CC-BRC-xxxxx) -> all parts with their serials come into the bill */
+  const addBuild = async code => {
+    try {
+      busy(true);
+      const b = await api('brec.get', { id: code }, { loader: false });
+      const found = [], miss = [];
+      for (const p of (b.parts || [])) {
+        if (!p.serial) { miss.push((p.part || 'Part') + ' (serial nathi)'); continue; }
+        let sc = null; try { sc = await api('scan', { code: p.serial }, { loader: false }); } catch (e) { }
+        if (sc && sc.kind === 'ITEM' && sc.product && sc.item && sc.item.status === 'Available') found.push({ part: p.part, p: sc.product, item: sc.item });
+        else miss.push((p.part || 'Part') + ' ' + p.serial + (sc && sc.item && sc.item.status && sc.item.status !== 'Available' ? ' (' + sc.item.status + ')' : ' (stock ma nathi)'));
+      }
+      busy(false);
+      if (!found.length) return toast('Aa PC na koi part stock ma Available nathi malya' + (miss.length ? ': ' + miss.join(', ') : ''), 'bad');
+      const st = { mode: 'one', total: '' };
+      const Body = () => { const [, f] = React.useState(0); const re = () => f(x => x + 1); return <Box sx={{ minWidth: 280 }}>
+        <p style={{ margin: '4px 0' }}><b>{b.title || b.recId}</b> · {found.length} part malya{miss.length ? ', ' + miss.length + ' nathi malya' : ''}</p>
+        {miss.length > 0 && <Alert severity="warning" sx={{ my: 1 }}>Aa nathi aavya: {miss.join(' · ')}</Alert>}
+        <Stack direction="row" gap={1} sx={{ my: 1.5 }}><Button variant={st.mode === 'one' ? 'contained' : 'outlined'} onClick={() => { st.mode = 'one'; re(); }}>PC no ek j price</Button><Button variant={st.mode === 'each' ? 'contained' : 'outlined'} onClick={() => { st.mode = 'each'; re(); }}>Har part no alag price</Button></Stack>
+        {st.mode === 'one' ? <TextField autoFocus type="number" label="PC no total price ₹" defaultValue={st.total} onChange={e => { st.total = e.target.value; }} inputProps={{ inputMode: 'decimal' }} /> : <small>Part ma price pachhi bill ma darek line ma lakho.</small>}
+      </Box>; };
+      const d = openDialog('Poori PC bill ma', () => <Body />, { maxWidth: 'xs', sticky: true, actions: () => <><Button color="inherit" onClick={() => d.close()}>Cancel</Button><Button variant="contained" onClick={() => {
+        const have = linesRef.current.map(l => l.itemId), add = found.filter(x => have.indexOf(x.item.itemId) < 0);
+        if (st.mode === 'one' && !(+st.total > 0)) return toast('PC no price lakho', 'bad');
+        d.close();
+        add.forEach(x => { const pid = x.p.ProductID; if (!FREE[pid]) { FREE[pid] = [{ itemId: x.item.itemId, serial: x.item.serial || '', barcode: x.item.barcode || '' }]; FREE_PART[pid] = 1; } else if (!FREE[pid].some(f => f.itemId === x.item.itemId)) FREE[pid] = FREE[pid].concat([{ itemId: x.item.itemId, serial: x.item.serial || '', barcode: x.item.barcode || '' }]); });
+        setLines(ls => ls.concat(add.map((x, i) => ({ productId: x.p.ProductID, name: x.p.Name, tr: x.p.TrackingType, qty: 1, price: st.mode === 'one' ? (i === 0 ? String(st.total) : '0') : '', itemId: x.item.itemId }))));
+        if (!c.name && b.customer && b.customer.name) setC({ id: null, name: b.customer.name, mobile: b.customer.mobile || '', address: '' });
+        setNote(n => n || 'PC ' + b.recId + (st.mode === 'one' ? ' (ek price)' : ''));
+        toast(add.length + ' part bill ma umerya' + (miss.length ? '. ' + miss.length + ' jate umero' : ''), miss.length ? 'bad' : 'ok');
+      }}>Bill ma umero</Button></> });
+    } catch (e) { busy(false); toast(e.message || 'Build record nathi malyo', 'bad'); }
+  };
   const addLine = async (p, item) => {
     const ls = linesRef.current;
     if (p.TrackingType === 'QTY') {
@@ -183,7 +216,7 @@ function OrderForm({ params }) {
     </CardContent></Card>
     <Card sx={{ mt: 2 }}><CardContent>
       <Typography variant="h6" fontWeight={800} sx={{ mb: 1 }}>{LT('products')}</Typography>
-      <ProductPicker placeholder="Search product or scan barcode / serial to add" onPick={addLine} />
+      <ProductPicker placeholder="Search product or scan barcode / serial to add (poori PC: CC-BRC-…)" onPick={addLine} onBuild={addBuild} />
       <Box sx={{ mt: 2 }}>{lines.length ? lines.map((l, i) => { const used = lines.filter((x, j) => j !== i).map(x => x.itemId); return <Paper key={i} variant="outlined" sx={{ p: 1.5, mb: 1.2 }}>
         <Stack direction="row" gap={1.5} alignItems="center"><Thumb id={l.productId} /><Box sx={{ flex: 1 }}><b>{l.name}</b><br /><Chip size="small" label={TRK[l.tr]} /></Box><IconButton color="error" onClick={() => setLines(ls => ls.filter((x, j) => j !== i))}><CloseIcon /></IconButton></Stack>
         <Stack direction={{ xs: 'column', sm: 'row' }} gap={1.5} sx={{ mt: 1.5 }} alignItems={{ sm: 'center' }}>

@@ -189,7 +189,7 @@ export function Donut({ items, top, sub }) {
 /* ---------- product picker: type to search, or scan a barcode and press Enter ---------- */
 /* same search typed again within 2 minutes shows at once */
 const PQC = {};
-export function ProductPicker({ onPick, placeholder, autoFocus }) {
+export function ProductPicker({ onPick, placeholder, autoFocus, onBuild }) {
   const [q, setQ] = useState(''), [rows, setRows] = useState(null), [sers, setSers] = useState([]);
   const anchor = useRef(null), seq = useRef(0), autoPick = useRef(null);
   const run = useRef(debounce(async (v, my) => {
@@ -203,7 +203,7 @@ export function ProductPicker({ onPick, placeholder, autoFocus }) {
     try {
       const r = await api('prod.quick', { q: v }, { loader: false }); PQC[k] = { at: Date.now(), r }; if (my === seq.current) setRows(r);
       /* typed/scanned our own sticker serial or item code (no name match): look it up and add it by itself, no Enter needed */
-      if (!r.length && my === seq.current && /^[A-Za-z0-9\-_.\/]{6,}$/.test(v) && /\d/.test(v)) {
+      if (!r.length && my === seq.current && !/^CC-BRC-/i.test(v) && /^[A-Za-z0-9\-_.\/]{6,}$/.test(v) && /\d/.test(v)) {
         const sc = await api('scan', { code: v.trim() }, { loader: false });
         if (sc && sc.kind !== 'UNKNOWN' && sc.product && my === seq.current && autoPick.current) autoPick.current(sc);
       }
@@ -217,6 +217,7 @@ export function ProductPicker({ onPick, placeholder, autoFocus }) {
   const onKey = async e => {
     if (e.key !== 'Enter') return; e.preventDefault();
     const code = q.trim(); if (!code) return;
+    if (onBuild && /^CC-BRC-\d+$/i.test(code)) { setQ(''); setRows(null); setSers([]); seq.current++; return onBuild(code.toUpperCase()); }
     const shown = rowsRef.current, codeLike = /^[A-Za-z0-9\-_.\/]{5,}$/.test(code) && /\d/.test(code);
     if (!codeLike && shown && shown.length) return choose(shown[0], null); /* typed a name: first match, no waiting */
     setQ(''); setRows(null); seq.current++;
