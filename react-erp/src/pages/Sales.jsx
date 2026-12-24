@@ -51,7 +51,8 @@ function SalesList() {
     {!r ? <Skel /> : <><DataTable rows={r.rows} empty="No orders found" onRow={o => openOrder(o.orderId)} cols={[
       { h: '', k: o => <Thumb id={o.productIds[0]} /> }, { h: 'Order ID', k: o => <><b>{o.orderId}</b><br /><small>{dtm(o.date, o.at)}</small></> },
       { h: LT('customers'), k: o => <>{o.customer}<br /><small>{o.mobile}</small></> }, { h: LT('products'), k: o => <>{o.first}{o.items > 1 && <Chip size="small" clickable label={'+' + (o.items - 1) + ' badha jovo'} onClick={e => allNames(e, o)} sx={{ ml: .8, fontWeight: 700 }} />}</> },
-      { h: 'Payment', k: o => { const m = String(o.note || '').match(/Pay:\s*([^·|]+)/i), v = m ? m[1].trim() : ''; return v ? <Chip size="small" color={/baki/i.test(v) ? 'warning' : 'success'} label={v} /> : <span style={{ color: '#aaa' }}>—</span>; } },
+      { h: 'Payment', k: o => { const m = String(o.note || '').match(/Pay:\s*([^·|]+)/i), v = m ? m[1].trim() : ''; const chip = v ? <Chip size="small" color={/baki/i.test(v) ? 'warning' : 'success'} label={v} /> : <span style={{ color: '#aaa' }}>—</span>;
+        return (isAdmin() || isAcct()) && o.status !== 'Deleted' ? <Box onClick={e => { e.stopPropagation(); payChange(o, v, refresh); }} sx={{ cursor: 'pointer', display: 'inline-block' }} title="Payment badlo">{chip} <small style={{ color: '#7c3aed' }}>✎</small></Box> : chip; } },
       { h: LT('total'), k: o => seesPrice() ? (o.pricePending ? <Chip size="small" color="warning" label="Price pending" /> : inr(o.total)) : (o.pricePending ? <Chip size="small" color="warning" label="Waiting for Accounts" /> : <Chip size="small" color="success" label="Priced" />), align: 'right' },
       { h: 'Entry by', k: o => o.staff }, { h: LT('status'), k: o => <Pill s={o.status} /> },
       ...(isAdmin() ? [{ h: '', k: o => <IconButton size="small" color="error" title="Delete" onClick={e => { e.stopPropagation(); delOrder(o); }}>🗑</IconButton> }] : [])]} /><Pager res={r} onPage={p => set('page', p)} /></>}
@@ -268,6 +269,13 @@ export async function openOrder(id) {
   });
 }
 /* ---------- edit an open bill: customer, products, qty, serial, price, add / remove ---------- */
+function payChange(o, cur, done) {
+  const m = openDialog('Payment badlo - ' + o.orderId, () => <Stack gap={1.2} sx={{ pt: 1 }}>
+    <Typography>Haal: <b>{cur || 'nathi lakhyu'}</b></Typography>
+    <Stack direction="row" gap={1}>{['Cash', 'UPI', 'Baki'].map(p => <Button key={p} fullWidth size="large" variant={cur === p ? 'contained' : 'outlined'} color={p === 'Baki' ? 'warning' : 'success'} onClick={() => work(async () => { await api('ord.pay', { orderId: o.orderId, pay: p }, { rid: rid() }); toast('Payment ' + p + ' thayu', 'ok'); m.close(); done && done(); })}>{p}</Button>)}</Stack>
+    <Typography variant="caption" color="text.secondary">Fakt payment badlase. Stock, price ane customer ma kai ferfar nathi.</Typography>
+  </Stack>, { maxWidth: 'xs' });
+}
 async function editBill(o, done) {
   const free = {};
   for (const l of o.lines) if (l.tracking !== 'QTY') { try { free[l.productId] = await api('serial.free', { productId: l.productId }); } catch (e) { free[l.productId] = []; } }
@@ -336,6 +344,7 @@ function SoldSer({ o, l, can }) {
 }
 function OrderView({ o, v, needAssign, free, canQty }) {
   const [, setN] = useState(0);
+  const curPay = ((String(o.note || '').match(/Pay:\s*([^·|]+)/i) || [])[1] || '').trim();
   const tot = o.lines.reduce((a, l) => a + (+v.price[l.lineId] || 0) * (+(canQty && l.tracking === 'QTY' ? v.qty[l.lineId] : l.qty) || 0), 0);
   return <>
     <Grid cols={4} sx={{ mb: 2 }}><Stat label={LT('customers')} value={<span style={{ fontSize: 15 }}>{o.customer.name}</span>} /><Stat label={LT('mobile')} value={<span style={{ fontSize: 15 }}>{o.customer.mobile}</span>} /><Stat label={LT('date')} value={<span style={{ fontSize: 15 }}>{dtm(o.date, o.at)}</span>} /><Stat label="Staff" value={<span style={{ fontSize: 15 }}>{o.staff}</span>} /></Grid>
@@ -343,6 +352,7 @@ function OrderView({ o, v, needAssign, free, canQty }) {
       { h: LT('serialno') + ' / ID', k: l => l.tracking === 'QTY' ? <SoldSer o={o} l={l} can={(isAdmin() || isAcct()) && !['Cancelled', 'Deleted'].includes(o.status)} /> : l.itemId ? <>{l.serial || l.itemId}<br /><small>{l.itemId}</small></> : needAssign ? <TextField select size="small" sx={{ minWidth: 160 }} value={v.assign[l.lineId] || ''} onChange={e => { v.assign[l.lineId] = e.target.value; setN(n => n + 1); }}><MenuItem value="">-- choose --</MenuItem>{(free[l.productId] || []).map(f => <MenuItem key={f.itemId} value={f.itemId}>{f.serial || f.itemId}</MenuItem>)}</TextField> : '-' },
       { h: LT('qty'), k: l => canQty && l.tracking === 'QTY' ? <TextField size="small" type="number" sx={{ width: 90 }} inputProps={{ min: 1, step: 1, inputMode: 'numeric', style: { textAlign: 'right' } }} value={v.qty[l.lineId]} onChange={e => { v.qty[l.lineId] = e.target.value; setN(n => n + 1); }} /> : nf(l.qty), align: 'right' }].concat(seesPrice() ? [{ h: LT('price') + ' ₹', k: l => <TextField size="small" type="number" sx={{ width: 120 }} inputProps={{ min: 0, step: 0.01, inputMode: 'decimal', style: { textAlign: 'right' } }} value={v.price[l.lineId]} placeholder={l.suggested ? String(l.suggested) : 'price'} onChange={e => { v.price[l.lineId] = e.target.value; setN(n => n + 1); }} />, align: 'right' }] : [])} />
     {seesPrice() ? <Typography align="right" variant="h6" fontWeight={800} sx={{ mt: 1 }}>{LT('total')}: {inr(tot)}</Typography> : <Alert severity="info" sx={{ mt: 1 }}>Price will be added by Accounts.</Alert>}
+    {(isAdmin() || isAcct()) && o.status !== 'Deleted' && <Stack direction="row" gap={1} alignItems="center" flexWrap="wrap" sx={{ mt: 1.5 }}><b>Payment:</b>{['Cash', 'UPI', 'Baki'].map(p => <Button key={p} variant={curPay === p ? 'contained' : 'outlined'} color={p === 'Baki' ? 'warning' : 'success'} onClick={() => work(async () => { const r = await api('ord.pay', { orderId: o.orderId, pay: p }, { rid: rid() }); o.note = r.note; setN(n => n + 1); toast('Payment ' + p + ' thayu', 'ok'); if (S.route === 'sales' || S.route === 'dash') refresh(); })}>{p}</Button>)}</Stack>}
     {o.note && <Note>{o.note}</Note>}
   </>;
 }

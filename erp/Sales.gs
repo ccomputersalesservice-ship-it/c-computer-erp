@@ -438,3 +438,18 @@ function Ord_soldLines_(ctx, p) {
   });
   return out.slice(-20);
 }
+
+/* change only the "Pay: Cash/UPI/Baki" part of the bill note (no stock, price, customer or line is touched) */
+function Ord_pay_(ctx, p) {
+  var o = idx_('SALES_ORDERS', 'OrderID')[str_(p.orderId)];
+  must_(o, 'Order not found.');
+  must_(o.Status !== 'Deleted', 'Deleted bill ma payment badli shakay nahi.');
+  var pay = str_(p.pay);
+  must_(pay === 'Cash' || pay === 'UPI' || pay === 'Baki', 'Payment Cash / UPI / Baki ma thi pasand karo.');
+  var note = str_(o.Note), parts = note ? note.split(' · ') : [], done = false;
+  parts = parts.map(function (x) { if (/^\s*Pay:/i.test(x)) { done = true; return 'Pay: ' + pay; } return x; });
+  if (!done) parts.push('Pay: ' + pay);
+  o.Note = parts.join(' · ').slice(0, 200); o.UpdatedAt = now_();
+  save_('SALES_ORDERS', o);
+  return { orderId: o.OrderID, note: o.Note };
+}
