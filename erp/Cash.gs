@@ -2,7 +2,7 @@
 var CASH_ACCTS = ['Cash', 'HDFC', 'IDBI', 'Wallet', 'Saving'];
 function cashOk_(ctx) {
   var f = String(ctx.name || '').trim().split(/\s+/)[0].toUpperCase(), l = String(ctx.loginId || '').toUpperCase();
-  must_(ctx.role === 'ADMIN' || f === 'NAKUL' || l === 'NAKUL', 'Cash Book is only for Admin and Nakul.');
+  must_(ctx.role === 'ADMIN' || f === 'NAKUL' || l === 'NAKUL' || f === 'MANSI' || l === 'MANSI', 'Cash Book is only for Admin, Nakul and Mansi.');
 }
 function cashSheet_() {
   var sh = SpreadsheetApp.openById(CRM_SHEET_ID).getSheetByName('Txns');

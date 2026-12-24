@@ -201,7 +201,7 @@ function Shell({ logout, rerender }) {
     {!wide && !userMenus() && <Paper elevation={8} sx={{ position: 'fixed', bottom: 0, left: 0, right: 0, zIndex: 1200 }}>
       <BottomNavigation showLabels value={nav.route === 'quote' ? 'quotes' : nav.route} onChange={(e, v) => v === 'more' ? moreSheet() : go(v)}>
         <BottomNavigationAction value="quotes" label="Quotation" icon={React.createElement(NAV_ICON.quotes)} />
-        {(a || (S.user.name || '').toUpperCase().startsWith('NAKUL')) && <BottomNavigationAction value="cash" label="Cash" icon={React.createElement(NAV_ICON.cash)} />}
+        {(a || /^(NAKUL|MANSI)/.test((S.user.name || '').toUpperCase())) && <BottomNavigationAction value="cash" label="Cash" icon={React.createElement(NAV_ICON.cash)} />}
         <BottomNavigationAction value="more" label={LT('more')} icon={<MoreHorizIcon />} />
       </BottomNavigation>
     </Paper>}
