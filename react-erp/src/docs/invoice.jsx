@@ -42,7 +42,7 @@ export function invoiceHtml(o, g, payOv) {
 @page{size:A4;margin:8mm}*{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 body{margin:0;font-family:Arial,Helvetica,sans-serif;color:#0b1f4b;background:#e5e7eb}
 .pg{width:194mm;min-height:281mm;margin:10px auto;background:#fff;border:2px solid #0b1f4b;display:flex;flex-direction:column}
-.hd{display:flex;align-items:stretch;background:#0b1f4b;color:#fff}.hd .lg{background:#fff;padding:8px 14px;display:flex;align-items:center;border-bottom-right-radius:40px}
+.gsel{display:none!important}.hd{display:flex;align-items:stretch;background:#0b1f4b;color:#fff}.hd .lg{background:#fff;padding:8px 14px;display:flex;align-items:center;border-bottom-right-radius:40px}
 .hd .lg img{height:54px}.hd .ct{flex:1;padding:10px 16px;text-align:right;font-size:12.5px;line-height:1.6}.hd .ct b{color:#f5b800;font-size:17px}#hdg .ct{font-size:11.5px;line-height:1.5}#hdg .ct b{font-size:12px}#hdg .ct b:first-child{font-size:17px}
 .bar{height:6px;background:#f5b800}.ban{display:flex;align-items:center;justify-content:space-between;padding:8px 14px}
 .ban h1{margin:0;background:#0b1f4b;color:#f5b800;padding:6px 26px;letter-spacing:4px;font-size:24px;border-radius:4px}
@@ -64,7 +64,7 @@ table.it{width:calc(100% - 28px);margin:0 14px;border-collapse:collapse;font-siz
 .tb{position:sticky;top:0;background:#0b1f4b;padding:8px;text-align:center;z-index:5}.tb button{font-size:16px;padding:10px 22px;border:0;border-radius:6px;background:#f5b800;color:#0b1f4b;font-weight:800;margin:0 4px}
 .tb small{display:block;color:#cbd5e1;margin-top:4px}
 .pa{display:inline-block;min-width:60px;margin-left:4px;padding:0 4px;border-bottom:1.5px dashed #0b1f4b;font-weight:800;font-size:13px;cursor:text}
-@media print{body{background:#fff}.tb{display:none}.gsel{display:none!important;display:none}.pg{margin:0;border-width:2px;min-height:279mm}[contenteditable]:hover{outline:0}}
+@media print{body{background:#fff}.tb{display:none}.pg{margin:0;border-width:2px;min-height:279mm}[contenteditable]:hover{outline:0}}
 @media screen and (max-width:760px){body{zoom:.5}}
 </style></head><body>
 <div class="tb"><button onclick="window.print()">🖨 Print / Save PDF (A4)</button><button onclick="window.close()">✖ Close</button><small>GST / Without GST badlo · Cash / UPI par click karo (2 pan chalse), baju ma amount lakho (GST vala box print ma nahi aave) · lakhan par click kari sudharo</small></div>
