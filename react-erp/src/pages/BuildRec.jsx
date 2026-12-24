@@ -298,13 +298,13 @@ async function brReadSerials(b, parts, parent) {
     const x = parts[i]; while (pics[i] === undefined) { start(); await Promise.race(Object.values(pend)); }
     tick({ n: done, name: x.part }); const du = pics[i];
     if (!du) { miss.push(x.part); done++; start(); continue; }
-    let code = ''; try { code = clean(await cap(barcodeFromImage(du, true), 6000)); } catch (e) { }
+    let code = ''; try { code = clean(await cap(barcodeFromImage(du, true), 4000)); } catch (e) { }
     if (okc(code)) found.push({ x, code, du }); else left.push({ x, du });
     done++; start();
   }
   for (const L of left) {
     tick({ n: parts.length - left.length + left.indexOf(L), name: L.x.part + ' (fari tapaso)' });
-    let code = ''; try { code = clean(await cap(barcodeFromImage(L.du), 9000)); } catch (e) { }
+    let code = ''; try { code = clean(await cap(barcodeFromImage(L.du), 6000)); } catch (e) { }
     if (okc(code)) found.push({ x: L.x, code, du: L.du }); else miss.push(L.x.part);
   }
   tick({ n: parts.length, name: 'Puru thayu' }); try { closeRef.c && closeRef.c(); } catch (e) { }

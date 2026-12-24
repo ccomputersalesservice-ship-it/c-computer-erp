@@ -288,7 +288,7 @@ export async function barcodeFromImage(src, quick) {
   for (const forceZ of (('BarcodeDetector' in window) ? (quick ? [false] : [false, true]) : [true])) {
     let det; try { det = await scDetector(forceZ); } catch (e) { continue; }
     /* phone: fewer angles + smaller pictures so the screen does not freeze when many photos are added together */
-    for (const deg of (quick ? [0, 90, 270, 180] : small ? [0, 90, 270, 180, 25, -25, 15, -15] : [0, 90, 270, 180, 25, -25, 35, -35, 15, -15, 45, -45, 10, -10])) {
+    for (const deg of (quick ? [0, 90, 270, 180] : forceZ && 'BarcodeDetector' in window ? [0, 90] : [0, 90, 270, 180, 20, -20, 40, -40])) { /* fewer angles = faster */
       const cap = Math.min(1, (small ? 900 : 1400) / Math.max(img.naturalWidth, img.naturalHeight)), up = Math.min(4, Math.max(1, 1000 / Math.max(1, img.naturalWidth))) * cap, rad = deg * Math.PI / 180, cs = Math.abs(Math.cos(rad)), sn = Math.abs(Math.sin(rad)), w = Math.round(img.naturalWidth * up), h = Math.round(img.naturalHeight * up);
       const c = document.createElement('canvas'); c.width = Math.round(w * cs + h * sn); c.height = Math.round(w * sn + h * cs); const x = c.getContext('2d');
       x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.translate(c.width / 2, c.height / 2); x.rotate(rad); x.imageSmoothingQuality = 'high'; x.drawImage(img, -w / 2, -h / 2, w, h);
@@ -304,7 +304,7 @@ export async function barcodeFromImage(src, quick) {
       const W = img.naturalWidth, H = img.naturalHeight, n = 3, tw = W / 2, th = H / 2;
       for (let gy = 0; gy < n; gy++) for (let gx = 0; gx < n; gx++) {
         const sx = Math.min(W - tw, gx * (W - tw) / (n - 1)), sy = Math.min(H - th, gy * (H - th) / (n - 1)), k = Math.min(2, 1400 / Math.max(tw, th));
-        for (const deg of [0, 90]) {
+        for (const deg of [0]) {
           const rad = deg * Math.PI / 180, w = Math.round(tw * k), h = Math.round(th * k), c = document.createElement('canvas');
           c.width = deg ? h : w; c.height = deg ? w : h; const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height);
           x.translate(c.width / 2, c.height / 2); x.rotate(rad); x.drawImage(img, sx, sy, tw, th, -w / 2, -h / 2, w, h);
