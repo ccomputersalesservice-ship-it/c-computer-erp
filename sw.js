@@ -22,3 +22,8 @@ self.addEventListener('fetch', e => {
     return net;
   })());
 });
+/* tap on a notification: open / focus the ERP */
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(l => l.length ? l[0].focus() : self.clients.openWindow('./')));
+});

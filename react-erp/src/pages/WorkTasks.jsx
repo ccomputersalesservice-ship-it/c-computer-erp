@@ -18,6 +18,17 @@ let RELOAD = () => { };
 const eff = r => r.overdue ? 'Overdue' : r.status;
 
 /* ---------- notification bell + login popup (used in the top bar) ---------- */
+function ccNotify(title, body) {
+  try { const A = window.AudioContext || window.webkitAudioContext; if (A) { const c = new A(), o = c.createOscillator(), g = c.createGain(); o.frequency.value = 880; o.connect(g); g.connect(c.destination); g.gain.setValueAtTime(0.0001, c.currentTime); g.gain.exponentialRampToValueAtTime(0.25, c.currentTime + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, c.currentTime + 0.5); o.start(); o.stop(c.currentTime + 0.55); } } catch (e) { }
+  try { toast('🔔 ' + body, 'ok'); } catch (e) { }
+  try {
+    if (window.Notification && Notification.permission === 'granted') {
+      const opt = { body, tag: 'cc-notes', icon: 'icon-192.png', renotify: true };
+      if (navigator.serviceWorker && navigator.serviceWorker.getRegistration) navigator.serviceWorker.getRegistration().then(r => { if (r && r.showNotification) r.showNotification(title, opt); else new Notification(title, opt); }).catch(() => { try { new Notification(title, opt); } catch (e) { } });
+      else new Notification(title, opt);
+    }
+  } catch (e) { }
+}
 export function NotifBell() {
   const [d, setD] = useState({ unread: 0, rows: [] }), [an, setAn] = useState(null);
   const load = () => api('wt.notes', {}, { fresh: true, loader: false }).then(setD, () => { });
@@ -32,7 +43,21 @@ export function NotifBell() {
           { maxWidth: 'xs', actions: close => <><Button onClick={() => { api('wt.read', { all: true }).then(() => load()); close(); }}>Vanchyu</Button><Button variant="contained" onClick={() => { close(); go('worktasks'); }}>Task kholo</Button></> });
       } else try { sessionStorage.setItem('ccWtLogin', '1'); } catch (e) { }
     }, () => { }), 25000);   /* wait so the first screen loads first */
-    const t = setInterval(() => { if (!document.hidden) load(); }, 300000);
+    /* every minute: new task / Serial Pending -> sound + phone/PC system notification (works while the ERP is open, also in the background) */
+    let prevU = null, prevP = null;
+    const watch = async () => {
+      try {
+        const r = await api('wt.notes', {}, { fresh: true, loader: false }); setD(r);
+        let pc = null; try { const q = await api('part.pending', {}, { fresh: true, loader: false }); pc = q && typeof q.count === 'number' ? q.count : null; } catch (e) { }
+        const msgs = [];
+        if (prevU !== null && r.unread > prevU) { const x = (r.rows || []).find(y => !y.read); msgs.push(x ? x.text : 'Navi notification'); }
+        if (prevP !== null && pc !== null && pc > prevP) msgs.push('Navo Serial Pending: ' + (pc - prevP));
+        prevU = r.unread; if (pc !== null) prevP = pc;
+        if (msgs.length) ccNotify('C COMPUTER', msgs.join(' · '));
+      } catch (e) { }
+    };
+    const t = setInterval(watch, 60000); watch();
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) watch(); });
     return () => { clearTimeout(first); clearInterval(t); };
   }, []);
   const mark = () => api('wt.read', { all: true }).then(load, () => { });
