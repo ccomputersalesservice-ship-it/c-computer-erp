@@ -312,10 +312,11 @@ async function brReadSerials(b, parts, parent) {
   if (!found.length && same) return toast('Photo ma je serial che te j pehla thi lakhelo che (' + same + ' part) — kai badalvanu nathi.', 'ok');
   if (!found.length) return toast('Photo ma barcode vanchay nahi (' + miss.join(', ') + '). ✎ Serial thi hath thi lakho.', 'bad');
   const sel = {}; found.forEach(f => { sel[f.x.partId] = true; });
+  const saveAll = close => work(async () => { let n = 0; for (const f of found) if (sel[f.x.partId]) { await api('brec.change', { partId: f.x.partId, serial: f.code, brand: f.x.brand, spec: f.x.spec, note: 'Photo thi serial', dataUrl: f.du, thumbUrl: f.x.thumb }, { rid: rid(), loader: true }); n++; } toast(n + ' serial save thaya ✓', 'ok'); close(); parent.close(); openBrec(b.recId); });
   openDialog('Photo thi malya serial', close => { const Body = () => { const [, bump] = useState(0); return <Stack gap={1}>
-    {found.map(f => <FormControlLabel key={f.x.partId} control={<Checkbox checked={!!sel[f.x.partId]} onChange={e => { sel[f.x.partId] = e.target.checked; bump(n => n + 1); }} />} label={<span><b>{f.x.part}</b>: <b style={{ color: '#15803d' }}>{f.code}</b></span>} />)}
+    {found.map(f => <FormControlLabel key={f.x.partId} control={<Checkbox checked={!!sel[f.x.partId]} onChange={e => { sel[f.x.partId] = e.target.checked; bump(n => n + 1); }} />} label={<span><b>{f.x.part}</b>{f.x.serial ? <small style={{ color: '#b45309' }}> (juno: {f.x.serial})</small> : null}: <b style={{ color: '#15803d' }}>{f.code}</b></span>} />)}
     {miss.length > 0 && <Alert severity="warning">Aa ma barcode na malyo (hath thi lakho): {miss.join(', ')}</Alert>}
-    <Button variant="contained" onClick={() => work(async () => { let n = 0; for (const f of found) if (sel[f.x.partId]) { await api('brec.change', { partId: f.x.partId, serial: f.code, brand: f.x.brand, spec: f.x.spec, note: 'Photo thi serial', dataUrl: f.du, thumbUrl: f.x.thumb }, { rid: rid(), loader: true }); n++; } toast(n + ' serial save thaya ✓', 'ok'); close(); parent.close(); openBrec(b.recId); })}>✓ Serial save karo</Button></Stack>; }; return <Body />; }, { maxWidth: 'sm' });
+    <Button variant="contained" onClick={() => saveAll(close)}>✓ Serial save karo</Button></Stack>; }; return <Body />; }, { maxWidth: 'sm', sticky: true, actions: close => <><Button color="inherit" onClick={close}>Cancel</Button><Button variant="contained" color="success" onClick={() => saveAll(close)}>✓ Serial save karo</Button></> });
 }
 /* quick serial correction: same part, new serial. The old serial stays in history; the photo is carried over. */
 async function brSerialEdit(b, part, parent) {
