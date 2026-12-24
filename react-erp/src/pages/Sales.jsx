@@ -63,7 +63,7 @@ function OrderForm({ params }) {
   const RID = useRef(rid());
   const [c, setC] = useState({ mobile: '', name: '', address: '', id: null }), [found, setFound] = useState(null);
   const cRef = useRef(c); cRef.current = c;
-  const [lines, setLines] = useState([]), [st, setSt] = useState('Reserved'), [note, setNote] = useState(''), [pay, setPay] = useState(''), [, setN] = useState(0), [hb, setHb] = useState(null);
+  const [lines, setLines] = useState([]), [st, setSt] = useState('Reserved'), [note, setNote] = useState(''), [pay, setPay] = useState(''), [gsel, setGsel] = useState(''), [, setN] = useState(0), [hb, setHb] = useState(null);
   const linesRef = useRef(lines); linesRef.current = lines;
   /* a new ERP version must not reload the page while a bill is half made */
   useEffect(() => { window.ccDirty = !!(lines.length || c.name || c.mobile); }, [lines, c.name, c.mobile]);
@@ -136,8 +136,13 @@ function OrderForm({ params }) {
       toast(out.length + ' item bharya' + (miss.length ? '. Aa nathi malya, jate umero: ' + miss.join(', ') : '. Badhu check karo ane Save karo.'), miss.length ? 'bad' : 'ok');
     } catch (e) { toast(e.message || 'Error', 'bad'); } finally { busy(false); }
   };
-  const save = async (mode) => { let pw = null, gg, gp; if ((isAdmin() || isAcct()) && !pay) return toast('Pehla Payment pasand karo: Cash / UPI / Baki', 'bad'); if (mode) { const a = await askGst(mode === 'print', true); if (!a) return; pw = a.win; gg = a.g; gp = pay === 'Baki' ? '' : pay; } return work(async () => {
-    const body = { customerId: c.id && c.name ? c.id : undefined, customer: { name: c.name, mobile: c.mobile, address: c.address }, status: st, note: ((isAdmin() || isAcct()) && pay) ? (note ? note + ' · ' : '') + 'Pay: ' + pay : note, lines: lines.map(l => ({ productId: l.productId, qty: +l.qty, itemId: l.itemId || undefined, unitPrice: l.price === '' ? undefined : +l.price })) };
+  const save = async (mode) => { let pw = null, gg, gp; const priv = isAdmin() || isAcct();
+    if (mode === 'print') { try { pw = window.open('', '_blank'); } catch (e) { } }
+    const stop = m => { try { if (pw) pw.close(); } catch (e) { } toast(m, 'bad'); };
+    if (priv && !pay) return stop('Pehla Payment pasand karo: Cash / UPI / Baki');
+    if (mode) { if (gsel === '') return stop('Pehla GST ke Without GST pasand karo'); gg = gsel === 'gst' ? 1 : 0; gp = pay === 'Baki' ? '' : pay; }
+    return work(async () => {
+    const body = { customerId: c.id && c.name ? c.id : undefined, customer: { name: c.name, mobile: c.mobile, address: c.address }, status: st, note: ((isAdmin() || isAcct()) && pay) ? (note ? note + ' · ' : '') + 'Pay: ' + pay + (gsel === 'gst' ? ' · GST 18' : '') : note, lines: lines.map(l => ({ productId: l.productId, qty: +l.qty, itemId: l.itemId || undefined, unitPrice: l.price === '' ? undefined : +l.price })) };
     if (!lines.length) throw new Error('Add at least one product.');
     const r = await api('ord.create', body, { rid: RID.current }); RID.current = rid(); S.thumbs = {};
     let sm = '';
@@ -189,6 +194,10 @@ function OrderForm({ params }) {
     </CardContent></Card>
     <Card sx={{ mt: 2 }}><CardContent><Stack gap={2}>
       {(isAdmin() || isAcct()) && <Stack direction="row" gap={1} alignItems="center" flexWrap="wrap" sx={{ mb: 2 }}><b>Payment:</b>{['Cash', 'UPI', 'Baki'].map(p => <Button key={p} variant={pay === p ? 'contained' : 'outlined'} color={p === 'Baki' ? 'warning' : 'primary'} onClick={() => setPay(pay === p ? '' : p)}>{p}</Button>)}</Stack>}
+      {(isAdmin() || isAcct()) && <Stack direction="row" gap={1} alignItems="center" flexWrap="wrap" sx={{ mb: 2 }}><b>Bill:</b>{[['nogst', 'Without GST'], ['gst', 'GST Invoice']].map(([k, t]) => <Button key={k} variant={gsel === k ? 'contained' : 'outlined'} onClick={() => setGsel(gsel === k ? '' : k)}>{t}</Button>)}</Stack>}
+      {(isAdmin() || isAcct()) && (() => { const sub = lines.reduce((a, l) => a + (+l.qty || 0) * (+l.price || 0), 0), g = Math.round(sub * 0.09 * 100) / 100, gt = Math.round(sub + 2 * g); return <Paper variant="outlined" sx={{ p: 1.5, mb: 2, bgcolor: '#f8fafc' }}>
+        <Stack direction="row" justifyContent="space-between"><span>Without GST total</span><b>{inr(sub)}</b></Stack>
+        {gsel === 'gst' ? <><Stack direction="row" justifyContent="space-between"><span>CGST 9%</span><b>{inr(g)}</b></Stack><Stack direction="row" justifyContent="space-between"><span>SGST 9%</span><b>{inr(g)}</b></Stack><Stack direction="row" justifyContent="space-between" sx={{ fontSize: 18, mt: .5 }}><b>GST sathe Grand Total</b><b>{inr(gt)}</b></Stack></> : <Stack direction="row" justifyContent="space-between" sx={{ color: '#666' }}><span>GST Invoice hoy to (+18%)</span><b>{inr(gt)}</b></Stack>}</Paper>; })()}
       <Stack direction={{ xs: 'column', sm: 'row' }} gap={2}><TextField select fullWidth label={LT('status')} value={st} onChange={e => setSt(e.target.value)}><MenuItem value="Reserved">Reserved (hold stock now)</MenuItem><MenuItem value="Pending">Pending (no stock held yet)</MenuItem></TextField><TextField fullWidth label="Note" value={note} onChange={e => setNote(e.target.value)} /></Stack>
       <Stack direction="row" alignItems="center" justifyContent="space-between" flexWrap="wrap" gap={1}><Typography variant="h6" fontWeight={800}>{tot}</Typography><Stack direction="row" gap={1} flexWrap="wrap">{seesPrice() && <><Button variant="contained" size="large" sx={{ bgcolor: '#16a34a' }} onClick={() => save('wa')}>📲 Save + WhatsApp</Button><Button variant="contained" size="large" sx={{ bgcolor: '#0b1f4b', color: '#f5b800' }} onClick={() => save('print')}>🖨 Save + Print</Button></>}<Button variant="contained" color="success" size="large" startIcon={<SaveIcon />} onClick={() => save()}>{LT('save')}</Button></Stack></Stack>
     </Stack></CardContent></Card>
