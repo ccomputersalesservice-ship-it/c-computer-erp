@@ -122,7 +122,7 @@ function EntryForm({ ac, onSaved }) {
   const [v, setV] = useState({ type: 'in', cat: CB_CATS_IN[0], party: '', note: '', amount: '', mode: CB.mode || 'Cash', date: cbDay(0) });
   const cats = v.type === 'in' ? CB_CATS_IN : catsOut();
   const S_ = (k, x) => setV(o => ({ ...o, [k]: x }));
-  return <Card sx={{ mb: 1.5 }}><CardContent><Stack direction={{ xs: 'column', md: 'row' }} gap={1} flexWrap="wrap">
+  return <Card sx={{ mb: 1.5, bgcolor: v.type === 'in' ? '#dcfce7' : '#fee2e2', border: '2px solid ' + (v.type === 'in' ? '#16a34a' : '#dc2626'), transition: 'background-color .2s' }}><CardContent><Stack direction={{ xs: 'column', md: 'row' }} gap={1} flexWrap="wrap">
     <TextField select value={v.type} onChange={e => setV(o => ({ ...o, type: e.target.value, cat: (e.target.value === 'in' ? CB_CATS_IN : catsOut())[0] }))}><MenuItem value="in">Money IN</MenuItem><MenuItem value="out">Money OUT</MenuItem></TextField>
     <TextField select value={cats.includes(v.cat) ? v.cat : cats[0]} onChange={e => S_('cat', e.target.value)}>{cats.map(c => <MenuItem key={c} value={c}>{c}</MenuItem>)}</TextField>
     <TextField placeholder="Party / customer" value={v.party} onChange={e => S_('party', e.target.value)} />
