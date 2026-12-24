@@ -15,7 +15,7 @@ import { printInvoice, invoiceHtml, docPdfWa, askGst } from '../docs/invoice.jsx
 
 export const of_ = { q: '', status: '', page: 1 };
 const ORD_ST = ['Pending', 'Reserved', 'Processing', 'Ready', 'Delivered', 'Cancelled', 'Returned'];
-const FREE = {};
+const FREE = {}, FREE_PART = {};
 export async function freeItems(pid) { if (!FREE[pid]) FREE[pid] = await api('serial.free', { productId: pid }); return FREE[pid]; }
 
 export default function Sales({ params }) {
@@ -67,7 +67,7 @@ function OrderForm({ params }) {
   /* a new ERP version must not reload the page while a bill is half made */
   useEffect(() => { window.ccDirty = !!(lines.length || c.name || c.mobile); }, [lines, c.name, c.mobile]);
   useEffect(() => () => { window.ccDirty = false; }, []);
-  useEffect(() => { Object.keys(FREE).forEach(k => delete FREE[k]); }, []);
+  useEffect(() => { Object.keys(FREE).forEach(k => delete FREE[k]); Object.keys(FREE_PART).forEach(k => delete FREE_PART[k]); }, []);
   const addLine = async (p, item) => {
     const ls = linesRef.current;
     if (p.TrackingType === 'QTY') {
@@ -77,7 +77,12 @@ function OrderForm({ params }) {
     } else {
       const itemId = item ? item.itemId : '';
       if (itemId && ls.some(l => l.itemId === itemId)) return toast('This item is already added', 'bad');
-      await freeItems(p.ProductID);
+      if (itemId) {
+        /* scanned piece: show it at once, load the full serial list for the dropdown in the background */
+        const pid = p.ProductID;
+        if (!FREE[pid]) { FREE[pid] = [{ itemId, serial: item.serial || '', barcode: item.barcode || '' }]; FREE_PART[pid] = 1; }
+        if (FREE_PART[pid]) api('serial.free', { productId: pid }, { loader: false }).then(r => { FREE[pid] = r; delete FREE_PART[pid]; setLines(l => l.slice()); }).catch(() => { });
+      } else await freeItems(p.ProductID);
       setLines(linesRef.current.concat([{ productId: p.ProductID, name: p.Name, tr: p.TrackingType, qty: 1, price: p.SellPrice || '', itemId }]));
     }
   };
