@@ -1,6 +1,7 @@
 /* A4 invoice + "WhatsApp PDF" helper - same code as the live ERP (JS_Invoice.html), as a module */
 import { LOGO, qLoadJs, toast, esc } from '../lib/core.js';
 import { openDialog } from '../lib/ui.jsx';
+import React from 'react';
 import { Button } from '@mui/material';
 export const DOCS = { prods: [] };
 /* A4 printable invoice (C COMPUTER design) — opens in a new tab, read-only from the order */
@@ -21,14 +22,16 @@ function invHsn(pid) {
 /* ask first: GST invoice or Without GST. openWin=true opens the print tab right inside the click (so the browser does not block it) */
 export function askGst(openWin) {
   return new Promise(res => {
-    const pick = g => { const win = openWin ? (() => { try { return window.open('', '_blank'); } catch (e) { return null; } })() : null; d.close(); res({ g, win }); };
-    const d = openDialog('Bill kevu joiye?', () => <p style={{ margin: '8px 0' }}>GST valu bill banavvu che ke Without GST?</p>, { maxWidth: 'xs', sticky: true, actions: () => <><Button color="inherit" onClick={() => { d.close(); res(null); }}>Cancel</Button><Button variant="outlined" onClick={() => pick(0)}>Without GST</Button><Button variant="contained" onClick={() => pick(1)}>GST Invoice</Button></> });
+    const pm = { Cash: false, UPI: false };
+    const pick = g => { const win = openWin ? (() => { try { return window.open('', '_blank'); } catch (e) { return null; } })() : null; d.close(); res({ g, win, pay: Object.keys(pm).filter(k => pm[k]).join(' + ') }); };
+    const Body = () => { const [, f] = React.useState(0); return <div style={{ margin: '8px 0' }}><b>Payment kevi rite?</b><div style={{ margin: '8px 0 14px' }}>{Object.keys(pm).map(k => <label key={k} style={{ marginRight: 22, fontSize: 18, cursor: 'pointer' }}><input type="checkbox" checked={pm[k]} onChange={() => { pm[k] = !pm[k]; f(x => x + 1); }} style={{ width: 20, height: 20, marginRight: 6 }} />{k}</label>)}</div><b>Bill kevu joiye?</b></div>; };
+    const d = openDialog('Bill banavo', () => <Body />, { maxWidth: 'xs', sticky: true, actions: () => <><Button color="inherit" onClick={() => { d.close(); res(null); }}>Cancel</Button><Button variant="outlined" onClick={() => pick(0)}>Without GST</Button><Button variant="contained" onClick={() => pick(1)}>GST Invoice</Button></> });
   });
 }
-export function invoiceHtml(o, g) {
+export function invoiceHtml(o, g, payOv) {
   const note = String(o.note || ''), e = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const money = v => (Math.round((+v || 0) * 100) / 100).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  const payM = (note.match(/Pay:\s*([^·]+)/i) || [])[1] || '', pay = payM.trim().toLowerCase();
+  const payM = (note.match(/Pay:\s*([^·]+)/i) || [])[1] || '', pay = (payOv != null && payOv !== '' ? String(payOv) : payM.trim()).toLowerCase();
   const disc = +((note.match(/Disc\s+([\d.]+)/i) || [])[1] || 0), gst = g === 0 || g === 1 ? !!g : /GST\s*18/i.test(note);
   const lines = (o.lines || []).map(l => ({ d: l.name + (l.model && !String(l.name).includes(l.model) ? ' ' + l.model : ''), sn: l.serial || '', hsn: invHsn(l.productId), q: +l.qty || 0, r: +l.unitPrice || 0 }));
   const rows = []; for (let i = 0; i < Math.max(10, lines.length); i++) rows.push(lines[i] || null);
@@ -61,7 +64,7 @@ table.it{width:calc(100% - 28px);margin:0 14px;border-collapse:collapse;font-siz
 .tb{position:sticky;top:0;background:#0b1f4b;padding:8px;text-align:center;z-index:5}.tb button{font-size:16px;padding:10px 22px;border:0;border-radius:6px;background:#f5b800;color:#0b1f4b;font-weight:800;margin:0 4px}
 .tb small{display:block;color:#cbd5e1;margin-top:4px}
 .pa{display:inline-block;min-width:60px;margin-left:4px;padding:0 4px;border-bottom:1.5px dashed #0b1f4b;font-weight:800;font-size:13px;cursor:text}
-@media print{body{background:#fff}.tb{display:none}.gsel{display:none}.pg{margin:0;border-width:2px;min-height:279mm}[contenteditable]:hover{outline:0}}
+@media print{body{background:#fff}.tb{display:none}.gsel{display:none!important;display:none}.pg{margin:0;border-width:2px;min-height:279mm}[contenteditable]:hover{outline:0}}
 @media screen and (max-width:760px){body{zoom:.5}}
 </style></head><body>
 <div class="tb"><button onclick="window.print()">🖨 Print / Save PDF (A4)</button><button onclick="window.close()">✖ Close</button><small>GST / Without GST badlo · Cash / UPI par click karo (2 pan chalse), baju ma amount lakho (GST vala box print ma nahi aave) · lakhan par click kari sudharo</small></div>
@@ -140,5 +143,5 @@ export async function printInvoice(o) {
   const a = await askGst(true); if (!a) return;
   const w = a.win;
   if (!w) return toast('Popup block thayu — browser ma popups allow karo', 'bad');
-  w.document.open(); w.document.write(invoiceHtml(o, a.g)); w.document.close();
+  w.document.open(); w.document.write(invoiceHtml(o, a.g, a.pay)); w.document.close();
 }
