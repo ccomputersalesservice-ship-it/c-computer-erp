@@ -71,7 +71,7 @@ export default function PartFit() {
     return () => { on = false; };
   }, [f.prod]);
   const targetOk = f.kind && (f.kind === 'WALKIN' || f.pick);
-  const curOk = !!(f.photo && (f.code.trim().length >= 3 || f.prod) && (f.kind !== 'WALKIN' || +f.price > 0));
+  const curOk = !!((f.photo || (f.code.trim().length >= 3 && f.pname && !/nathi/.test(f.pname))) && (f.code.trim().length >= 3 || f.prod) && (f.kind !== 'WALKIN' || +f.price > 0)); /* photo optional when the scanned serial is a known stock item */
   const mk = () => ({ code: f.code.trim(), prod: f.prod, photo: f.photo, thumb: f.thumb, months: f.months, note: f.note, price: f.price, pname: f.code.trim() ? f.pname : (f.prod ? f.prod.Name : '') });
   const addItem = () => {
     const c = f.code.trim(); if (c && f.items.some(i => i.code.toLowerCase() === c.toLowerCase())) { toast('Aa serial list ma pehla thi j che.', 'bad'); return; }
@@ -124,7 +124,13 @@ export default function PartFit() {
           <thead><tr><th>#</th><th>Photo</th><th>Serial number</th><th>Product naam</th>{f.kind === 'WALKIN' && <th>₹</th>}<th></th></tr></thead>
           <tbody>{f.items.map((it, i) => <tr key={i}><td>{i + 1}</td><td><Box component="img" src={it.thumb || it.photo} alt="" sx={{ height: 40, borderRadius: .5 }} /></td><td>{it.code || '⏳ pending'}</td><td>{it.pname || '-'}</td>{f.kind === 'WALKIN' && <td>{it.price}</td>}<td><Button size="small" color="error" onClick={() => setF(x => ({ ...x, items: x.items.filter((_, j) => j !== i) }))}>✕</Button></td></tr>)}</tbody></Box></Box>}
       <Typography fontWeight={800} sx={{ mt: 1 }}>{f.items.length ? '➕ Biju part: serial number lakho ke scan karo' : '2. Serial number lakho ke scan karo'}</Typography>
-      <Stack direction="row" gap={1} alignItems="center"><TextField fullWidth size="small" label="Serial number (gun thi scan karo)" value={f.code} onChange={e => set({ code: e.target.value })} onKeyDown={e => { if (e.key !== 'Enter') return; e.preventDefault(); const c = f.code.trim(); if (c.length < 4) return; api('scan', { code: c }, { loader: false }).then(r => { const nm = r && r.product ? r.product.Name : 'Stock ma nathi (navo serial)'; set({ pname: nm }); if (f.photo && curOk) addItem(); else toast('📦 ' + nm + ' — have part no photo lo', 'ok'); }).catch(() => { }); }} />
+      <Stack direction="row" gap={1} alignItems="center"><TextField fullWidth size="small" label="Serial number (gun thi scan karo)" value={f.code} onChange={e => set({ code: e.target.value })} onKeyDown={e => { if (e.key !== 'Enter') return; e.preventDefault(); const c = f.code.trim(); if (c.length < 4) return; api('scan', { code: c }, { loader: false }).then(r => { const nm = r && r.product ? r.product.Name : 'Stock ma nathi (navo serial)'; const known = !/nathi/.test(nm); set({ pname: nm });
+          if (known || f.photo) {
+            if (f.kind === 'WALKIN' && !(+f.price > 0)) { toast('📦 ' + nm + ' — pehla vechan bhaav ₹ lakho, pachhi pharithi scan karo', 'bad'); return; }
+            if (f.items.some(i => i.code.toLowerCase() === c.toLowerCase())) { toast('Aa serial list ma pehla thi j che.', 'bad'); return; }
+            setF(x => ({ ...x, items: [...x.items, { code: c, prod: null, photo: x.photo, thumb: x.thumb, months: x.months, note: x.note, price: x.price, pname: nm }], code: '', prod: null, photo: '', thumb: '', pname: '' }));
+            toast('✅ List ma umeryu: ' + nm, 'ok');
+          } else toast('📦 ' + nm + ' — stock ma nathi, part no photo lo', 'ok'); }).catch(() => { }); }} />
         <IconButton color="primary" onClick={() => openScanner(c => set({ code: c }), 'Serial scan')}><QrCodeScannerIcon /></IconButton></Stack>
       {f.code.trim().length >= 4 && f.pname && <Typography variant="body2" sx={{ fontWeight: 700, color: /nathi/.test(f.pname) ? 'warning.main' : 'success.main' }}>📦 {f.pname}</Typography>}
       <Typography fontWeight={800}>3. Serial / part no photo</Typography>
@@ -137,7 +143,7 @@ export default function PartFit() {
       <Button variant="outlined" color="primary" disabled={!curOk} onClick={addItem} sx={{ fontWeight: 800 }}>➕ Aa part list ma umero (biju part lagavva)</Button>
       <Stack direction="row" gap={1}><TextField select size="small" label="Warranty" value={f.months} onChange={e => set({ months: +e.target.value })} sx={{ minWidth: 140 }}>{[0, 3, 6, 12, 24, 36].map(m => <MenuItem key={m} value={m}>{m ? m + ' mahina' : 'Warranty nathi'}</MenuItem>)}</TextField>
         <TextField size="small" fullWidth label="Note (optional)" value={f.note} onChange={e => set({ note: e.target.value })} /></Stack>
-      {!ready && f.kind && <Alert severity="info">DONE chalu karva: {[(f.kind !== 'WALKIN' && !f.pick) && 'upar record pasand karo', (f.kind === 'WALKIN' && !(+f.price > 0) && f.items.length === 0) && 'vechan bhaav lakho', !(f.code.trim().length >= 3 || f.prod || f.items.length) && 'serial number lakho (ke product pasand karo)', !f.photo && !f.items.length && 'photo lo'].filter(Boolean).join(' · ')}</Alert>}
+      {!ready && f.kind && <Alert severity="info">DONE chalu karva: {[(f.kind !== 'WALKIN' && !f.pick) && 'upar record pasand karo', (f.kind === 'WALKIN' && !(+f.price > 0) && f.items.length === 0) && 'vechan bhaav lakho', !(f.code.trim().length >= 3 || f.prod || f.items.length) && 'serial number lakho (ke product pasand karo)', !f.photo && !f.items.length && !(f.code.trim().length >= 3 && f.pname && !/nathi/.test(f.pname)) && 'photo lo'].filter(Boolean).join(' · ')}</Alert>}
       <Button variant="contained" color="success" size="large" disabled={!ready || busy} onClick={done} sx={{ fontWeight: 800 }} startIcon={busy ? <CircularProgress size={20} color="inherit" /> : null}>{busy ? '⏳ Part lagavi rahyo chhu... ' + Math.min(Math.floor(prog), f.items.length + (curOk ? 1 : 0)) + '/' + (f.items.length + (curOk ? 1 : 0)) + ' (screen band na karo)' : '✅ DONE — ' + (f.items.length + (curOk ? 1 : 0) > 1 ? (f.items.length + (curOk ? 1 : 0)) + ' part lagavya' : 'Part lagavyo')}</Button>
       {busy && <LinearProgress sx={{ height: 8, borderRadius: 4 }} />}
       {f.kind === 'BREC' && <Typography variant="caption" color="text.secondary">Build Record ma part ni nondh thase. Stock minus Hisab step ma j thase (double minus na thay etle).</Typography>}
