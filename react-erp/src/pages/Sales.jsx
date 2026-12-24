@@ -11,7 +11,7 @@ import { go, refresh } from '../lib/nav.js';
 import { pickFiles } from './Purchase.jsx';
 import { hisabParse } from '../lib/hisab.js';
 import { piPdfPages } from '../docs/pdfparse.js';
-import { printInvoice, invoiceHtml, docPdfWa } from '../docs/invoice.jsx';
+import { printInvoice, invoiceHtml, docPdfWa, askGst } from '../docs/invoice.jsx';
 
 export const of_ = { q: '', status: '', page: 1 };
 const ORD_ST = ['Pending', 'Reserved', 'Processing', 'Ready', 'Delivered', 'Cancelled', 'Returned'];
@@ -130,7 +130,7 @@ function OrderForm({ params }) {
       toast(out.length + ' item bharya' + (miss.length ? '. Aa nathi malya, jate umero: ' + miss.join(', ') : '. Badhu check karo ane Save karo.'), miss.length ? 'bad' : 'ok');
     } catch (e) { toast(e.message || 'Error', 'bad'); } finally { busy(false); }
   };
-  const save = (mode) => { let pw = null; if (mode === 'print') { try { pw = window.open('', '_blank'); } catch (e) { } } return work(async () => {
+  const save = async (mode) => { let pw = null, gg; if (mode) { const a = await askGst(mode === 'print'); if (!a) return; pw = a.win; gg = a.g; } return work(async () => {
     const body = { customerId: c.id && c.name ? c.id : undefined, customer: { name: c.name, mobile: c.mobile, address: c.address }, status: st, note, lines: lines.map(l => ({ productId: l.productId, qty: +l.qty, itemId: l.itemId || undefined, unitPrice: l.price === '' ? undefined : +l.price })) };
     if (!lines.length) throw new Error('Add at least one product.');
     const r = await api('ord.create', body, { rid: RID.current }); RID.current = rid(); S.thumbs = {};
@@ -150,8 +150,8 @@ function OrderForm({ params }) {
     if (mode && r && r.orderId) {
       try {
         const o = await api('ord.get', { id: r.orderId }, { loader: false });
-        if (mode === 'print') { if (pw) { pw.document.open(); pw.document.write(invoiceHtml(o)); pw.document.close(); } else printInvoice(o); }
-        else await docPdfWa(invoiceHtml(o), ((o.customer || {}).name ? o.customer.name + ' - ' : '') + 'Invoice ' + o.orderId, (o.customer || {}).mobile, `Namaste ${(o.customer || {}).name || ''}, C COMPUTER thi tamaru bill (${o.orderId}) mokli chhe. Total ₹${Math.round(+o.total || 0)}. Aabhar! – C COMPUTER, 8160088439`);
+        if (mode === 'print') { if (pw) { pw.document.open(); pw.document.write(invoiceHtml(o, gg)); pw.document.close(); } else printInvoice(o); }
+        else await docPdfWa(invoiceHtml(o, gg), ((o.customer || {}).name ? o.customer.name + ' - ' : '') + 'Invoice ' + o.orderId, (o.customer || {}).mobile, `Namaste ${(o.customer || {}).name || ''}, C COMPUTER thi tamaru bill (${o.orderId}) mokli chhe. Total ₹${Math.round(+o.total || 0)}. Aabhar! – C COMPUTER, 8160088439`);
       } catch (e) { try { if (pw) pw.close(); } catch (e2) { } toast('Order save thayo. Bill mate order kholi ne Print / WhatsApp dabavo', 'bad'); openOrder(r.orderId); }
     } else if (pw) { try { pw.close(); } catch (e) { } }
   }); };
@@ -205,7 +205,7 @@ export async function openOrder(id) {
   openDialog(<>{o.orderId} <Pill s={o.status} /></>, () => <OrderView o={o} v={v} needAssign={needAssign} free={free} canQty={canQty} />, {
     maxWidth: 'lg', actions: close => <>
       {seesPrice() && o.status !== 'Cancelled' && <>
-        <Button variant="contained" sx={{ bgcolor: '#16a34a' }} onClick={() => work(() => docPdfWa(invoiceHtml(o), ((o.customer || {}).name ? o.customer.name + ' - ' : '') + 'Invoice ' + o.orderId, (o.customer || {}).mobile, `Namaste ${(o.customer || {}).name || ''}, C COMPUTER thi tamaru bill (${o.orderId}) mokli chhe. Total ₹${Math.round(+o.total || 0)}. Aabhar! – C COMPUTER, 8160088439`))}>📲 WhatsApp PDF</Button>
+        <Button variant="contained" sx={{ bgcolor: '#16a34a' }} onClick={async () => { const a = await askGst(); if (!a) return; work(() => docPdfWa(invoiceHtml(o, a.g), ((o.customer || {}).name ? o.customer.name + ' - ' : '') + 'Invoice ' + o.orderId, (o.customer || {}).mobile, `Namaste ${(o.customer || {}).name || ''}, C COMPUTER thi tamaru bill (${o.orderId}) mokli chhe. Total ₹${Math.round(+o.total || 0)}. Aabhar! – C COMPUTER, 8160088439`)); }}>📲 WhatsApp PDF</Button>
         <Button variant="contained" sx={{ bgcolor: '#0b1f4b', color: '#f5b800' }} onClick={() => printInvoice(o)}>🖨 Print Invoice (A4)</Button>
       {canQty && <Button variant="contained" sx={{ bgcolor: '#7c3aed' }} onClick={() => { close(); editBill(o, () => { S.thumbs = {}; if (S.route === 'sales' || S.route === 'dash') refresh(); }); }}>✏️ Edit bill</Button>}
       {canQty && <Button variant="contained" color="warning" onClick={() => work(async () => { const lines = o.lines.filter(l => l.tracking === 'QTY' && +v.qty[l.lineId] !== +l.qty).map(l => ({ lineId: l.lineId, qty: +v.qty[l.lineId] })); if (!lines.length) return toast('Qty badli nathi', 'bad'); await api('ord.qty', { orderId: o.orderId, lines }, { rid: _rid + 'Q' + Date.now() }); toast('Qty saved', 'ok'); after(close); })}>✏️ Save qty</Button>}
