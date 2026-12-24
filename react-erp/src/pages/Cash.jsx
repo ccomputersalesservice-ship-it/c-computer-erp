@@ -140,7 +140,7 @@ function EntryForm({ ac, onSaved }) {
 function TransferForm({ ac, onSaved }) {
   const [v, setV] = useState({ from: 'Cash', to: 'HDFC', amount: '', note: '', date: cbDay(0) });
   const S_ = (k, x) => setV(o => ({ ...o, [k]: x }));
-  return <Card sx={{ mb: 1.5 }}><CardContent><b>Transfer between accounts</b><Stack direction={{ xs: 'column', md: 'row' }} gap={1} sx={{ mt: 1 }}>
+  return <Card sx={{ mb: 1.5, bgcolor: '#e5e7eb', border: '2px solid #9ca3af' }}><CardContent><b>Transfer between accounts</b><Stack direction={{ xs: 'column', md: 'row' }} gap={1} sx={{ mt: 1 }}>
     <TextField select value={v.from} onChange={e => S_('from', e.target.value)}>{ac.map(a => <MenuItem key={a} value={a}>{a}</MenuItem>)}</TextField>
     <TextField select value={v.to} onChange={e => S_('to', e.target.value)}>{ac.map(a => <MenuItem key={a} value={a}>{a}</MenuItem>)}</TextField>
     <TextField type="number" placeholder="Amount" inputProps={{ inputMode: 'decimal' }} value={v.amount} onChange={e => S_('amount', e.target.value)} />
