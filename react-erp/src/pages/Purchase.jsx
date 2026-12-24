@@ -43,8 +43,14 @@ async function openEditProd(l, setLines, direct) {
   openDialog('Name / Photo', () => <EditProd pid={l.productId} name0={pr.Name} photos={pr.photos || []} onName={n => direct ? setLines(() => n) : setLines(ls => ls.map(x => x.productId === l.productId ? { ...x, name: n } : x))} />, { maxWidth: 'sm' });
 }
 
-const VEND_COLS = [['#dbeafe', '#bfdbfe', '#1d4ed8'], ['#dcfce7', '#bbf7d0', '#15803d'], ['#fef3c7', '#fde68a', '#b45309'], ['#fce7f3', '#fbcfe8', '#be185d'], ['#ede9fe', '#ddd6fe', '#6d28d9'], ['#cffafe', '#a5f3fc', '#0e7490'], ['#ffedd5', '#fed7aa', '#c2410c'], ['#ecfccb', '#d9f99d', '#4d7c0f']];
-const vendCol = v => { v = String(v || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); let h = 0; for (const ch of v) h = (h * 31 + ch.charCodeAt(0)) % 9973; return VEND_COLS[h % VEND_COLS.length]; };
+let VMAP = null;
+const vendCol = v => {
+  v = String(v || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  if (!VMAP) { try { VMAP = JSON.parse(localStorage.getItem('ccVendCols') || '{}'); } catch (e) { VMAP = {}; } }
+  if (VMAP[v] === undefined) { VMAP[v] = Object.keys(VMAP).length; try { localStorage.setItem('ccVendCols', JSON.stringify(VMAP)); } catch (e) { } }
+  const h = Math.round((VMAP[v] * 137.508 + 200) % 360);   // golden-angle steps: every vendor gets a different hue
+  return ['hsl(' + h + ',85%,91%)', 'hsl(' + h + ',85%,84%)', 'hsl(' + h + ',75%,28%)'];
+};
 export default function Purchase({ params }) {
   if (params.new) return <PurchaseForm params={params} />;
   return <PurchaseList />;
