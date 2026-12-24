@@ -289,7 +289,7 @@ export async function barcodeFromImage(src, quick) {
     let det; try { det = await scDetector(forceZ); } catch (e) { continue; }
     /* phone: fewer angles + smaller pictures so the screen does not freeze when many photos are added together */
     for (const deg of (quick ? [0, 90, 270, 180] : forceZ && 'BarcodeDetector' in window ? [0, 90] : [0, 90, 270, 180, 20, -20, 40, -40])) { /* fewer angles = faster */
-      const cap = Math.min(1, (small ? 900 : 1400) / Math.max(img.naturalWidth, img.naturalHeight)), up = Math.min(4, Math.max(1, 1000 / Math.max(1, img.naturalWidth))) * cap, rad = deg * Math.PI / 180, cs = Math.abs(Math.cos(rad)), sn = Math.abs(Math.sin(rad)), w = Math.round(img.naturalWidth * up), h = Math.round(img.naturalHeight * up);
+      const up = Math.min(3, (small ? 1800 : 2200) / Math.max(img.naturalWidth, img.naturalHeight)), rad = deg * Math.PI / 180, cs = Math.abs(Math.cos(rad)), sn = Math.abs(Math.sin(rad)), w = Math.round(img.naturalWidth * up), h = Math.round(img.naturalHeight * up);
       const c = document.createElement('canvas'); c.width = Math.round(w * cs + h * sn); c.height = Math.round(w * sn + h * cs); const x = c.getContext('2d');
       x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.translate(c.width / 2, c.height / 2); x.rotate(rad); x.imageSmoothingQuality = 'high'; x.drawImage(img, -w / 2, -h / 2, w, h);
       try { const res = await det.detect(c), p = pickSn(res); if (p && (OWN_SN.test(p) || (/[A-Za-z]/.test(p) && /\d/.test(p) && p.length >= 6))) return p.toUpperCase(); if (p && !fallback) fallback = p; } catch (e) { }
