@@ -40,7 +40,7 @@ export function invoiceHtml(o, g) {
 body{margin:0;font-family:Arial,Helvetica,sans-serif;color:#0b1f4b;background:#e5e7eb}
 .pg{width:194mm;min-height:281mm;margin:10px auto;background:#fff;border:2px solid #0b1f4b;display:flex;flex-direction:column}
 .hd{display:flex;align-items:stretch;background:#0b1f4b;color:#fff}.hd .lg{background:#fff;padding:8px 14px;display:flex;align-items:center;border-bottom-right-radius:40px}
-.hd .lg img{height:54px}.hd .ct{flex:1;padding:10px 16px;text-align:right;font-size:12.5px;line-height:1.6}.hd .ct b{color:#f5b800;font-size:17px}
+.hd .lg img{height:54px}.hd .ct{flex:1;padding:10px 16px;text-align:right;font-size:12.5px;line-height:1.6}.hd .ct b{color:#f5b800;font-size:17px}#hdg .ct{font-size:11.5px;line-height:1.5}#hdg .ct b{font-size:12px}#hdg .ct b:first-child{font-size:17px}
 .bar{height:6px;background:#f5b800}.ban{display:flex;align-items:center;justify-content:space-between;padding:8px 14px}
 .ban h1{margin:0;background:#0b1f4b;color:#f5b800;padding:6px 26px;letter-spacing:4px;font-size:24px;border-radius:4px}
 .ck{display:inline-flex;align-items:center;gap:6px;font-weight:700;font-size:13px;margin-left:14px;cursor:pointer}.ck i{width:15px;height:15px;border:2px solid #0b1f4b;display:inline-block;text-align:center;font-style:normal;line-height:12px;font-size:12px}
@@ -66,12 +66,13 @@ table.it{width:calc(100% - 28px);margin:0 14px;border-collapse:collapse;font-siz
 </style></head><body>
 <div class="tb"><button onclick="window.print()">🖨 Print / Save PDF (A4)</button><button onclick="window.close()">✖ Close</button><small>GST / Without GST badlo · Cash / UPI par click karo (2 pan chalse), baju ma amount lakho (GST vala box print ma nahi aave) · lakhan par click kari sudharo</small></div>
 <div class="pg">
- <div class="hd"><div class="lg"><img src="${LOGO}" alt="C COMPUTER"></div><div class="ct"><b>C COMPUTER</b> – THE COMPUTER HOUSE<br>📞 +91 81600 88439<br>📍 C-5, Near Business Fair, Laxmi Nagar Society,<br>Katargam Road, Surat – 395004</div></div>
+ <div class="hd" id="hdn"${gst ? ' style="display:none"' : ''}><div class="lg"><img src="${LOGO}" alt="C COMPUTER"></div><div class="ct"><b>C COMPUTER</b> – THE COMPUTER HOUSE<br>📞 +91 81600 88439<br>📍 C-5, Near Business Fair, Laxmi Nagar Society,<br>Katargam Road, Surat – 395004</div></div>
+ <div class="hd" id="hdg"${gst ? '' : ' style="display:none"'}><div class="lg"><img src="${LOGO}" alt="C COMPUTER"></div><div class="ct"><b>C COMPUTER SALES &amp; SERVICE</b><br>B. NO. C/05, GR, Laxmi Nagar Society, KATARGAM TO KANTARESHWER MAHADEV ROAD, B/H GRAM PANCHAYAT, Katargam, Surat, Surat, 395004, Gujarat<br><b>GSTIN:</b> 24BEMPC0588L2Z9 &nbsp;&nbsp; <b>PAN:</b> BEMPC0588L<br>📞 +91 81600 88439</div></div>
  <div class="bar"></div>
  <div class="ban"><h1>INVOICE</h1><div class="gsel"><span class="ck" data-g="1"><i>${gst ? '✔' : ''}</i>GST Invoice</span><span class="ck" data-g="0"><i>${gst ? '' : '✔'}</i>Without GST</span></div></div>
  <div class="cats">${cats.map(c => `<div><span>${c[0]}</span>${c[1]}</div>`).join('')}</div>
  <div class="box2">
-  <div class="bx"><h3>CUSTOMER DETAILS</h3><table><tr><td>Name</td><td contenteditable>${e(cust.name)}</td></tr><tr><td>Mobile</td><td contenteditable>${e(cust.mobile)}</td></tr><tr><td>Address</td><td contenteditable>${e(cust.address)}</td></tr></table></div>
+  <div class="bx"><h3>CUSTOMER DETAILS</h3><table><tr><td>Name</td><td contenteditable>${e(cust.name)}</td></tr><tr><td>Mobile</td><td contenteditable>${e(cust.mobile)}</td></tr><tr><td>Address</td><td contenteditable>${e(cust.address)}</td></tr><tr class="go"${gst ? '' : ' style="display:none"'}><td>Customer GSTIN</td><td contenteditable></td></tr></table></div>
   <div class="bx"><h3>INVOICE DETAILS</h3><table><tr><td>Invoice No.</td><td>${e(o.orderId)}</td></tr><tr><td>Date</td><td contenteditable>${e(dt)}</td></tr><tr><td>Ref. No.</td><td contenteditable></td></tr></table></div>
  </div>
  <table class="it"><thead><tr><th style="width:40px">Sr No</th><th>Item Description</th><th style="width:80px">HSN/SAC</th><th style="width:44px">Qty</th><th style="width:90px">Rate ₹</th><th style="width:100px">Amount ₹</th></tr></thead><tbody>
@@ -94,7 +95,7 @@ function m(v){return (Math.round(v*100)/100).toLocaleString('en-IN',{minimumFrac
 var W=${invWords.toString()};
 function calc(){var t=Math.max(0,SUB-DIS),g=GST?Math.round(t*0.09*100)/100:0,G=Math.round(t+2*g);
  document.getElementById('sub').textContent=m(SUB);document.getElementById('dis').textContent=DIS?'- '+m(DIS):m(0);document.getElementById('tax').textContent=m(t);
- document.getElementById('cg').textContent=m(g);document.getElementById('sg').textContent=m(g);document.getElementById('gt').textContent=m(G);document.getElementById('aw').textContent=W(G);document.querySelectorAll('tr.gr').forEach(function(r){r.style.display=GST?'':'none'});}
+ document.getElementById('cg').textContent=m(g);document.getElementById('sg').textContent=m(g);document.getElementById('gt').textContent=m(G);document.getElementById('aw').textContent=W(G);document.querySelectorAll('tr.gr').forEach(function(r){r.style.display=GST?'':'none'});document.querySelectorAll('tr.go').forEach(function(r){r.style.display=GST?'':'none'});document.getElementById('hdg').style.display=GST?'':'none';document.getElementById('hdn').style.display=GST?'none':'';}
 document.addEventListener('click',function(ev){var c=ev.target.closest('.ck');if(!c)return;
  if(c.dataset.g!=null){GST=+c.dataset.g;document.querySelectorAll('[data-g]').forEach(function(x){x.querySelector('i').textContent=(+x.dataset.g===GST)?'✔':''});calc();return;}
  if(c.closest('.pm')){if(ev.target.closest('.pa'))return;var j=c.querySelector('i'),on=!j.textContent;j.textContent=on?'✔':'';var pa=c.querySelector('.pa');if(!pa){pa=document.createElement('span');pa.className='pa';pa.contentEditable='true';pa.title='Amount lakho';c.appendChild(pa);}pa.style.display=on?'':'none';if(on&&!pa.textContent.trim()){pa.textContent='₹ ';}return;}
