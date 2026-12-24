@@ -63,7 +63,7 @@ function PurchaseList() {
       <TextField placeholder={`${LT('vendor')} / ${LT('billno')}`} defaultValue={f.q} onChange={e => q(e.target.value)} sx={{ flex: 1, minWidth: 200, bgcolor: '#fff' }} />
       <Select value={f.status} displayEmpty onChange={e => set('status', e.target.value)} sx={{ minWidth: 150, bgcolor: '#fff' }}><MenuItem value="">{LT('all')}</MenuItem>{['Ordered', 'Partial', 'Received'].map(s => <MenuItem key={s} value={s}>{s}</MenuItem>)}</Select>
     </Stack>
-    {!r ? <Skel /> : <><DataTable rows={r.rows.filter(x => !purGone.has(x.purchaseId))} rowSx={p => ({ bgcolor: vendCol(p.vendor)[0], '&:hover': { bgcolor: vendCol(p.vendor)[1] } })} empty="No purchases yet" onRow={p => openPurchase(p.purchaseId)} cols={[{ h: 'ID', k: p => p.purchaseId }, { h: LT('vendor'), k: p => <b style={{ color: vendCol(p.vendor)[2] }}>{p.vendor}</b> }, { h: LT('billno'), k: p => p.billNo }, { h: 'Vendor Bill Date', k: p => dtm(p.date), nw: true }, { h: 'Upload Date', k: p => dtm('', p.at), nw: true }, { h: 'Entry by', k: p => <Chip size="small" variant="outlined" label={p.by || '-'} /> }, { h: LT('qty'), k: p => `${p.qtyReceived}/${p.qtyOrdered}`, align: 'right' }].concat(a ? [{ h: LT('total'), k: p => inr(p.amount), align: 'right' }] : []).concat([{ h: LT('status'), k: p => <Pill s={p.status} /> }]).concat(a ? [{ h: '', k: p => <Button size="small" color="error" onClick={e => { e.stopPropagation(); delPurchase(p); }}>🗑 Delete</Button> }] : [])} /><Pager res={r} onPage={p => set('page', p)} /></>}
+    {!r ? <Skel /> : <><DataTable rows={r.rows.filter(x => !purGone.has(x.purchaseId))} rowSx={p => ({ bgcolor: vendCol(p.vendor)[0], '&:hover': { bgcolor: vendCol(p.vendor)[1] } })} empty="No purchases yet" onRow={p => openPurchase(p.purchaseId)} cols={[{ h: 'ID', k: p => p.purchaseId }, { h: LT('vendor'), k: p => <b style={{ color: vendCol(p.vendor)[2] }}>{p.vendor}</b> }, { h: LT('billno'), k: p => p.billNo }, { h: 'Vendor Bill Date', k: p => dtm(p.date), nw: true }, { h: 'Upload Date', k: p => dtm('', p.at), nw: true }, { h: 'Entry by', k: p => <Chip size="small" variant="outlined" label={p.by || '-'} /> }, { h: LT('qty'), k: p => `${p.qtyReceived}/${p.qtyOrdered}`, align: 'right' }].concat(a ? [{ h: LT('total'), k: p => p.billTotal ? <b>{inr(p.billTotal)}</b> : inr(p.amount), align: 'right' }] : []).concat([{ h: LT('status'), k: p => <Pill s={p.status} /> }]).concat(a ? [{ h: '', k: p => <Button size="small" color="error" onClick={e => { e.stopPropagation(); delPurchase(p); }}>🗑 Delete</Button> }] : [])} /><Pager res={r} onPage={p => set('page', p)} /></>}
   </Box>;
 }
 
@@ -89,7 +89,7 @@ function PurchaseForm({ params }) {
   const a = isAdmin() || isAcct();
   const PF = useRef(null);
   if (!PF.current) { PF.current = { rid: rid(), preSerial: params.serial || '' }; params.serial = ''; }
-  const [head, setHead] = useState({ vendor: '', billNo: '', date: todayStr(), note: '', gst: '' });
+  const [head, setHead] = useState({ vendor: '', billNo: '', date: todayStr(), note: '', gst: '', bt: '' });
   const [lines, setLines] = useState([]), [bills, setBills] = useState([]), [pending, setPending] = useState([]), [msg, setMsg] = useState(null);
   const [dup, setDup] = useState(null);
   useEffect(() => { window.ccDirty = !!(lines.length || head.billNo || head.vendor); }, [lines, head.billNo, head.vendor]);
@@ -164,7 +164,7 @@ function PurchaseForm({ params }) {
       if (!isAdmin()) throw new Error('Serial puri nakho (jetli quantity etla serial scan karo): ' + msg + '. Serial na hoy to Admin ne kaho.');
       if (!(await confirmBox('Aa product ma serial puri nathi (' + msg + '). Admin tarike serial vagar save karvu che? ERP potanu Item ID banavse.'))) return;
     }
-    const body = { vendor: head.vendor, billNo: head.billNo, date: head.date, note: [head.note, head.gst ? '[GST: price ma ' + head.gst + ']' : ''].filter(Boolean).join(' '), bills: bills.map(b => ({ dataUrl: b.dataUrl })), lines: lines.map(l => ({ productId: l.productId, qtyOrdered: +l.qo, qtyReceived: +l.qr, price: +l.price, serials: splitSerials(l.ser) })) };
+    const body = { vendor: head.vendor, billNo: head.billNo, date: head.date, note: [head.note, head.gst ? '[GST: price ma ' + head.gst + ']' : '', +head.bt > 0 ? '[BILLTOTAL: ' + (+head.bt) + ']' : ''].filter(Boolean).join(' '), bills: bills.map(b => ({ dataUrl: b.dataUrl })), lines: lines.map(l => ({ productId: l.productId, qtyOrdered: +l.qo, qtyReceived: +l.qr, price: +l.price, serials: splitSerials(l.ser) })) };
     const r = await api('pur.create', body, { rid: PF.current.rid, offq: true });
     PF.current.rid = rid();
     if (r.offline) { toast('📴 Internet nathi. Purchase aa PC par save thayu (' + r.purchaseId + '). Internet aave tyare ERP ma chadhse. Tya sudhi stock ma nahi dekhay, ane Item ID/sticker pachhi male.', 'ok'); go('purchase'); return; }
@@ -212,6 +212,7 @@ function PurchaseForm({ params }) {
     </CardContent></Card>
     <Card sx={{ mt: 2 }}><CardContent><Stack gap={2}>
       <TextField select label="Price ma GST included che?" value={head.gst} onChange={e => H('gst', e.target.value)}><MenuItem value="">- pasand karo -</MenuItem><MenuItem value="included">Yes - GST included</MenuItem><MenuItem value="extra">No - GST alag (extra)</MenuItem></TextField>
+      <TextField label="Bill no total (GST sathe) ₹" value={head.bt} onChange={e => H('bt', e.target.value.replace(/[^0-9.]/g, ''))} inputProps={{ inputMode: 'decimal' }} helperText="Vendor bill ma chhelle je total chhe te (list ma Total ma dekhase)" />
       <TextField label="Note" value={head.note} onChange={e => H('note', e.target.value)} />
       {!a && <Alert severity="info">🔒 You type the purchase price once. After saving, only Admin can see it.</Alert>}
       <Box sx={{ position: 'sticky', bottom: 0, zIndex: 20, bgcolor: lines.length ? '#fff7ed' : 'transparent', border: lines.length ? '2px solid #f97316' : 'none', borderRadius: 2, p: lines.length ? 1.5 : 0, boxShadow: lines.length ? 6 : 0 }}>
@@ -256,7 +257,7 @@ async function delPurchase(p, after) {
 }
 function editPurchase(p, closeParent) {
   const gm = String(p.note || '').match(/\[GST:[^\]]*(included|extra|alag)[^\]]*\]/i);
-  const v = { vendor: p.vendor, billNo: p.billNo, date: String(p.date || '').slice(0, 10), note: String(p.note || '').replace(/\[GST:[^\]]*\]/g, '').trim(), gst: gm ? (/included/i.test(gm[0]) ? 'included' : 'extra') : '', bills: [], ln: p.lines.map(l => ({ lineId: l.lineId, pid: l.productId, name: l.name, name0: l.name, price: '', p0: l.price, qr: l.qtyReceived, qo: l.qtyOrdered, tr: l.tracking })), add: [] };
+  const v = { vendor: p.vendor, billNo: p.billNo, date: String(p.date || '').slice(0, 10), note: String(p.note || '').replace(/\[GST:[^\]]*\]/g, '').replace(/\[BILLTOTAL:[^\]]*\]/g, '').trim(), gst: gm ? (/included/i.test(gm[0]) ? 'included' : 'extra') : '', bt: (String(p.note || '').match(/\[BILLTOTAL:\s*([0-9.]+)\]/) || [])[1] || '', bills: [], ln: p.lines.map(l => ({ lineId: l.lineId, pid: l.productId, name: l.name, name0: l.name, price: '', p0: l.price, qr: l.qtyReceived, qo: l.qtyOrdered, tr: l.tracking })), add: [] };
   const adm = isAdmin() || isAcct(), isAd = isAdmin();
   const pickAdd = pr => { const all = v.ln.map(l => l.pid).concat(v.add.map(x => x.p.ProductID)); if (all.includes(pr.ProductID)) return toast('Product already in list', ''); v.add.push({ p: pr, qty: 1, price: '', ser: '' }); };
   const Body = () => { const [, setN] = useState(0); const re = () => setN(n => n + 1); const set = (k, x) => { v[k] = x; re(); }; const setL = (i, k, x) => { v.ln[i][k] = x; re(); };
@@ -299,6 +300,7 @@ function editPurchase(p, closeParent) {
       </CardContent></Card>
       <Card variant="outlined"><CardContent><Stack gap={2}>
         <TextField select label="Price ma GST included che?" value={v.gst} onChange={e => set('gst', e.target.value)}><MenuItem value="">- pasand karo -</MenuItem><MenuItem value="included">Yes - GST included</MenuItem><MenuItem value="extra">No - GST alag (extra)</MenuItem></TextField>
+        <TextField label="Bill no total (GST sathe) ₹" value={v.bt} onChange={e => set('bt', e.target.value.replace(/[^0-9.]/g, ''))} inputProps={{ inputMode: 'decimal' }} />
         <TextField label="Note" value={v.note} onChange={e => set('note', e.target.value)} />
         <Typography fontWeight={800}>{tot}{v.add.length > 0 && ' — Save dabavta aa ' + v.add.length + ' product stock ma aavi jase.'}</Typography>
       </Stack></CardContent></Card>
@@ -311,7 +313,7 @@ function editPurchase(p, closeParent) {
       try { const rows = (await api('ord.soldlines', { productId: l.pid }, { loader: false })) || []; hit = rows.filter(r => r.qty > r.have && !used[r.lineId])[0] || null; if (hit) used[hit.lineId] = 1; } catch (e) { hit = null; }
       if (hit) att.push({ r: hit, ser, name: l.name0 || l.name }); else keep.push('[SERIAL ' + String(l.name0 || l.name).slice(0, 28) + ': ' + ser + ']');
     }
-    const note = [v.note, ...keep, v.gst ? '[GST: price ma ' + v.gst + ']' : ''].filter(Boolean).join(' ');
+    const note = [v.note, ...keep, v.gst ? '[GST: price ma ' + v.gst + ']' : '', +v.bt > 0 ? '[BILLTOTAL: ' + (+v.bt) + ']' : ''].filter(Boolean).join(' ');
     if (note.length > 200) throw new Error('Note ghanu lambu che (' + note.length + '/200 akshar). Juni Note ma thi kaik kadhi nakho.');
     let offE = false; const oq = r0 => { if (r0 && r0.offline) offE = true; return r0; };
     oq(await api('pur.edit', { id: p.purchaseId, vendor: v.vendor, billNo: v.billNo, date: v.date, note, bills: v.bills.map(b => ({ dataUrl: b.dataUrl })), lines: v.ln.filter(l => +l.price > 0).map(l => ({ lineId: l.lineId, price: +l.price })) }, { rid: rid(), offq: true }));
