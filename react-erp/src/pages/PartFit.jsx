@@ -4,7 +4,7 @@ import { Alert, Box, Button, Chip, CircularProgress, IconButton, LinearProgress,
 import QrCodeScannerIcon from '@mui/icons-material/QrCodeScanner';
 import { api, rid, toast, work, shrinkImage, pickFile, debounce } from '../lib/core.js';
 import { openBrec } from './BuildRec.jsx';
-import { confirmBox, PageHead, Skel, ProductPicker, openScanner, barcodeFromImage } from '../lib/ui.jsx';
+import { confirmBox, PageHead, Skel, ProductPicker, openScanner, barcodeFromImage, Thumb } from '../lib/ui.jsx';
 
 const KINDS = [['SERVICE', '🛠 Service job'], ['BREC', '🖥 Build Record'], ['WALKIN', '🛒 Walk-in']];
 const F0 = () => ({ kind: '', pick: null, q: '', rows: null, name: '', mobile: '', code: '', photoMode: false, prod: null, photo: '', thumb: '', months: 12, note: '', price: '', pname: '', items: [], free: null });
@@ -122,13 +122,13 @@ export default function PartFit() {
       {f.items.length > 0 && <Box sx={{ overflowX: 'auto' }}><Typography fontWeight={800} sx={{ mb: .5 }}>🧾 Part ni list ({f.items.length})</Typography>
         <Box component="table" sx={{ width: '100%', borderCollapse: 'collapse', '& td,& th': { border: '1px solid #e5e7eb', p: .8, fontSize: 13, textAlign: 'left' } }}>
           <thead><tr><th>#</th><th>Photo</th><th>Serial number</th><th>Product naam</th>{f.kind === 'WALKIN' && <th>₹</th>}<th></th></tr></thead>
-          <tbody>{f.items.map((it, i) => <tr key={i}><td>{i + 1}</td><td><Box component="img" src={it.thumb || it.photo} alt="" sx={{ height: 40, borderRadius: .5 }} /></td><td>{it.code || '⏳ pending'}</td><td>{it.pname || '-'}</td>{f.kind === 'WALKIN' && <td>{it.price}</td>}<td><Button size="small" color="error" onClick={() => setF(x => ({ ...x, items: x.items.filter((_, j) => j !== i) }))}>✕</Button></td></tr>)}</tbody></Box></Box>}
+          <tbody>{f.items.map((it, i) => <tr key={i}><td>{i + 1}</td><td>{(it.thumb || it.photo) ? <Box component="img" src={it.thumb || it.photo} alt="" sx={{ height: 40, borderRadius: .5 }} /> : (it.pid ? <Thumb id={it.pid} size={40} /> : null)}</td><td>{it.code || '⏳ pending'}</td><td>{it.pname || '-'}</td>{f.kind === 'WALKIN' && <td>{it.price}</td>}<td><Button size="small" color="error" onClick={() => setF(x => ({ ...x, items: x.items.filter((_, j) => j !== i) }))}>✕</Button></td></tr>)}</tbody></Box></Box>}
       <Typography fontWeight={800} sx={{ mt: 1 }}>{f.items.length ? '➕ Biju part: serial number lakho ke scan karo' : '2. Serial number lakho ke scan karo'}</Typography>
-      <Stack direction="row" gap={1} alignItems="center"><TextField fullWidth size="small" label="Serial number (gun thi scan karo)" value={f.code} onChange={e => set({ code: e.target.value })} onKeyDown={e => { if (e.key !== 'Enter') return; e.preventDefault(); const c = f.code.trim(); if (c.length < 4) return; api('scan', { code: c }, { loader: false }).then(r => { const nm = r && r.product ? r.product.Name : 'Stock ma nathi (navo serial)'; const known = !/nathi/.test(nm); set({ pname: nm });
+      <Stack direction="row" gap={1} alignItems="center"><TextField fullWidth size="small" label="Serial number (gun thi scan karo)" value={f.code} onChange={e => set({ code: e.target.value })} onKeyDown={e => { if (e.key !== 'Enter') return; e.preventDefault(); const c = f.code.trim(); if (c.length < 4) return; api('scan', { code: c }, { loader: false }).then(r => { const nm = r && r.product ? r.product.Name : 'Stock ma nathi (navo serial)'; const known = !/nathi/.test(nm), pid = r && r.product ? r.product.ProductID : ''; set({ pname: nm });
           if (known || f.photo) {
             if (f.kind === 'WALKIN' && !(+f.price > 0)) { toast('📦 ' + nm + ' — pehla vechan bhaav ₹ lakho, pachhi pharithi scan karo', 'bad'); return; }
             if (f.items.some(i => i.code.toLowerCase() === c.toLowerCase())) { toast('Aa serial list ma pehla thi j che.', 'bad'); return; }
-            setF(x => ({ ...x, items: [...x.items, { code: c, prod: null, photo: x.photo, thumb: x.thumb, months: x.months, note: x.note, price: x.price, pname: nm }], code: '', prod: null, photo: '', thumb: '', pname: '' }));
+            setF(x => ({ ...x, items: [...x.items, { code: c, prod: null, photo: x.photo, thumb: x.thumb, months: x.months, note: x.note, price: x.price, pname: nm, pid }], code: '', prod: null, photo: '', thumb: '', pname: '' }));
             toast('✅ List ma umeryu: ' + nm, 'ok');
           } else toast('📦 ' + nm + ' — stock ma nathi, part no photo lo', 'ok'); }).catch(() => { }); }} />
         <IconButton color="primary" onClick={() => openScanner(c => set({ code: c }), 'Serial scan')}><QrCodeScannerIcon /></IconButton></Stack>
