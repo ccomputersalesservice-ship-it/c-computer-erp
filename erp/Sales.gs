@@ -177,7 +177,7 @@ function Ord_list_(ctx, p) {
     total: rows.length, page: page, size: size,
     rows: rows.slice((page - 1) * size, page * size).map(function (o) {
       var c = j.cust[o.CustomerID] || {}, ls = j.lines[o.OrderID] || [], f = ls[0] ? productById_(ls[0].ProductID) : null;
-      return { orderId: o.OrderID, date: o.OrderDate, at: o.CreatedAt || o.UpdatedAt || '', status: o.Status, total: ctx.role === 'STAFF' ? undefined : o.Total, pricePending: num_(o.Total) === 0 && o.Status !== 'Cancelled', staff: o.StaffName, customer: c.Name || '', mobile: c.Mobile || '', items: ls.length, first: f ? f.Name : '', productIds: ls.slice(0, 3).map(function (l) { return l.ProductID; }) };
+      return { orderId: o.OrderID, date: o.OrderDate, at: o.CreatedAt || o.UpdatedAt || '', status: o.Status, total: ctx.role === 'STAFF' ? undefined : o.Total, pricePending: num_(o.Total) === 0 && o.Status !== 'Cancelled', staff: o.StaffName, customer: c.Name || '', mobile: c.Mobile || '', note: o.Note || '', items: ls.length, first: f ? f.Name : '', productIds: ls.slice(0, 3).map(function (l) { return l.ProductID; }) };
     })
   };
 }

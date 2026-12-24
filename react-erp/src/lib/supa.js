@@ -116,7 +116,7 @@ export async function ordListDb(p) {
   const q = String(p.q || '').trim().toLowerCase(), st = String(p.status || ''), cid = String(p.customerId || '');
   const size = Math.min(Math.max(+p.size || 20, 5), 50), page = Math.max(+p.page || 1, 1);
   const [oh, ol, cu, pm] = await Promise.all([
-    allRows('erp_sales_orders', 'orderid,orderdate,createdat,updatedat,status,customerid,total,staffname'),
+    allRows('erp_sales_orders', 'orderid,orderdate,createdat,updatedat,status,customerid,total,staffname,note'),
     allRows('erp_sales_items', 'orderid,itemid,mfrserial,productid'),
     allRows('erp_customers', 'customerid,name,mobile'),
     allRows('erp_product_master', 'productid,name,model')
@@ -142,7 +142,7 @@ export async function ordListDb(p) {
     total: rows.length, page, size,
     rows: rows.slice((page - 1) * size, page * size).map(o => {
       const c = cust[o.customerid] || {}, ls = lines[o.orderid] || [], f = ls[0] ? prod[ls[0].productid] : null;
-      return { orderId: o.orderid, date: o.orderdate, at: o.createdat || o.updatedat || '', status: o.status, total: nn(o.total), pricePending: nn(o.total) === 0 && o.status !== 'Cancelled', staff: o.staffname, customer: c.name || '', mobile: c.mobile || '', items: ls.length, first: f ? f.name : '', productIds: ls.slice(0, 3).map(l => l.productid) };
+      return { orderId: o.orderid, date: o.orderdate, at: o.createdat || o.updatedat || '', status: o.status, total: nn(o.total), pricePending: nn(o.total) === 0 && o.status !== 'Cancelled', staff: o.staffname, note: o.note || '', customer: c.name || '', mobile: c.mobile || '', items: ls.length, first: f ? f.name : '', productIds: ls.slice(0, 3).map(l => l.productid) };
     })
   };
 }

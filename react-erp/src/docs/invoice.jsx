@@ -20,11 +20,11 @@ function invHsn(pid) {
   const m = p && String(p.description || p.Description || '').match(/HSN\s*:?\s*(\d{4,8})/i); return m ? m[1] : '';
 }
 /* ask first: GST invoice or Without GST. openWin=true opens the print tab right inside the click (so the browser does not block it) */
-export function askGst(openWin) {
+export function askGst(openWin, noPay) {
   return new Promise(res => {
     const pm = { Cash: false, UPI: false };
     const pick = g => { const win = openWin ? (() => { try { return window.open('', '_blank'); } catch (e) { return null; } })() : null; d.close(); res({ g, win, pay: Object.keys(pm).filter(k => pm[k]).join(' + ') }); };
-    const Body = () => { const [, f] = React.useState(0); return <div style={{ margin: '8px 0' }}><b>Payment kevi rite?</b><div style={{ margin: '8px 0 14px' }}>{Object.keys(pm).map(k => <label key={k} style={{ marginRight: 22, fontSize: 18, cursor: 'pointer' }}><input type="checkbox" checked={pm[k]} onChange={() => { pm[k] = !pm[k]; f(x => x + 1); }} style={{ width: 20, height: 20, marginRight: 6 }} />{k}</label>)}</div><b>Bill kevu joiye?</b></div>; };
+    const Body = () => { const [, f] = React.useState(0); return <div style={{ margin: '8px 0' }}>{!noPay && <><b>Payment kevi rite?</b><div style={{ margin: '8px 0 14px' }}>{Object.keys(pm).map(k => <label key={k} style={{ marginRight: 22, fontSize: 18, cursor: 'pointer' }}><input type="checkbox" checked={pm[k]} onChange={() => { pm[k] = !pm[k]; f(x => x + 1); }} style={{ width: 20, height: 20, marginRight: 6 }} />{k}</label>)}</div></>}<b>Bill kevu joiye?</b></div>; };
     const d = openDialog('Bill banavo', () => <Body />, { maxWidth: 'xs', sticky: true, actions: () => <><Button color="inherit" onClick={() => { d.close(); res(null); }}>Cancel</Button><Button variant="outlined" onClick={() => pick(0)}>Without GST</Button><Button variant="contained" onClick={() => pick(1)}>GST Invoice</Button></> });
   });
 }
