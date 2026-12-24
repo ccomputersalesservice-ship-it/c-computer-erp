@@ -295,6 +295,24 @@ export async function barcodeFromImage(src, quick) {
       if (fallback && ++extra >= 3) return fallback; /* some code found: do not keep hunting forever */
     }
   }
+  /* last try (deep pass only): small barcode inside a big photo -> look at zoomed parts of the picture one by one, at full detail */
+  if (!fallback && !quick && Math.max(img.naturalWidth, img.naturalHeight) > 1100) {
+    let det; try { det = await scDetector(false); } catch (e) { det = null; }
+    if (det) {
+      const W = img.naturalWidth, H = img.naturalHeight, n = 3, tw = W / 2, th = H / 2;
+      for (let gy = 0; gy < n; gy++) for (let gx = 0; gx < n; gx++) {
+        const sx = Math.min(W - tw, gx * (W - tw) / (n - 1)), sy = Math.min(H - th, gy * (H - th) / (n - 1)), k = Math.min(2, 1400 / Math.max(tw, th));
+        for (const deg of [0, 90]) {
+          const rad = deg * Math.PI / 180, w = Math.round(tw * k), h = Math.round(th * k), c = document.createElement('canvas');
+          c.width = deg ? h : w; c.height = deg ? w : h; const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height);
+          x.translate(c.width / 2, c.height / 2); x.rotate(rad); x.drawImage(img, sx, sy, tw, th, -w / 2, -h / 2, w, h);
+          try { const p = pickCode(await det.detect(c)); if (p && OWN_SN.test(p)) return p.toUpperCase(); if (p && !fallback) fallback = p; } catch (e) { }
+          c.width = c.height = 0; await yieldUi();
+        }
+        if (fallback) return fallback;
+      }
+    }
+  }
   return fallback;
 }
 function ScannerBody({ close, onCode, onPhoto }) {
