@@ -61,7 +61,7 @@ function cbCalc(d) {
 }
 
 const BY_COLS = [['#2563eb', '#fff'], ['#9333ea', '#fff'], ['#ea580c', '#fff'], ['#0d9488', '#fff'], ['#db2777', '#fff'], ['#ca8a04', '#fff']];
-const byCol = n => { n = String(n || '').toUpperCase(); const k = { MANSI: 1, NAKUL: 0, USTAV: 3 }; const f = n.split(' ')[0]; if (f in k) return BY_COLS[k[f]]; if (n.startsWith('YOGESH')) return ['#111827', '#fff']; let h = 0; for (const ch of n) h = (h * 31 + ch.charCodeAt(0)) % 997; return BY_COLS[h % BY_COLS.length]; };
+const byCol = n => { n = String(n || '').toUpperCase(); const k = { MANSI: 1, NAKUL: 0, USTAV: 3 }; const f = n.split(' ')[0]; if (f in k) return BY_COLS[k[f]]; if (n.startsWith('YOGESH')) return ['#e11d48', '#fff']; let h = 0; for (const ch of n) h = (h * 31 + ch.charCodeAt(0)) % 997; return BY_COLS[h % BY_COLS.length]; };
 export default function Cash() {
   const [, setN] = useState(0), [month, setMonth] = useState(CB.month), [k, setK] = useState(0);
   const re = () => setN(n => n + 1);
