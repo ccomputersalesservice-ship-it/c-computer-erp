@@ -119,12 +119,12 @@ export function Kpi({ label, value, color, icon }) {
 
 /* ---------- table ---------- */
 /* cols: [{h, k:(row,i)=>node, align:'right', w}] */
-export function DataTable({ cols, rows, onRow, empty, dense, sx, maxH }) {
+export function DataTable({ cols, rows, onRow, empty, dense, sx, maxH, rowSx }) {
   if (!rows || !rows.length) return <Paper variant="outlined"><Empty>{empty}</Empty></Paper>;
   return <TableContainer component={Paper} variant="outlined" sx={{ maxHeight: maxH, ...(sx || {}) }}>
     <Table size={dense === false ? 'medium' : 'small'} stickyHeader={!!maxH}>
       <TableHead><TableRow>{cols.map((c, i) => <TableCell key={i} align={c.align} sx={{ fontWeight: 800, whiteSpace: 'nowrap', width: c.w }}>{c.h}</TableCell>)}</TableRow></TableHead>
-      <TableBody>{rows.map((r, i) => <TableRow key={i} hover={!!onRow} onClick={onRow ? () => onRow(r, i) : undefined} sx={{ cursor: onRow ? 'pointer' : 'default' }}>
+      <TableBody>{rows.map((r, i) => <TableRow key={i} hover={!!onRow} onClick={onRow ? () => onRow(r, i) : undefined} sx={{ cursor: onRow ? 'pointer' : 'default', ...(rowSx ? rowSx(r) : {}) }}>
         {cols.map((c, j) => <TableCell key={j} align={c.align} sx={c.nw ? { whiteSpace: 'nowrap' } : undefined}>{c.k(r, i)}</TableCell>)}</TableRow>)}</TableBody>
     </Table>
   </TableContainer>;

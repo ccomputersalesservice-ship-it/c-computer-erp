@@ -60,6 +60,8 @@ function cbCalc(d) {
   return { view, days, rows: rows.map(r => Object.assign({}, r, showBal ? { bal: bm[r.id] } : {})), count: rows.length };
 }
 
+const BY_COLS = [['#2563eb', '#fff'], ['#9333ea', '#fff'], ['#ea580c', '#fff'], ['#0d9488', '#fff'], ['#db2777', '#fff'], ['#ca8a04', '#fff']];
+const byCol = n => { n = String(n || '').toUpperCase(); const k = { MANSI: 1, NAKUL: 0, USTAV: 3 }; const f = n.split(' ')[0]; if (f in k) return BY_COLS[k[f]]; if (n.startsWith('YOGESH')) return ['#111827', '#fff']; let h = 0; for (const ch of n) h = (h * 31 + ch.charCodeAt(0)) % 997; return BY_COLS[h % BY_COLS.length]; };
 export default function Cash() {
   const [, setN] = useState(0), [month, setMonth] = useState(CB.month), [k, setK] = useState(0);
   const re = () => setN(n => n + 1);
@@ -116,9 +118,9 @@ function History({ d, vm, ac, re, load }) {
       <Stack direction="row" gap={1} flexWrap="wrap"><TextField size="small" placeholder="Search..." value={q} onChange={e => { setQ(e.target.value); deb(e.target.value); }} sx={{ bgcolor: '#fff' }} />
         {sel('type', [['in', 'IN'], ['out', 'OUT']], 'All Type')}{sel('mode', ac.map(a => [a, a]), 'All Accounts')}{sel('by', d.by.map(a => [a, a]), 'All Entry By')}</Stack>
     </Stack>
-    <DataTable rows={vm.rows} empty="No entries" cols={[{ h: 'Date', k: r => <>{r.date}{!isAcct() && SEEN && +r.n > SEEN ? <Chip size="small" label="NAVI" sx={{ ml: .7, height: 18, fontSize: 10, fontWeight: 900, bgcolor: '#f59e0b', color: '#fff' }} /> : null}<br /><small>{cbT12(r.time)}</small></>, nw: true }, { h: 'Category', k: r => r.cat }, { h: 'Party', k: r => <>{r.party}{r.note && <><br /><small>{r.note}</small></>}</> }, { h: 'Account', k: r => r.mode },
+    <DataTable rows={vm.rows} empty="No entries" rowSx={r => ({ bgcolor: r.type === 'in' ? '#dcfce7' : '#fee2e2', '&:hover': { bgcolor: r.type === 'in' ? '#bbf7d0' : '#fecaca' } })} cols={[{ h: 'Date', k: r => <>{r.date}{!isAcct() && SEEN && +r.n > SEEN ? <Chip size="small" label="NAVI" sx={{ ml: .7, height: 18, fontSize: 10, fontWeight: 900, bgcolor: '#f59e0b', color: '#fff' }} /> : null}<br /><small>{cbT12(r.time)}</small></>, nw: true }, { h: 'Category', k: r => r.cat }, { h: 'Party', k: r => <>{r.party}{r.note && <><br /><small>{r.note}</small></>}</> }, { h: 'Account', k: r => r.mode },
       { h: 'In', k: r => r.type === 'in' ? <b style={{ color: '#15803d' }}>{inr(r.amount)}</b> : '' }, { h: 'Out', k: r => r.type === 'out' ? <b style={{ color: '#d92d20' }}>{inr(r.amount)}</b> : '' },
-      ...(hasBal ? [{ h: 'Balance', k: r => r.bal === undefined ? '' : inr(r.bal) }] : []), { h: 'By', k: r => <small>{r.by}</small> },
+      ...(hasBal ? [{ h: 'Balance', k: r => r.bal === undefined ? '' : inr(r.bal) }] : []), { h: 'By', k: r => { const c = byCol(r.by); return <Chip size="small" label={r.by} sx={{ bgcolor: c[0], color: c[1], fontWeight: 800, fontSize: 11 }} />; } },
       ...((d.admin || isAcct()) ? [{ h: '', k: r => <Stack direction="row" gap={.5}><Button size="small" variant="outlined" onClick={() => cbEdit(r, ac, load)}>Edit</Button>{!isAcct() && <Button size="small" variant="outlined" color="error" onClick={() => cbDel(r, load)}>Delete</Button>}</Stack> }] : [])]} />
   </>;
 }
