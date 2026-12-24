@@ -63,7 +63,7 @@ function OrderForm({ params }) {
   const RID = useRef(rid());
   const [c, setC] = useState({ mobile: '', name: '', address: '', id: null }), [found, setFound] = useState(null);
   const cRef = useRef(c); cRef.current = c;
-  const [lines, setLines] = useState([]), [st, setSt] = useState('Reserved'), [note, setNote] = useState(''), [pay, setPay] = useState(''), [gsel, setGsel] = useState(''), [, setN] = useState(0), [hb, setHb] = useState(null);
+  const [lines, setLines] = useState([]), [st, setSt] = useState('Reserved'), [note, setNote] = useState(''), [pay, setPay] = useState(''), [gsel, setGsel] = useState(''), [cgst, setCgst] = useState(''), [, setN] = useState(0), [hb, setHb] = useState(null);
   const linesRef = useRef(lines); linesRef.current = lines;
   /* a new ERP version must not reload the page while a bill is half made */
   useEffect(() => { window.ccDirty = !!(lines.length || c.name || c.mobile); }, [lines, c.name, c.mobile]);
@@ -142,7 +142,7 @@ function OrderForm({ params }) {
     if (priv && !pay) return stop('Pehla Payment pasand karo: Cash / UPI / Baki');
     if (mode) { if (gsel === '') return stop('Pehla GST ke Without GST pasand karo'); gg = gsel === 'gst' ? 1 : 0; gp = pay === 'Baki' ? '' : pay; }
     return work(async () => {
-    const body = { customerId: c.id && c.name ? c.id : undefined, customer: { name: c.name, mobile: c.mobile, address: c.address }, status: st, note: ((isAdmin() || isAcct()) && pay) ? (note ? note + ' · ' : '') + 'Pay: ' + pay + (gsel === 'gst' ? ' · GST 18' : '') : note, lines: lines.map(l => ({ productId: l.productId, qty: +l.qty, itemId: l.itemId || undefined, unitPrice: l.price === '' ? undefined : +l.price })) };
+    const body = { customerId: c.id && c.name ? c.id : undefined, customer: { name: c.name, mobile: c.mobile, address: c.address }, status: st, note: ((isAdmin() || isAcct()) && pay) ? (note ? note + ' · ' : '') + 'Pay: ' + pay + (gsel === 'gst' ? ' · GST 18' : '') + (/^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(cgst) ? ' · GSTIN: ' + cgst : '') : note, lines: lines.map(l => ({ productId: l.productId, qty: +l.qty, itemId: l.itemId || undefined, unitPrice: l.price === '' ? undefined : +l.price })) };
     if (!lines.length) throw new Error('Add at least one product.');
     const r = await api('ord.create', body, { rid: RID.current }); RID.current = rid(); S.thumbs = {};
     let sm = '';
@@ -177,6 +177,7 @@ function OrderForm({ params }) {
         <TextField fullWidth label={LT('name') + ' *'} value={c.name} onChange={e => { setC({ ...c, name: e.target.value }); if (!c.id) mobSearch(e.target.value); }} />
         <TextField fullWidth label={LT('address')} value={c.address} onChange={e => setC({ ...c, address: e.target.value })} />
       </Stack>
+      {(isAdmin() || isAcct()) && <TextField sx={{ mt: 2, maxWidth: 360 }} fullWidth label="Customer GSTIN (jaruri nathi)" value={cgst} inputProps={{ maxLength: 15 }} onChange={e => setCgst(e.target.value.toUpperCase().replace(/[^0-9A-Z]/g, ''))} error={!!cgst && cgst.length === 15 && !/^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(cgst)} helperText={cgst && cgst.length < 15 ? '15 akshar joiye (' + cgst.length + ')' : (cgst ? (/^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(cgst) ? '✓ barobar che · PAN ' + cgst.slice(2, 12) : 'GSTIN khotu lage che') : 'GST bill ma customer no GSTIN aave')} />}
       <Stack direction="row" gap={1} flexWrap="wrap" sx={{ mt: 1 }}>{c.id ? <Chip color="success" label={'✓ ' + c.id} /> : found && found.map(x => <Button key={x.id} size="small" variant="outlined" onClick={() => { setC({ id: x.id, mobile: x.mobile, name: x.name, address: x.address || '' }); setFound(null); }}>{x.name} · {x.mobile}</Button>)}</Stack>
     </CardContent></Card>
     <Card sx={{ mt: 2 }}><CardContent>

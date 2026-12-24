@@ -75,7 +75,7 @@ table.it{width:calc(100% - 28px);margin:0 14px;border-collapse:collapse;font-siz
  <div class="ban"><h1>INVOICE</h1><div class="gsel"><span class="ck" data-g="1"><i>${gst ? '✔' : ''}</i>GST Invoice</span><span class="ck" data-g="0"><i>${gst ? '' : '✔'}</i>Without GST</span></div></div>
  <div class="cats">${cats.map(c => `<div><span>${c[0]}</span>${c[1]}</div>`).join('')}</div>
  <div class="box2">
-  <div class="bx"><h3>CUSTOMER DETAILS</h3><table><tr><td>Name</td><td contenteditable>${e(cust.name)}</td></tr><tr><td>Mobile</td><td contenteditable>${e(cust.mobile)}</td></tr><tr><td>Address</td><td contenteditable>${e(cust.address)}</td></tr><tr class="go"${gst ? '' : ' style="display:none"'}><td>Customer GSTIN</td><td contenteditable></td></tr></table></div>
+  <div class="bx"><h3>CUSTOMER DETAILS</h3><table><tr><td>Name</td><td contenteditable>${e(cust.name)}</td></tr><tr><td>Mobile</td><td contenteditable>${e(cust.mobile)}</td></tr><tr><td>Address</td><td contenteditable>${e(cust.address)}</td></tr><tr class="go"${gst ? '' : ' style="display:none"'}><td>Customer GSTIN</td><td contenteditable>${e((note.match(/GSTIN:\s*([0-9A-Z]{15})/) || [])[1] || '')}</td></tr></table></div>
   <div class="bx"><h3>INVOICE DETAILS</h3><table><tr><td>Invoice No.</td><td>${e(o.orderId)}</td></tr><tr><td>Date</td><td contenteditable>${e(dt)}</td></tr><tr><td>Ref. No.</td><td contenteditable></td></tr></table></div>
  </div>
  <table class="it"><thead><tr><th style="width:40px">Sr No</th><th>Item Description</th><th style="width:80px">HSN/SAC</th><th style="width:44px">Qty</th><th style="width:90px">Rate ₹</th><th style="width:100px">Amount ₹</th></tr></thead><tbody>
