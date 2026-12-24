@@ -43,6 +43,8 @@ async function openEditProd(l, setLines, direct) {
   openDialog('Name / Photo', () => <EditProd pid={l.productId} name0={pr.Name} photos={pr.photos || []} onName={n => direct ? setLines(() => n) : setLines(ls => ls.map(x => x.productId === l.productId ? { ...x, name: n } : x))} />, { maxWidth: 'sm' });
 }
 
+const VEND_COLS = [['#dbeafe', '#bfdbfe', '#1d4ed8'], ['#dcfce7', '#bbf7d0', '#15803d'], ['#fef3c7', '#fde68a', '#b45309'], ['#fce7f3', '#fbcfe8', '#be185d'], ['#ede9fe', '#ddd6fe', '#6d28d9'], ['#cffafe', '#a5f3fc', '#0e7490'], ['#ffedd5', '#fed7aa', '#c2410c'], ['#ecfccb', '#d9f99d', '#4d7c0f']];
+const vendCol = v => { v = String(v || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); let h = 0; for (const ch of v) h = (h * 31 + ch.charCodeAt(0)) % 9973; return VEND_COLS[h % VEND_COLS.length]; };
 export default function Purchase({ params }) {
   if (params.new) return <PurchaseForm params={params} />;
   return <PurchaseList />;
@@ -61,7 +63,7 @@ function PurchaseList() {
       <TextField placeholder={`${LT('vendor')} / ${LT('billno')}`} defaultValue={f.q} onChange={e => q(e.target.value)} sx={{ flex: 1, minWidth: 200, bgcolor: '#fff' }} />
       <Select value={f.status} displayEmpty onChange={e => set('status', e.target.value)} sx={{ minWidth: 150, bgcolor: '#fff' }}><MenuItem value="">{LT('all')}</MenuItem>{['Ordered', 'Partial', 'Received'].map(s => <MenuItem key={s} value={s}>{s}</MenuItem>)}</Select>
     </Stack>
-    {!r ? <Skel /> : <><DataTable rows={r.rows.filter(x => !purGone.has(x.purchaseId))} empty="No purchases yet" onRow={p => openPurchase(p.purchaseId)} cols={[{ h: 'ID', k: p => p.purchaseId }, { h: LT('vendor'), k: p => <b>{p.vendor}</b> }, { h: LT('billno'), k: p => p.billNo }, { h: 'Vendor Bill Date', k: p => dtm(p.date), nw: true }, { h: 'Upload Date', k: p => dtm('', p.at), nw: true }, { h: 'Entry by', k: p => <Chip size="small" variant="outlined" label={p.by || '-'} /> }, { h: LT('qty'), k: p => `${p.qtyReceived}/${p.qtyOrdered}`, align: 'right' }].concat(a ? [{ h: LT('total'), k: p => inr(p.amount), align: 'right' }] : []).concat([{ h: LT('status'), k: p => <Pill s={p.status} /> }]).concat(a ? [{ h: '', k: p => <Button size="small" color="error" onClick={e => { e.stopPropagation(); delPurchase(p); }}>🗑 Delete</Button> }] : [])} /><Pager res={r} onPage={p => set('page', p)} /></>}
+    {!r ? <Skel /> : <><DataTable rows={r.rows.filter(x => !purGone.has(x.purchaseId))} rowSx={p => ({ bgcolor: vendCol(p.vendor)[0], '&:hover': { bgcolor: vendCol(p.vendor)[1] } })} empty="No purchases yet" onRow={p => openPurchase(p.purchaseId)} cols={[{ h: 'ID', k: p => p.purchaseId }, { h: LT('vendor'), k: p => <b style={{ color: vendCol(p.vendor)[2] }}>{p.vendor}</b> }, { h: LT('billno'), k: p => p.billNo }, { h: 'Vendor Bill Date', k: p => dtm(p.date), nw: true }, { h: 'Upload Date', k: p => dtm('', p.at), nw: true }, { h: 'Entry by', k: p => <Chip size="small" variant="outlined" label={p.by || '-'} /> }, { h: LT('qty'), k: p => `${p.qtyReceived}/${p.qtyOrdered}`, align: 'right' }].concat(a ? [{ h: LT('total'), k: p => inr(p.amount), align: 'right' }] : []).concat([{ h: LT('status'), k: p => <Pill s={p.status} /> }]).concat(a ? [{ h: '', k: p => <Button size="small" color="error" onClick={e => { e.stopPropagation(); delPurchase(p); }}>🗑 Delete</Button> }] : [])} /><Pager res={r} onPage={p => set('page', p)} /></>}
   </Box>;
 }
 
