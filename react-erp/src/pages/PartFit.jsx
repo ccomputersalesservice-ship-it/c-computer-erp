@@ -107,7 +107,7 @@ export default function PartFit() {
     }
     if (left.length) { setF(x => ({ ...x, items: left, code: '', prod: null, photo: '', thumb: '', note: '', price: '', pname: '' })); toast((ok + pendN ? ok + pendN + ' part thaya. ' : '') + left.length + ' baki: ' + msg, 'bad'); }
     else if (offN && !ok && !pendN) { toast('📴 Internet nathi. ' + offN + ' part aa PC par save thaya, internet aave tyare Build Record ma lagi jase.', 'ok'); setF(F0()); }
-    else { toast('✅ ' + ok + ' part lagavya' + (pendN ? ' · ⏳ ' + pendN + ' Pending (Serial / Purchase)' : ''), ok ? 'ok' : 'bad'); setF(F0()); }
+    else { toast('✅ ' + ok + ' part lagavya' + (pendN ? ' · ⏳ ' + pendN + ' Pending (Serial / Purchase)' : '') + ' · Biju part lagavo to niche nakho, job te j che', ok ? 'ok' : 'bad'); setF(x => ({ ...F0(), kind: x.kind, pick: x.pick, name: x.name, mobile: x.mobile })); }
     load(); setBusy(false); setProg(0);
   };
   const opn = p => { if (p.target === 'BREC' && p.targetId) openBrec(p.targetId); };
