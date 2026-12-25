@@ -86,8 +86,8 @@ function Pur_list_(ctx, p) {
   var by = {};
   all_('PURCHASE_ITEMS').forEach(function (l) { (by[l.PurchaseID] = by[l.PurchaseID] || []).push(l); });
   var rows = all_('PURCHASES').filter(function (h) {
-    if (h.Status === 'Deleted') return false;
-    if (st && h.Status !== st) return false;
+    if (st === 'Deleted') { if (ctx.role !== 'ADMIN' || h.Status !== 'Deleted') return false; }
+    else { if (h.Status === 'Deleted') return false; if (st && h.Status !== st) return false; }
     if (q && !matchTokens_((h.PurchaseID + ' ' + h.Vendor + ' ' + h.BillNo).toLowerCase(), q)) return false;
     return true;
   });
@@ -216,4 +216,32 @@ function Pur_addLines_(ctx, p) {
   h.Status = purchaseStatus_(all_('PURCHASE_ITEMS').filter(function (x) { return x.PurchaseID === h.PurchaseID; })); save_('PURCHASES', h);
   audit_(ctx, 'PURCHASE_LINES_ADDED', 'PURCHASE', h.PurchaseID, checked.length + ' new line(s)');
   return { purchaseId: h.PurchaseID, items: items.map(function (x) { var pr = pmap[x.productId]; x.productName = pr.Name; x.model = pr.Model; return x; }) };
+}
+
+
+// ADMIN only: bring back a purchase that was deleted by mistake. The same records are switched back on and stock is added back with ADJUST_PLUS rows (history kept).
+function Pur_restore_(ctx, p) {
+  var h = idx_('PURCHASES', 'PurchaseID')[str_(p.id)];
+  must_(h && h.Status === 'Deleted', 'Aa purchase deleted nathi.');
+  var pmap = idx_('PRODUCT_MASTER', 'ProductID'), sm = serialMap_();
+  var items = all_('SERIAL_REGISTER').filter(function (x) { return x.PurchaseID === h.PurchaseID && x.Status === 'Deleted'; });
+  items.forEach(function (it) {
+    var c = it.MfrSerial ? sm[up_(it.MfrSerial)] : null;
+    must_(!c, 'Serial ' + it.MfrSerial + ' pehla thi bija record ma chhe (' + (c && c.ItemID) + '). Restore nahi thay.');
+  });
+  var qty = {};
+  all_('STOCK_MOVEMENTS').filter(function (m) { return m.RefID === h.PurchaseID && m.Type === 'PURCHASE_IN'; }).forEach(function (m) {
+    var pr = pmap[m.ProductID]; if (pr && pr.TrackingType === 'QTY') qty[m.ProductID] = (qty[m.ProductID] || 0) + num_(m.Qty);
+  });
+  var note = 'Purchase restored ' + h.PurchaseID;
+  items.forEach(function (it) {
+    itemStatus_(it, 'Available');
+    stockOp_(ctx, { pid: it.ProductID, type: 'ADJUST_PLUS', qty: 1, itemId: it.ItemID, mfr: it.MfrSerial, ref: h.PurchaseID, note: note });
+  });
+  Object.keys(qty).forEach(function (pid) { stockOp_(ctx, { pid: pid, type: 'ADJUST_PLUS', qty: qty[pid], ref: h.PurchaseID, note: note }); });
+  var o = 0, r = 0;
+  all_('PURCHASE_ITEMS').forEach(function (l) { if (l.PurchaseID === h.PurchaseID) { o += num_(l.QtyOrdered); r += num_(l.QtyReceived); } });
+  h.Status = r <= 0 ? 'Ordered' : (r >= o ? 'Received' : 'Partial'); save_('PURCHASES', h);
+  audit_(ctx, 'PURCHASE_RESTORED', 'PURCHASE', h.PurchaseID, h.Vendor + ' / ' + h.BillNo);
+  return { purchaseId: h.PurchaseID, restored: true, status: h.Status };
 }

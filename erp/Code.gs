@@ -199,6 +199,7 @@ function routes_() {
     'pur.receive':    { r: 'USER',   w: true, f: Pur_receive_ },
     'pur.bill':       { r: 'ACCT',   f: Pur_bill_ },
     'pur.delete':     { r: 'ACCT',   w: true, f: Pur_delete_ },
+    'pur.restore':    { r: 'ADMIN',  w: true, f: Pur_restore_ },
     'pur.edit':       { r: 'USER',   w: true, f: Pur_edit_ },
     'pur.addlines':   { r: 'USER',   w: true, f: Pur_addLines_ },
     'serial.photo':   { r: 'USER',   f: Serial_photo_ },
