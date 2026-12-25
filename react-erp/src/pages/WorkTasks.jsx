@@ -29,6 +29,28 @@ function ccNotify(title, body) {
     }
   } catch (e) { }
 }
+/* ---------- real phone push (works with the ERP closed): subscribe this phone, saved in Supabase table erp_push_subs ---------- */
+const PUSH_URL = 'https://feqjjixmxdtkfcfhzmln.supabase.co/functions/v1/erp-push';
+const b64u = v => { const p = '='.repeat((4 - v.length % 4) % 4), r = atob((v + p).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from([...r].map(c => c.charCodeAt(0))); };
+const pushOk = () => !!(window.Notification && 'serviceWorker' in navigator && 'PushManager' in window);
+async function pushSubscribe(ask) {
+  if (!pushOk()) throw new Error('Aa phone/browser ma push nathi chalatu. ERP ne Home Screen ma add karine icon thi kholo.');
+  if (Notification.permission === 'default' && ask) await Notification.requestPermission();
+  if (Notification.permission !== 'granted') throw new Error('Notification Allow nathi karyu.');
+  const reg = await navigator.serviceWorker.ready;
+  const k = await (await fetch(PUSH_URL + '?a=key')).json();
+  let sub = await reg.pushManager.getSubscription();
+  if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64u(k.key) });
+  const r = await (await fetch(PUSH_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ a: 'sub', user: (S.user && (S.user.role === 'ADMIN' ? 'admin' : S.user.name)) || '', sub: sub.toJSON() }) })).json();
+  if (!r.ok) throw new Error('Save na thayu');
+  try { localStorage.setItem('ccPushOn', '1'); } catch (e) { }
+}
+export function PushButton() {
+  const [on, setOn] = useState(() => { try { return localStorage.getItem('ccPushOn') === '1'; } catch (e) { return false; } });
+  useEffect(() => { if (on) pushSubscribe(false).catch(() => { }); }, []);   /* quietly refresh the saved phone address */
+  if (!pushOk()) return null;
+  return <Box sx={{ p: 1.2, borderTop: '1px solid #e2e8f0' }}>{on ? <Typography variant="caption" color="success.main" sx={{ fontWeight: 700 }}>✅ Aa phone ma notification chalu chhe</Typography> : <Button fullWidth size="small" variant="contained" color="success" onClick={async () => { try { await pushSubscribe(true); setOn(true); toast('Notification chalu thayu ✓', 'ok'); } catch (e) { toast(e.message || 'Na thayu', 'bad'); } }}>🔔 Notification chalu karo</Button>}</Box>;
+}
 export function NotifBell() {
   const [d, setD] = useState({ unread: 0, rows: [] }), [an, setAn] = useState(null);
   const load = () => api('wt.notes', {}, { fresh: true, loader: false }).then(setD, () => { });
@@ -67,7 +89,7 @@ export function NotifBell() {
       <Box sx={{ width: 330, maxWidth: '92vw' }}>
         <Stack direction="row" alignItems="center" sx={{ px: 1.5, py: 1, bgcolor: NAVY, color: '#fff' }}><Typography fontWeight={800} sx={{ flex: 1 }}>🔔 Notifications</Typography><Button size="small" sx={{ color: '#fff' }} onClick={mark}>Badhu vanchyu</Button></Stack>
         <Box sx={{ maxHeight: 360, overflow: 'auto' }}>{!d.rows.length ? <Typography sx={{ p: 2 }} color="text.secondary">Koi notification nathi.</Typography> : d.rows.map(x => <Box key={x.id} onClick={() => { setAn(null); go('worktasks'); }} sx={{ px: 1.5, py: 1, borderBottom: '1px solid #eef1f7', cursor: 'pointer', bgcolor: x.read ? '#fff' : '#eff6ff' }}><Typography sx={{ fontSize: 13.5, fontWeight: x.read ? 500 : 800 }}>{x.text}</Typography><Typography variant="caption" color="text.secondary">{x.at}</Typography></Box>)}</Box>
-      </Box></Popover></>;
+      <PushButton /></Box></Popover></>;
 }
 
 /* ---------- photos of one task ---------- */

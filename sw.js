@@ -27,3 +27,8 @@ self.addEventListener('notificationclick', e => {
   e.notification.close();
   e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(l => l.length ? l[0].focus() : self.clients.openWindow('./')));
 });
+/* real push from the server (works with the ERP closed) */
+self.addEventListener('push', e => {
+  let d = {}; try { d = e.data ? e.data.json() : {}; } catch (x) { }
+  e.waitUntil(self.registration.showNotification(d.t || 'C COMPUTER ERP', { body: d.b || 'Navi notification', icon: 'icon-192.png', tag: 'cc-task', renotify: true }));
+});
