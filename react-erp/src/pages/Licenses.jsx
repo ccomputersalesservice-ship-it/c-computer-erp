@@ -22,6 +22,8 @@ let RELOAD = () => { };
 
 function Form({ v }) {
   const [, b] = useState(0), set = (k, x) => { v[k] = x; b(n => n + 1); };
+  const [old, setOld] = useState(null);
+  useEffect(() => { if (v.id) api('lic.photos', { id: v.id }, { fresh: true }).then(r => setOld(r.rows || []), () => setOld([])); }, []);
   const T = (k, label, extra) => <TextField fullWidth size="small" label={label} value={v[k]} onChange={e => set(k, e.target.value)} {...extra} />;
   return <Stack gap={1.5} sx={{ pt: .5 }}>
     <Stack direction={{ xs: 'column', sm: 'row' }} gap={1.5}>{T('customer', 'Customer naam *')}{T('mobile', 'Mobile *', { inputProps: { inputMode: 'numeric', maxLength: 10 }, onChange: e => set('mobile', e.target.value.replace(/\D/g, '')) })}</Stack>
@@ -38,6 +40,7 @@ function Form({ v }) {
       return <Box key={kind} tabIndex={0} onPaste={onPaste} sx={{ p: 1, border: '1px dashed #9db4e8', borderRadius: 2, outline: 'none', '&:focus': { borderColor: '#0a2a6b', bgcolor: '#f1f6ff' } }}>
         <Stack direction="row" alignItems="center" gap={1} flexWrap="wrap"><Typography fontWeight={800} sx={{ flex: 1, minWidth: 140 }}>{kind === 'PC Photo' ? '🖥 PC Photo' : '✅ Activation Photo'}</Typography>
           <Button size="small" variant="outlined" onClick={async () => addF(await pickFile(true))}>📷 Camera</Button><Button size="small" variant="contained" onClick={async () => addF(await pickFile(false))}>🖼 Gallery</Button></Stack>
+        {(old || []).filter(x => x.kind === kind).length > 0 && <Stack direction="row" gap={1} flexWrap="wrap" sx={{ mt: .8 }}>{old.filter(x => x.kind === kind).map(x => <Box key={x.pid} sx={{ textAlign: 'center', width: 96 }}><Box component="img" src={x.thumb} alt="" onClick={() => openDialog(kind + ' · ' + x.at, () => <BigLic pid={x.pid} />, { maxWidth: 'sm' })} sx={{ width: 84, height: 84, objectFit: 'cover', borderRadius: 2, border: '1px solid #cbd5e1', cursor: 'pointer' }} /><Typography sx={{ fontSize: 10.5, lineHeight: 1.2 }} color="text.secondary">{String(x.at || '').replace('T', ' ')}</Typography></Box>)}</Stack>}
         <Stack direction="row" gap={1} flexWrap="wrap" sx={{ mt: .8 }}>{list.map((x, i) => <Box key={i} sx={{ position: 'relative' }}><Box component="img" src={x.u} alt="" sx={{ width: 84, height: 84, objectFit: 'cover', borderRadius: 2, border: '1px solid #cbd5e1' }} /><Box onClick={() => { list.splice(i, 1); b(n => n + 1); }} sx={{ position: 'absolute', top: -6, right: -6, bgcolor: '#dc2626', color: '#fff', borderRadius: '50%', width: 20, height: 20, textAlign: 'center', fontSize: 13, lineHeight: '20px', cursor: 'pointer' }}>✕</Box></Box>)}
           {!list.length && <Typography variant="caption" color="text.secondary">Ahi click karo ane Ctrl+V (paste) karo, athva Camera/Gallery dabavo.{v.id ? ' Junu photo "Photos" tab ma dekhase.' : ''}</Typography>}</Stack>
       </Box>; })}
@@ -88,7 +91,7 @@ function LicPhotos({ id }) {
   return <Stack gap={1.5}>{LPK.map(kind => <Box key={kind} tabIndex={0} onPaste={onPaste(kind)} sx={{ p: 1, border: '1px dashed #9db4e8', borderRadius: 2, outline: 'none' }}>
     <Stack direction="row" alignItems="center" gap={1} sx={{ mb: .8 }}><Typography fontWeight={800} sx={{ flex: 1 }}>{kind === 'PC Photo' ? '🖥 PC Photo' : '✅ Activation Photo'}</Typography>
       <Button size="small" variant="outlined" onClick={pick(kind, true)}>📷 Camera</Button><Button size="small" variant="contained" onClick={pick(kind, false)}>🖼 Gallery</Button></Stack>
-    <Stack direction="row" gap={1} flexWrap="wrap">{!rows ? <Typography variant="caption">Load thay chhe…</Typography> : rows.filter(x => x.kind === kind).map(x => <Box key={x.pid} onClick={() => view(x)} component="img" src={x.thumb} alt="" sx={{ width: 84, height: 84, objectFit: 'cover', borderRadius: 2, border: '1px solid #cbd5e1', cursor: 'pointer' }} />)}
+    <Stack direction="row" gap={1} flexWrap="wrap">{!rows ? <Typography variant="caption">Load thay chhe…</Typography> : rows.filter(x => x.kind === kind).map(x => <Box key={x.pid} sx={{ textAlign: 'center', width: 96 }}><Box onClick={() => view(x)} component="img" src={x.thumb} alt="" sx={{ width: 84, height: 84, objectFit: 'cover', borderRadius: 2, border: '1px solid #cbd5e1', cursor: 'pointer' }} /><Typography sx={{ fontSize: 10.5, lineHeight: 1.2 }} color="text.secondary">{String(x.at || '').replace('T', ' ')}</Typography></Box>)}
       {rows && !rows.some(x => x.kind === kind) && <Typography variant="caption" color="text.secondary">Photo nathi. Camera/Gallery dabavo, athva ahi click kari Ctrl+V (paste) karo.</Typography>}</Stack>
   </Box>)}</Stack>;
 }
