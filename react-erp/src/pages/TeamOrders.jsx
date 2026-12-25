@@ -41,8 +41,8 @@ function OrderForm({ v, meta }) {
       <TextField select fullWidth label="Status" value={v.status} onChange={e => set('status', e.target.value)}>{meta.statuses.map(t => <MenuItem key={t} value={t}>{ST[t].ic} {t}</MenuItem>)}</TextField>
     </Stack>
     <TextField fullWidth label="Serial No. (PC / Product)" value={v.serial} onChange={e => set('serial', e.target.value)} />
-    {v.type === 'PC Build' && <Box sx={{ border: '1px solid #d3dcee', borderRadius: 2, p: 1.2 }}>
-      <Typography fontWeight={800} sx={{ color: NAVY, mb: 1 }}>PC Build parts ane serial</Typography>
+    {<Box sx={{ border: '1px solid #d3dcee', borderRadius: 2, p: 1.2 }}>
+      <Typography fontWeight={800} sx={{ color: NAVY, mb: 1 }}>{v.type === 'PC Build' ? 'PC Build parts ane serial' : 'Item ane serial (jetla joiye teta umero)'}</Typography>
       {cfg.map((r, i) => <Stack key={i} direction="row" gap={1} sx={{ mb: 1 }}>
         <TextField size="small" label="Part" sx={{ width: 120 }} value={r.c} onChange={e => setRow(i, 'c', e.target.value)} />
         <TextField size="small" label="Model / details" sx={{ flex: 1 }} value={r.m} onChange={e => setRow(i, 'm', e.target.value)} />
@@ -52,7 +52,7 @@ function OrderForm({ v, meta }) {
           {(r.ph || (v.photos || {})[i]) ? <img src={(r.ph || {}).thumb || (v.photos || {})[i]} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : <span style={{ fontSize: 20 }}>📷</span>}</Box>
         <IconButton size="small" color="error" onClick={() => { if (v.photos && v.id) return toast('Photo vala order ma part delete na karo (photo mix thai jase)', 'bad'); cfg.splice(i, 1); bump(n => n + 1); }}>✕</IconButton>
       </Stack>)}
-      <Button size="small" variant="outlined" onClick={() => { cfg.push({ c: '', m: '', q: 1, s: '' }); bump(n => n + 1); }}>+ Part umero</Button>
+      <Button size="small" variant="outlined" onClick={() => { cfg.push({ c: '', m: '', q: 1, s: '' }); bump(n => n + 1); }}>+ Part / Item umero</Button>
     </Box>}
     <TextField fullWidth multiline minRows={2} label="Notes" value={v.notes} onChange={e => set('notes', e.target.value)} />
   </Stack>;
