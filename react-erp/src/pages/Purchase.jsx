@@ -59,9 +59,9 @@ function PurchaseList() {
     </PageHead>
     <Stack direction="row" gap={1} flexWrap="wrap" sx={{ mb: 2 }}>
       <TextField placeholder={`${LT('vendor')} / ${LT('billno')}`} defaultValue={f.q} onChange={e => q(e.target.value)} sx={{ flex: 1, minWidth: 200, bgcolor: '#fff' }} />
-      <Select value={f.status} displayEmpty onChange={e => set('status', e.target.value)} sx={{ minWidth: 150, bgcolor: '#fff' }}><MenuItem value="">{LT('all')}</MenuItem>{['Ordered', 'Partial', 'Received'].map(s => <MenuItem key={s} value={s}>{s}</MenuItem>)}</Select>
+      <Select value={f.status} displayEmpty onChange={e => set('status', e.target.value)} sx={{ minWidth: 150, bgcolor: '#fff' }}><MenuItem value="">{LT('all')}</MenuItem>{['Ordered', 'Partial', 'Received'].concat(a ? ['Deleted'] : []).map(s => <MenuItem key={s} value={s}>{s}</MenuItem>)}</Select>
     </Stack>
-    {!r ? <Skel /> : <><DataTable rows={r.rows.filter(x => !purGone.has(x.purchaseId))} empty="No purchases yet" onRow={p => openPurchase(p.purchaseId)} cols={[{ h: 'ID', k: p => p.purchaseId }, { h: LT('vendor'), k: p => <b>{p.vendor}</b> }, { h: LT('billno'), k: p => p.billNo }, { h: 'Vendor Bill Date', k: p => dtm(p.date), nw: true }, { h: 'Upload Date', k: p => dtm('', p.at), nw: true }, { h: LT('qty'), k: p => `${p.qtyReceived}/${p.qtyOrdered}`, align: 'right' }].concat(a ? [{ h: LT('total'), k: p => inr(p.amount), align: 'right' }] : []).concat([{ h: LT('status'), k: p => <Pill s={p.status} /> }]).concat(a ? [{ h: '', k: p => <Button size="small" color="error" onClick={e => { e.stopPropagation(); delPurchase(p); }}>🗑 Delete</Button> }] : [])} /><Pager res={r} onPage={p => set('page', p)} /></>}
+    {!r ? <Skel /> : <><DataTable rows={r.rows.filter(x => !purGone.has(x.purchaseId))} empty="No purchases yet" onRow={p => openPurchase(p.purchaseId)} cols={[{ h: 'ID', k: p => p.purchaseId }, { h: LT('vendor'), k: p => <b>{p.vendor}</b> }, { h: LT('billno'), k: p => p.billNo }, { h: 'Vendor Bill Date', k: p => dtm(p.date), nw: true }, { h: 'Upload Date', k: p => dtm('', p.at), nw: true }, { h: LT('qty'), k: p => `${p.qtyReceived}/${p.qtyOrdered}`, align: 'right' }].concat(a ? [{ h: LT('total'), k: p => inr(p.amount), align: 'right' }] : []).concat([{ h: LT('status'), k: p => <Pill s={p.status} /> }]).concat(a ? [{ h: '', k: p => p.status === 'Deleted' ? <Button size="small" color="success" onClick={e => { e.stopPropagation(); restorePurchase(p); }}>♻️ Restore</Button> : <Button size="small" color="error" onClick={e => { e.stopPropagation(); delPurchase(p); }}>🗑 Delete</Button> }] : [])} /><Pager res={r} onPage={p => set('page', p)} /></>}
   </Box>;
 }
 
@@ -221,6 +221,10 @@ async function delPurchase(p, after) {
   if (!(await confirmBox(p.purchaseId + ' (' + p.vendor + ' / ' + p.billNo + ') DELETE karvu? Aa bill no stock pachho ghatshe. Jo maal vechai gayo hase to delete nahi thay.'))) return;
   work(async () => { await api('pur.delete', { id: p.purchaseId }, { rid: rid() }); toast('Purchase delete thayu', 'ok'); purGone.add(p.purchaseId); if (after) after(); if (S.route === 'purchase') refresh(); });
 }
+async function restorePurchase(p, after) {
+  if (!(await confirmBox(p.purchaseId + ' (' + p.vendor + ' / ' + p.billNo + ') RESTORE karvu? Bill pachho aavse ane stock pachho vadhshe.'))) return;
+  work(async () => { await api('pur.restore', { id: p.purchaseId }, { rid: rid() }); toast('Purchase pachho aavi gayo', 'ok'); purGone.delete(p.purchaseId); if (after) after(); if (S.route === 'purchase') refresh(); });
+}
 export async function openPurchase(id) {
   let p; try { p = await api('pur.get', { id }, { loader: true }); } catch (e) { return toast(e.message, 'bad'); }
   const a = isAdmin(), pend = p.lines.filter(l => l.qtyReceived < l.qtyOrdered);
@@ -228,7 +232,8 @@ export async function openPurchase(id) {
   const _rid = rid();
   openDialog(p.purchaseId + ' · ' + p.vendor, () => <PurView p={p} a={a} pend={pend} rec={rec} />, {
     maxWidth: 'lg', actions: close => <>
-      {a && <Button color="error" onClick={() => delPurchase(p, close)}>🗑 Delete</Button>}
+      {a && p.status !== 'Deleted' && <Button color="error" onClick={() => delPurchase(p, close)}>🗑 Delete</Button>}
+      {a && p.status === 'Deleted' && <Button color="success" variant="contained" onClick={() => restorePurchase(p, close)}>♻️ Restore</Button>}
       {a && p.hasBill && <Button onClick={() => viewBill(p.purchaseId)}>View bill</Button>}
       {p.items.length > 0 && <Button startIcon={<PrintIcon />} onClick={() => { close(); work(() => printItemsNow(p.items.map(i => i.itemId))); }}>{LT('printsticker')}</Button>}
       {pend.length > 0 && <Button variant="contained" color="success" onClick={() => work(async () => {

@@ -86,8 +86,9 @@ export async function purListDb(p) {
   const gt = {}; im.forEach(x => { if (x.purchaseid && nn(x.grandtotal) > 0) gt[x.purchaseid] = nn(x.grandtotal); });
   const toks = q.split(/\s+/).filter(Boolean);
   const rows = ph.filter(h => {
-    if (!h.purchaseid || h.status === 'Deleted') return false;
-    if (st && h.status !== st) return false;
+    if (!h.purchaseid) return false;
+    if (st === 'Deleted') { if (h.status !== 'Deleted') return false; }
+    else { if (h.status === 'Deleted') return false; if (st && h.status !== st) return false; }
     if (toks.length) { const hay = (h.purchaseid + ' ' + h.vendor + ' ' + h.billno).toLowerCase(); if (!toks.every(t => hay.indexOf(t) >= 0)) return false; }
     return true;
   });
