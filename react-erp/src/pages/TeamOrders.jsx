@@ -3,6 +3,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Box, Button, Chip, MenuItem, Paper, Select, Stack, TextField, Typography, IconButton } from '@mui/material';
 import { api, apiFast, rid, toast, work, S, isAdmin, esc, shrinkImage, pickFile } from '../lib/core.js';
 import { openDialog, confirmBox } from '../lib/ui.jsx';
+import { piOcrLines } from '../docs/pdfparse.js';
 
 const NAVY = '#0a2a6b', ST = {
   'Pending': { bg: '#dbeafe', fg: '#1d4ed8', ic: '⏳' }, 'In Progress': { bg: '#fef3c7', fg: '#b45309', ic: '⚙' },
@@ -15,7 +16,13 @@ const wa = o => 'https://wa.me/91' + String(o.mobile || '').replace(/\D/g, '').s
 const meOf = () => String((S.user && S.user.name) || '').trim();
 let RELOAD = () => { };
 /* serial photo of a part: choose/take photo -> shrink -> kept in the form until Save, then uploaded */
-const addPh = async (cfg, i, bump) => { try { const f = await pickFile(true, 'image/*'); if (!f) return; const [full, thumb] = [await shrinkImage(f, 1100, 0.72), await shrinkImage(f, 150, 0.6)]; cfg[i].ph = { full, thumb }; bump(n => n + 1); } catch (e) { toast(e.message || 'Photo na aavyo', 'bad'); } };
+const serialFromLines = lines => {
+  const toks = [], re = /[A-Z0-9][A-Z0-9\-\/]{6,}/g;
+  lines.forEach(L => { const u = String(L).toUpperCase(), lab = /S\/?N\b|SERIAL|SR\.?\s*NO/.test(u); let m; re.lastIndex = 0; while ((m = re.exec(u))) { const t = m[0].replace(/[-\/]+$/, ''); if (t.length < 7 || !/\d/.test(t) || /^\d{1,2}[\/-]/.test(t)) continue; toks.push({ t, sc: (lab ? 50 : 0) + (/[A-Z]/.test(t) && /\d/.test(t) ? 20 : 0) + Math.min(t.length, 20) }); } });
+  toks.sort((x, y) => y.sc - x.sc); return toks.length ? toks[0].t : '';
+};
+const addPh = async (cfg, i, bump) => { try { const f = await pickFile(true, 'image/*'); if (!f) return; const [full, thumb] = [await shrinkImage(f, 1100, 0.72), await shrinkImage(f, 150, 0.6)]; cfg[i].ph = { full, thumb }; bump(n => n + 1);
+    if (!String(cfg[i].s || '').trim()) { toast('Photo ma thi serial vanchi rahyo chhu… (thodi second)', 'ok'); const t0 = cfg[i]; piOcrLines(full).then(L => { const sr = serialFromLines(L); if (sr && !String(t0.s || '').trim()) { t0.s = sr; bump(n => n + 1); toast('Serial vanchyo: ' + sr + ' — barabar chhe ke check karo', 'ok'); } else if (!sr) toast('Photo ma serial vanchay nahi. Hathe lakho.', 'bad'); }).catch(() => { }); } } catch (e) { toast(e.message || 'Photo na aavyo', 'bad'); } };
 const showTp = tpid => work(async () => { const u = await api('tor.photo.full', { tpid }); openDialog('Serial photo', () => <img src={u} alt="" style={{ width: '100%', borderRadius: 10 }} />, { maxWidth: 'sm' }); });
 const upPhotos = async (id, cfg) => { for (let i = 0; i < cfg.length; i++) { const p = cfg[i].ph; if (p) await api('tor.photo.add', { id, part: i, partName: cfg[i].c, dataUrl: p.full, thumbUrl: p.thumb }, { rid: rid() }); } };
 const Pill = ({ s }) => { const c = ST[s] || ST.Pending; return <Box component="span" sx={{ display: 'inline-block', px: 1.2, py: .3, borderRadius: 5, fontWeight: 800, fontSize: 12.5, bgcolor: c.bg, color: c.fg, whiteSpace: 'nowrap' }}>{c.ic} {s}</Box>; };
