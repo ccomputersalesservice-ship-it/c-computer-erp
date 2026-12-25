@@ -4,7 +4,7 @@ import { Alert, Box, Button, Chip, CircularProgress, IconButton, LinearProgress,
 import QrCodeScannerIcon from '@mui/icons-material/QrCodeScanner';
 import { api, rid, toast, work, shrinkImage, pickFile, debounce } from '../lib/core.js';
 import { openBrec } from './BuildRec.jsx';
-import { confirmBox, PageHead, Skel, ProductPicker, openScanner, barcodeFromImage, Thumb } from '../lib/ui.jsx';
+import { openDialog, confirmBox, PageHead, Skel, ProductPicker, openScanner, barcodeFromImage, Thumb } from '../lib/ui.jsx';
 
 const KINDS = [['SERVICE', '🛠 Service job'], ['BREC', '🖥 Build Record'], ['WALKIN', '🛒 Walk-in']];
 const F0 = () => ({ kind: '', pick: null, q: '', rows: null, name: '', mobile: '', code: '', photoMode: false, prod: null, photo: '', thumb: '', months: 12, note: '', price: '', pname: '', items: [], free: null });
@@ -84,6 +84,15 @@ export default function PartFit() {
     setF(x => ({ ...x, items: [...x.items, mk()], code: '', prod: null, photo: '', thumb: '', note: '', price: '', pname: '' }));
   };
   const ready = targetOk && (f.items.length > 0 || curOk);
+  const multiSerial = () => { const box = { v: '' };
+    const Body = () => { const [, b] = useState(0); return <Stack gap={1.5} sx={{ pt: 1 }}><Typography variant="body2">Badha serial ek sathe nakho (ek line ma ek serial, ke space / comma thi alag). Stock ma hoy te serial photo vagar j list ma jase.</Typography><TextField autoFocus multiline minRows={6} fullWidth label="Serial numbers" value={box.v} onChange={e => { box.v = e.target.value; b(n => n + 1); }} /></Stack>; };
+    openDialog('📝 Ghana serial ek sathe', () => <Body />, { maxWidth: 'sm', actions: close => <><Button color="inherit" onClick={close}>Cancel</Button><Button variant="contained" onClick={() => work(async () => {
+      const codes = [...new Set(String(box.v).split(/[\s,;]+/).map(x => x.trim()).filter(x => x.length >= 4))]; if (!codes.length) return toast('Serial lakho', 'bad');
+      const have = new Set(f.items.map(i => i.code.toLowerCase())), add = [], noStock = [], dup = [];
+      for (const c of codes) { if (have.has(c.toLowerCase())) { dup.push(c); continue; } let nm = '', pid = ''; try { const r = await api('scan', { code: c }, { loader: false }); if (r && r.product) { nm = r.product.Name; pid = r.product.ProductID; } } catch (e) { } if (nm) add.push({ code: c, prod: null, photo: '', thumb: '', months: f.months, note: f.note, price: '', pname: nm, pid }); else noStock.push(c); }
+      if (add.length) setF(x => ({ ...x, items: [...x.items, ...add] }));
+      close(); toast('✅ ' + add.length + ' serial list ma umerya' + (dup.length ? ' · ' + dup.length + ' pehla thi hata' : '') + (noStock.length ? ' · ' + noStock.length + ' stock ma nathi (photo sathe ek-ek karine nakho): ' + noStock.join(', ') : ''), noStock.length ? 'bad' : 'ok');
+    })}>➕ List ma umero</Button></> }); };
   const done = async () => {
     if (busy) return; setBusy(true);
     const all = [...f.items, ...(curOk ? [mk()] : [])], left = []; let ppAsk = null; let ok = 0, pendN = 0, offN = 0, msg = '';
@@ -146,6 +155,7 @@ export default function PartFit() {
         <ProductPicker placeholder="Product shodho (serial na hoy to j)" seed={f.code.trim() ? f.code : ''} onPick={p => set({ prod: p, code: '' })} />{f.prod && <Chip label={f.prod.Name} onDelete={() => set({ prod: null, free: null })} />}
         {f.prod && f.free && f.free.length > 1 && <Box><Typography variant="body2" sx={{ fontWeight: 700, mb: .5 }}>Stock ma {f.free.length} serial free che. Je part lagavyo te serial tap karo:</Typography><Stack direction="row" gap={.8} flexWrap="wrap">{f.free.slice(0, 40).map(s => <Chip key={s.itemId} clickable color="primary" variant="outlined" label={s.serial || s.itemId} onClick={() => set({ code: s.serial || s.itemId })} />)}</Stack></Box>}
         {f.prod && f.free && f.free.length === 0 && <Alert severity="info">Aa product no koi free serial stock ma nathi. DONE karsho to "Serial Pending" banshe.</Alert>}</>}
+      <Button variant="outlined" disabled={f.kind === 'WALKIN'} onClick={multiSerial} sx={{ fontWeight: 800 }}>📝 Ghana serial ek sathe nakho (stock na)</Button>
       <Button variant="outlined" color="primary" disabled={!curOk} onClick={addItem} sx={{ fontWeight: 800 }}>➕ Aa part list ma umero (biju part lagavva)</Button>
       <Stack direction="row" gap={1}><TextField select size="small" label="Warranty" value={f.months} onChange={e => set({ months: +e.target.value })} sx={{ minWidth: 140 }}>{[0, 3, 6, 12, 24, 36].map(m => <MenuItem key={m} value={m}>{m ? m + ' mahina' : 'Warranty nathi'}</MenuItem>)}</TextField>
         <TextField size="small" fullWidth label="Note (optional)" value={f.note} onChange={e => set({ note: e.target.value })} /></Stack>
