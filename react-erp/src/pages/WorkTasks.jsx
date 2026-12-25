@@ -40,6 +40,7 @@ async function pushSubscribe(ask) {
   const reg = await navigator.serviceWorker.ready;
   const k = await (await fetch(PUSH_URL + '?a=key')).json();
   let sub = await reg.pushManager.getSubscription();
+  if (sub) { try { const cur = btoa(String.fromCharCode(...new Uint8Array(sub.options.applicationServerKey))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); if (cur !== k.key) { await sub.unsubscribe(); sub = null; } } catch (e) { } }   /* old phone address made with a different key: renew it */
   if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64u(k.key) });
   const r = await (await fetch(PUSH_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ a: 'sub', user: (S.user && (S.user.role === 'ADMIN' ? 'admin' : S.user.name)) || '', sub: sub.toJSON() }) })).json();
   if (!r.ok) throw new Error('Save na thayu');
