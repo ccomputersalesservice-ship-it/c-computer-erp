@@ -189,7 +189,7 @@ export function Donut({ items, top, sub }) {
 /* ---------- product picker: type to search, or scan a barcode and press Enter ---------- */
 /* same search typed again within 2 minutes shows at once */
 const PQC = {};
-export function ProductPicker({ onPick, placeholder, autoFocus, onBuild }) {
+export function ProductPicker({ onPick, placeholder, autoFocus, onBuild, seed }) {
   const [q, setQ] = useState(''), [rows, setRows] = useState(null), [sers, setSers] = useState([]);
   const anchor = useRef(null), seq = useRef(0), autoPick = useRef(null);
   const run = useRef(debounce(async (v, my) => {
@@ -210,6 +210,7 @@ export function ProductPicker({ onPick, placeholder, autoFocus, onBuild }) {
     } catch (e) { }
   }, 450)).current;
   const inp = useRef(null), rowsRef = useRef(null); rowsRef.current = rows;
+  useEffect(() => { if (seed === undefined) return; const v = String(seed || ''); setQ(v); if (v.trim().length >= 2) run(v.trim(), ++seq.current); else { setRows(null); setSers([]); } }, [seed]);   /* text typed somewhere else is searched here too */
   const choose = (p, item) => { setRows(null); setSers([]); setQ(''); seq.current++; onPick(p, item); setTimeout(() => { try { inp.current && inp.current.focus(); } catch (e) { } }, 30); };
   const pickSer = async it => { try { const sc = await api('scan', { code: it.serial || it.itemId }, { loader: false }); if (sc && sc.product) choose(Object.assign({}, sc.product, { available: sc.product.stock.available }), sc.item); } catch (er) { toast(er.message, 'bad'); } };
   autoPick.current = sc => choose(Object.assign({}, sc.product, { available: sc.product.stock.available }), sc.item);
