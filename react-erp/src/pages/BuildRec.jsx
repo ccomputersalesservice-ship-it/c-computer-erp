@@ -277,9 +277,30 @@ function PhotoPick({ v }) {
   return <Stack direction="row" gap={1} alignItems="center">{v.th ? <img src={v.th} alt="" style={{ width: 44, height: 44, objectFit: 'cover', borderRadius: 8 }} /> : <span>-</span>}
     <Button variant="outlined" startIcon={<CameraAltIcon />} onClick={async () => { const f = await pickFile(true); if (f) work(async () => { [v.du, v.th] = await shrinkPair(f, 1600, 0.85, 240, 0.7); setN(n => n + 1); }); }}>Photo</Button></Stack>;
 }
-function SerialField({ v, k, label }) {
-  const [, setN] = useState(0);
-  return <Stack direction="row" gap={.5}><TextField fullWidth label={label} autoComplete="off" inputProps={{ autoCapitalize: 'characters' }} value={v[k]} onChange={e => { v[k] = e.target.value; setN(n => n + 1); }} /><IconButton onClick={() => openScanner(c => { v[k] = String(c).toUpperCase(); setN(n => n + 1); }, 'Serial')}><QrCodeScannerIcon /></IconButton></Stack>;
+function SerialField({ v, k, label, search }) {
+  const [, setN] = useState(0), [rows, setRows] = useState([]), [free, setFree] = useState(null), tx = useRef('');
+  /* name typed here (not a serial): show matching products; pick one and its free serial(s) fill in */
+  useEffect(() => {
+    if (!search) return;
+    const t = String(v[k] || '').trim(); if (t === tx.current) return;
+    if (t.length < 3) { setRows([]); return; }
+    let on = true; const h = setTimeout(() => { api('prod.quick', { q: t }, { loader: false }).then(r => on && setRows((r || []).slice(0, 6))).catch(() => { }); }, 450);
+    return () => { on = false; clearTimeout(h); };
+  }, [v[k]]);
+  const pick = async p => {
+    setRows([]); const id = p.ProductID;
+    try {
+      const r = (await api('serial.free', { productId: id }, { loader: false })) || [];
+      if (v.part !== undefined && !v.part) { v.part = p.Category || p.Name; }
+      if (r.length === 1) { v[k] = String(r[0].serial || r[0].itemId); tx.current = v[k]; setFree(null); toast('✅ ' + p.Name + ' — serial bharyo', 'ok'); }
+      else if (r.length > 1) { tx.current = String(v[k] || '').trim(); setFree({ name: p.Name, list: r }); }
+      else toast(p.Name + ' no free serial stock ma nathi', 'bad');
+    } catch (e) { toast('Serial malya nahi', 'bad'); }
+    setN(n => n + 1);
+  };
+  return <Stack gap={.6}><Stack direction="row" gap={.5}><TextField fullWidth label={label} autoComplete="off" inputProps={{ autoCapitalize: 'characters' }} value={v[k]} onChange={e => { v[k] = e.target.value; setN(n => n + 1); }} /><IconButton onClick={() => openScanner(c => { v[k] = String(c).toUpperCase(); setN(n => n + 1); }, 'Serial')}><QrCodeScannerIcon /></IconButton></Stack>
+    {search && rows.length > 0 && <Paper variant="outlined" sx={{ maxHeight: 200, overflow: 'auto' }}>{rows.map(p => <Box key={p.ProductID} onClick={() => pick(p)} sx={{ px: 1.2, py: .8, cursor: 'pointer', borderBottom: '1px solid #eee', '&:hover': { bgcolor: '#f1f5f9' } }}><Typography variant="body2" sx={{ fontWeight: 700 }}>{p.Name}</Typography></Box>)}</Paper>}
+    {search && free && <Box><Typography variant="caption" sx={{ fontWeight: 700 }}>{free.name}: serial tap karo</Typography><Stack direction="row" gap={.6} flexWrap="wrap">{free.list.slice(0, 30).map(x => <Chip key={x.itemId} clickable color="primary" variant="outlined" label={x.serial || x.itemId} onClick={() => { v[k] = String(x.serial || x.itemId); tx.current = v[k]; setFree(null); setN(n => n + 1); }} />)}</Stack></Box>}</Stack>;
 }
 /* read the manufacturer serial (barcode) from the saved part photos and fill it in; old state stays in history */
 async function brReadSerials(b, parts, parent) {
@@ -353,7 +374,7 @@ function brAdd(b, parent) {
   openDialog('Part add: ' + b.recId, () => <Stack gap={1.5} sx={{ pt: 1 }}>
     <Alert severity="info">Navo part add thase. Juna parts ne kai nahi thay.</Alert>
     <Autocomplete freeSolo options={names} onInputChange={(e, x) => { v.part = x; }} renderInput={x => <TextField {...x} label="Part" placeholder="example: Mouse" />} />
-    <SerialField v={v} k="serial" label="Serial No." />
+    <SerialField v={v} k="serial" label="Serial No. (ke product nu naam lakho)" search />
     <Stack direction="row" gap={1.5}><TextField fullWidth label="Brand" onChange={e => { v.brand = e.target.value; }} /><TextField fullWidth label="Spec / inch" onChange={e => { v.spec = e.target.value; }} /></Stack>
     <Box><Typography variant="subtitle2">Photo (jo serial na hoy)</Typography><PhotoPick v={v} /></Box>
   </Stack>, {
