@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Box, Button, MenuItem, Stack, TextField, Typography, Tab, Tabs, Chip, Paper, Checkbox, FormControlLabel, Link } from '@mui/material';
 import AddIcon from '@mui/icons-material/Add';
-import { api, S, inr, isAdmin, rid, toast, work, CRM_STAFF_URL, barcodeSvg, esc, LOGO, debounce } from '../lib/core.js';
+import { api, S, inr, isAdmin, rid, toast, work, CRM_STAFF_URL, barcodeSvg, esc, LOGO, debounce, csvDownload } from '../lib/core.js';
 import { doPrint } from './Print.jsx';
 import { PageHead, Skel, Pager, DataTable, openDialog } from '../lib/ui.jsx';
 import { useList, useFilter, useDebounced } from '../lib/hooks.js';
@@ -33,6 +33,15 @@ function svWa(j) {
   return 'https://wa.me/91' + ph + '?text=' + encodeURIComponent(msg);
 }
 
+/* ADMIN only: every service customer (unique by mobile) -> Excel/CSV */
+const exportSvcCustomers = () => work(async () => {
+  const jobs = []; for (let pg = 1; pg <= 60; pg++) { const r = await api('crm.jobs', { q: '', status: '', page: pg, size: 100 }, { loader: false }); const rows = (r && r.rows) || []; jobs.push(...rows); if (rows.length < 100) break; }
+  const m = {}; jobs.forEach(j => { const k = String(j.phone || '').replace(/\D/g, '').slice(-10) || ('N:' + String(j.name || '').toLowerCase()); const c = m[k] || (m[k] = { name: j.name || '', mobile: String(j.phone || ''), n: 0, last: '', dev: '', first: '' }); c.n++; const d = String(j.date || ''); if (d > c.last) { c.last = d; c.dev = j.device || ''; c.name = j.name || c.name; } if (!c.first || d < c.first) c.first = d; });
+  const rows = Object.values(m).sort((x, y) => (y.last > x.last ? 1 : -1)).map(c => [c.name, c.mobile, c.n, c.first, c.last, c.dev]);
+  if (!rows.length) return toast('Customer malya nahi', 'bad');
+  csvDownload('service-customers-' + new Date().toISOString().slice(0, 10) + '.csv', ['Customer', 'Mobile', 'Total jobs', 'Pehlo job', 'Chhello job', 'Chhello device'], rows);
+  toast('✅ ' + rows.length + ' customer ni file download thay chhe (Excel ma khulse)', 'ok');
+});
 export default function Service() {
   const [f, set] = useFilter(sv);
   const [r, reload] = useList('crm.jobs', f);
@@ -46,6 +55,7 @@ export default function Service() {
       <img src={LOGO} alt="C COMPUTER" style={{ height: 68, width: 68, objectFit: 'contain', background: '#fff', borderRadius: 14, padding: 6 }} />
       <Box sx={{ flex: 1, minWidth: 0 }}><Typography variant="h5" fontWeight={900} sx={{ lineHeight: 1.1 }}>Service Records</Typography><Typography sx={{ opacity: .9, fontSize: 13 }}>C COMPUTER · Sales | Service | Accessories</Typography></Box>
       <Button variant="contained" startIcon={<AddIcon />} onClick={newJob} sx={{ bgcolor: '#fff', color: '#be185d', fontWeight: 800, '&:hover': { bgcolor: '#fdf2f8' } }}>Navo Job</Button>
+      {adm && <Button variant="outlined" onClick={exportSvcCustomers} sx={{ ml: 1, bgcolor: 'rgba(255,255,255,.15)', color: '#fff', borderColor: '#fff', fontWeight: 800 }}>⬇ Customer Excel</Button>}
     </Box>
     <TextField placeholder="Job no / name / mobile / device" defaultValue={f.q} onChange={e => q(e.target.value)} sx={{ mb: 1, width: '100%', maxWidth: 420, bgcolor: '#fff' }} />
     {r && !r.error && <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', mb: 2 }}>{[['', 'All', r.all, '#475569', '#f1f5f9'], ...SV_ST.map(x => [x, x, r.counts[x] || 0, SV_HEX[x][0], SV_HEX[x][1]])].map(([v, lb, n, c, bg]) => { const on = f.status === v; return <Box key={v || 'all'} onClick={() => set('status', v)} sx={{ cursor: 'pointer', userSelect: 'none', minWidth: { xs: 'calc(33% - 8px)', sm: 104 }, flex: { xs: '1 1 calc(33% - 8px)', sm: '0 0 auto' }, px: 1.5, py: 1, borderRadius: 2.5, textAlign: 'center', border: '2px solid ' + c, bgcolor: on ? c : bg, color: on ? '#fff' : c, boxShadow: on ? '0 4px 12px ' + c + '55' : 'none', transition: 'all .15s', '&:hover': { transform: 'translateY(-2px)' } }}><Box sx={{ fontSize: 22, fontWeight: 900, lineHeight: 1.1 }}>{n}</Box><Box sx={{ fontSize: 12.5, fontWeight: 700 }}>{lb}</Box></Box>; })}</Box>}

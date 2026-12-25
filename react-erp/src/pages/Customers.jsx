@@ -1,19 +1,25 @@
 import React, { useState } from 'react';
 import { Box, Button, Stack, TextField, Typography } from '@mui/material';
 import AddIcon from '@mui/icons-material/Add';
-import { api, S, inr, nf, LI, LT, rid, toast, work } from '../lib/core.js';
+import { api, S, inr, nf, LI, LT, rid, toast, work, isAdmin, csvDownload } from '../lib/core.js';
 import { PageHead, Skel, Pager, DataTable, Pill, openDialog } from '../lib/ui.jsx';
 import { useList, useFilter, useDebounced } from '../lib/hooks.js';
 import { refresh } from '../lib/nav.js';
 import { openOrder } from './Sales.jsx';
 
 export const cf = { q: '', page: 1 };
+const exportCustomers = () => work(async () => {
+  const all = []; for (let pg = 1; pg <= 100; pg++) { const r = await api('cust.list', { q: '', page: pg, size: 100 }, { loader: false }); const rows = (r && r.rows) || []; all.push(...rows); if (rows.length < 100) break; }
+  if (!all.length) return toast('Customer malya nahi', 'bad');
+  csvDownload('customers-' + new Date().toISOString().slice(0, 10) + '.csv', ['ID', 'Naam', 'Mobile', 'Address', 'Orders'], all.map(c => [c.id, c.name, c.mobile, c.address, c.orders]));
+  toast('✅ ' + all.length + ' customer ni file download thay chhe (Excel ma khulse)', 'ok');
+});
 export default function Customers() {
   const [f, set] = useFilter(cf);
   const [r] = useList('cust.list', f);
   const q = useDebounced(v => set('q', v));
   return <Box>
-    <PageHead title={LI('customers')}><Button variant="contained" startIcon={<AddIcon />} onClick={() => openCustomer(null)}>{LT('add')}</Button></PageHead>
+    <PageHead title={LI('customers')}>{isAdmin() && <Button variant="outlined" sx={{ mr: 1 }} onClick={exportCustomers}>⬇ Excel</Button>}<Button variant="contained" startIcon={<AddIcon />} onClick={() => openCustomer(null)}>{LT('add')}</Button></PageHead>
     <TextField placeholder={`${LT('name')} / ${LT('mobile')}`} defaultValue={f.q} onChange={e => q(e.target.value)} sx={{ mb: 2, width: '100%', maxWidth: 420, bgcolor: '#fff' }} />
     {!r ? <Skel /> : <><DataTable rows={r.rows} empty="No customers yet" onRow={c => openCustomer(c.id)} cols={[{ h: 'ID', k: c => c.id }, { h: LT('name'), k: c => <b>{c.name}</b> }, { h: LT('mobile'), k: c => c.mobile }, { h: LT('address'), k: c => c.address }, { h: LT('orders'), k: c => nf(c.orders), align: 'right' }]} /><Pager res={r} onPage={p => set('page', p)} /></>}
   </Box>;
