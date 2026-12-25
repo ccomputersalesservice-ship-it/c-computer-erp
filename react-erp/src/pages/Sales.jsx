@@ -191,11 +191,18 @@ function OrderForm({ params }) {
         for (const l of sl) { const ln = (o.lines || []).find(x => x.productId === l.productId && !x.itemId && !taken[x.lineId]); if (ln) { taken[ln.lineId] = 1; await api('ord.lineserial', { orderId: r.orderId, lineId: ln.lineId, serial: String(l.ser).trim() }, { rid: rid() }); } }
       } catch (e) { sm = ' (Serial save na thayo: ' + (e.message || '') + ' - Order ma ✎ Serial thi nakho)'; }
     }
+    const nl = lines.filter(l => l.tr === 'QTY' && String(l.note || '').trim());
+    if (nl.length && r && r.orderId) {
+      try {
+        const o = await api('ord.get', { id: r.orderId }, { loader: false }), taken = {};
+        for (const l of nl) { const ln = (o.lines || []).find(x => x.productId === l.productId && x.tracking === 'QTY' && !taken[x.lineId]); if (ln) { taken[ln.lineId] = 1; await api('ord.linenote', { orderId: r.orderId, lineId: ln.lineId, note: String(l.note).trim() }, { rid: rid() }); } }
+      } catch (e) { sm += ' (Note save na thayi: ' + (e.message || '') + ' - Order ma ✎ Note thi nakho)'; }
+    }
     try { if (/^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(cgst) && c.name) { const mp = JSON.parse(localStorage.getItem('ccGstMap') || '{}'); mp[cgst] = { name: c.name, address: c.address || '' }; localStorage.setItem('ccGstMap', JSON.stringify(mp)); } } catch (er) { }
     toast('Order ' + r.orderId + ' saved' + sm, sm ? 'bad' : 'ok'); go('sales');
     if (mode && r && r.orderId) {
       try {
-        const o = await api('ord.get', { id: r.orderId }, { loader: false });
+        const o = await addNotes(await api('ord.get', { id: r.orderId }, { loader: false }));
         if (mode === 'print') { if (pw) { pw.document.open(); pw.document.write(invoiceHtml(o, gg, gp)); pw.document.close(); } else printInvoice(o); }
         else await docPdfWa(invoiceHtml(o, gg, gp), ((o.customer || {}).name ? o.customer.name + ' - ' : '') + 'Invoice ' + o.orderId, (o.customer || {}).mobile, `Namaste ${(o.customer || {}).name || ''}, C COMPUTER thi tamaru bill (${o.orderId}) mokli chhe. Total ₹${Math.round(+o.total || 0)}. Aabhar! – C COMPUTER, 8160088439`);
       } catch (e) { try { if (pw) pw.close(); } catch (e2) { } toast('Order save thayo. Bill mate order kholi ne Print / WhatsApp dabavo', 'bad'); openOrder(r.orderId); }
@@ -221,7 +228,7 @@ function OrderForm({ params }) {
       <Box sx={{ mt: 2 }}>{lines.length ? lines.map((l, i) => { const used = lines.filter((x, j) => j !== i).map(x => x.itemId); return <Paper key={i} variant="outlined" sx={{ p: 1.5, mb: 1.2 }}>
         <Stack direction="row" gap={1.5} alignItems="center"><Thumb id={l.productId} /><Box sx={{ flex: 1 }}><b>{l.name}</b><br /><Chip size="small" label={TRK[l.tr]} /></Box><IconButton color="error" onClick={() => setLines(ls => ls.filter((x, j) => j !== i))}><CloseIcon /></IconButton></Stack>
         <Stack direction={{ xs: 'column', sm: 'row' }} gap={1.5} sx={{ mt: 1.5 }} alignItems={{ sm: 'center' }}>
-          {l.tr === 'QTY' ? <><TextField type="number" label={LT('qty')} inputProps={{ min: 1 }} value={l.qty} onChange={e => upd(i, 'qty', e.target.value)} />{(isAdmin() || isAcct()) && <TextField label="Serial number (hoy to)" value={l.ser || ''} onChange={e => upd(i, 'ser', e.target.value)} helperText="Stock ma ferfar nahi thay" sx={{ minWidth: 240 }} />}</>
+          {l.tr === 'QTY' ? <><TextField type="number" label={LT('qty')} inputProps={{ min: 1 }} value={l.qty} onChange={e => upd(i, 'qty', e.target.value)} />{(isAdmin() || isAcct()) && <TextField label="Serial number (hoy to)" value={l.ser || ''} onChange={e => upd(i, 'ser', e.target.value)} helperText="Stock ma ferfar nahi thay" sx={{ minWidth: 240 }} />}{(isAdmin() || isAcct()) && <TextField label="Note (shu kaam karyu)" value={l.note || ''} onChange={e => upd(i, 'note', e.target.value.slice(0, 200))} placeholder="jem ke: Windows install, RAM saaf" sx={{ minWidth: 300, flex: 1 }} />}</>
             : <><TextField select fullWidth label={`${LT('serialno')} / ${LT('itemid')}`} value={l.itemId} onChange={e => upd(i, 'itemId', e.target.value)}><MenuItem value="">-- choose --</MenuItem>{(FREE[l.productId] || []).filter(f => f.itemId === l.itemId || used.indexOf(f.itemId) < 0).map(f => <MenuItem key={f.itemId} value={f.itemId}>{(f.serial || f.itemId) + (f.serial ? ' (' + f.itemId + ')' : '')}</MenuItem>)}</TextField>
               <Stack direction="row" gap={1}><IconButton onClick={() => scan(i)}><QrCodeScannerIcon /></IconButton><Button size="small" variant="outlined" onClick={() => photo(i)}>Photo</Button></Stack></>}
           {(isAdmin() || isAcct()) && <TextField type="number" label={LT('price') + ' ₹'} inputProps={{ min: 0, step: 0.01, inputMode: 'decimal' }} value={l.price} onChange={e => upd(i, 'price', e.target.value)} />}
@@ -242,7 +249,7 @@ function OrderForm({ params }) {
 
 /* ---------- open order: prices, invoice, status ---------- */
 export async function openOrder(id) {
-  let o; try { o = await api('ord.get', { id }, { loader: true }); } catch (e) { return toast(e.message, 'bad'); }
+  let o; try { o = await addNotes(await api('ord.get', { id }, { loader: true })); } catch (e) { return toast(e.message, 'bad'); }
   const needAssign = o.status === 'Pending' && o.lines.some(l => l.tracking !== 'QTY' && !l.itemId);
   const free = {};
   if (needAssign) { for (const l of o.lines) if (l.tracking !== 'QTY' && !l.itemId) { try { free[l.productId] = await freeItems(l.productId); } catch (e) { free[l.productId] = []; } } }
@@ -333,6 +340,16 @@ async function editBill(o, done) {
     })}>Save bill</Button></> });
 }
 
+/* work note per bill line (what was done): stored in its own small sheet, printed on the invoice */
+async function addNotes(o) { try { const m = await api('ord.notes', { id: o.orderId }, { loader: false }); (o.lines || []).forEach(l => { l.note = (m && m[l.lineId]) || ''; }); } catch (e) { } return o; }
+function SoldNote({ o, l, can }) {
+  const [v, setV] = useState(l.note || ''), [ed, setEd] = useState(false), [cur, setCur] = useState(l.note || '');
+  if (!can) return cur ? <small style={{ color: '#374151' }}>📝 {cur}</small> : null;
+  if (!ed) return <div>{cur ? <small style={{ color: '#374151' }}>📝 {cur} </small> : null}<Button size="small" onClick={() => setEd(true)} sx={{ minWidth: 0, p: .3 }}>✎ Note</Button></div>;
+  return <Stack direction="row" gap={.5} alignItems="center" sx={{ mt: .5 }}><TextField size="small" autoFocus multiline maxRows={3} placeholder="Shu kaam karyu" value={v} onChange={e => setV(e.target.value.slice(0, 200))} sx={{ minWidth: 220 }} />
+    <Button size="small" variant="contained" color="success" onClick={() => work(async () => { await api('ord.linenote', { orderId: o.orderId, lineId: l.lineId, note: v.trim() }, { rid: rid() }); l.note = v.trim(); setCur(v.trim()); setEd(false); toast('Note save thayi', 'ok'); })}>Save</Button>
+    <Button size="small" color="inherit" onClick={() => { setV(cur); setEd(false); }}>X</Button></Stack>;
+}
 /* sold Quantity-only piece: write / change its serial on the bill line (stock does not change) */
 function SoldSer({ o, l, can }) {
   const [v, setV] = useState(l.serial || ''), [ed, setEd] = useState(false), [cur, setCur] = useState(l.serial || '');
@@ -348,7 +365,7 @@ function OrderView({ o, v, needAssign, free, canQty }) {
   const tot = o.lines.reduce((a, l) => a + (+v.price[l.lineId] || 0) * (+(canQty && l.tracking === 'QTY' ? v.qty[l.lineId] : l.qty) || 0), 0);
   return <>
     <Grid cols={4} sx={{ mb: 2 }}><Stat label={LT('customers')} value={<span style={{ fontSize: 15 }}>{o.customer.name}</span>} /><Stat label={LT('mobile')} value={<span style={{ fontSize: 15 }}>{o.customer.mobile}</span>} /><Stat label={LT('date')} value={<span style={{ fontSize: 15 }}>{dtm(o.date, o.at)}</span>} /><Stat label="Staff" value={<span style={{ fontSize: 15 }}>{o.staff}</span>} /></Grid>
-    <DataTable rows={o.lines} cols={[{ h: '', k: l => <Thumb id={l.productId} /> }, { h: LT('products'), k: l => <><b>{l.name}</b><br /><small>{l.model}</small></> },
+    <DataTable rows={o.lines} cols={[{ h: '', k: l => <Thumb id={l.productId} /> }, { h: LT('products'), k: l => <><b>{l.name}</b><br /><small>{l.model}</small>{l.tracking === 'QTY' && <SoldNote o={o} l={l} can={(isAdmin() || isAcct()) && !['Cancelled', 'Deleted'].includes(o.status)} />}</> },
       { h: LT('serialno') + ' / ID', k: l => l.tracking === 'QTY' ? <SoldSer o={o} l={l} can={(isAdmin() || isAcct()) && !['Cancelled', 'Deleted'].includes(o.status)} /> : l.itemId ? <>{l.serial || l.itemId}<br /><small>{l.itemId}</small></> : needAssign ? <TextField select size="small" sx={{ minWidth: 160 }} value={v.assign[l.lineId] || ''} onChange={e => { v.assign[l.lineId] = e.target.value; setN(n => n + 1); }}><MenuItem value="">-- choose --</MenuItem>{(free[l.productId] || []).map(f => <MenuItem key={f.itemId} value={f.itemId}>{f.serial || f.itemId}</MenuItem>)}</TextField> : '-' },
       { h: LT('qty'), k: l => canQty && l.tracking === 'QTY' ? <TextField size="small" type="number" sx={{ width: 90 }} inputProps={{ min: 1, step: 1, inputMode: 'numeric', style: { textAlign: 'right' } }} value={v.qty[l.lineId]} onChange={e => { v.qty[l.lineId] = e.target.value; setN(n => n + 1); }} /> : nf(l.qty), align: 'right' }].concat(seesPrice() ? [{ h: LT('price') + ' ₹', k: l => <TextField size="small" type="number" sx={{ width: 120 }} inputProps={{ min: 0, step: 0.01, inputMode: 'decimal', style: { textAlign: 'right' } }} value={v.price[l.lineId]} placeholder={l.suggested ? String(l.suggested) : 'price'} onChange={e => { v.price[l.lineId] = e.target.value; setN(n => n + 1); }} />, align: 'right' }] : [])} />
     {seesPrice() ? <Typography align="right" variant="h6" fontWeight={800} sx={{ mt: 1 }}>{LT('total')}: {inr(tot)}</Typography> : <Alert severity="info" sx={{ mt: 1 }}>Price will be added by Accounts.</Alert>}

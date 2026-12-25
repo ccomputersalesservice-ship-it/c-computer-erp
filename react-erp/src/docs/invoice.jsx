@@ -33,7 +33,7 @@ export function invoiceHtml(o, g, payOv) {
   const money = v => (Math.round((+v || 0) * 100) / 100).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const payM = (note.match(/Pay:\s*([^·]+)/i) || [])[1] || '', pay = (payOv != null && payOv !== '' ? String(payOv) : payM.trim()).toLowerCase();
   const disc = +((note.match(/Disc\s+([\d.]+)/i) || [])[1] || 0), gst = g === 0 || g === 1 ? !!g : /GST\s*18/i.test(note);
-  const lines = (o.lines || []).map(l => ({ d: l.name + (l.model && !String(l.name).includes(l.model) ? ' ' + l.model : ''), sn: l.serial || '', hsn: invHsn(l.productId), q: +l.qty || 0, r: +l.unitPrice || 0 }));
+  const lines = (o.lines || []).map(l => ({ d: l.name + (l.model && !String(l.name).includes(l.model) ? ' ' + l.model : ''), sn: l.serial || '', nt: l.note || '', hsn: invHsn(l.productId), q: +l.qty || 0, r: +l.unitPrice || 0 }));
   const rows = []; for (let i = 0; i < Math.max(10, lines.length); i++) rows.push(lines[i] || null);
   const cust = o.customer || {}, dt = String(o.date || '').slice(0, 10).split('-').reverse().join('-');
   const pays = [['Cash', /cash/], ['UPI', /upi/]];
@@ -79,7 +79,7 @@ table.it{width:calc(100% - 28px);margin:0 14px;border-collapse:collapse;font-siz
   <div class="bx"><h3>INVOICE DETAILS</h3><table><tr><td>Invoice No.</td><td>${e(o.orderId)}</td></tr><tr><td>Date</td><td contenteditable>${e(dt)}</td></tr><tr><td>Ref. No.</td><td contenteditable></td></tr></table></div>
  </div>
  <table class="it"><thead><tr><th style="width:40px">Sr No</th><th>Item Description</th><th style="width:80px">HSN/SAC</th><th style="width:44px">Qty</th><th style="width:90px">Rate ₹</th><th style="width:100px">Amount ₹</th></tr></thead><tbody>
- ${rows.map((l, i) => l ? `<tr><td class="c">${i + 1}</td><td contenteditable><b>${e(l.d)}</b>${l.sn ? `<br><small>S/N: ${e(l.sn)}</small>` : ''}</td><td class="c" contenteditable>${e(l.hsn)}</td><td class="c">${l.q}</td><td class="n">${money(l.r)}</td><td class="n">${money(l.q * l.r)}</td></tr>` : `<tr><td class="c"></td><td></td><td></td><td></td><td></td><td></td></tr>`).join('')}
+ ${rows.map((l, i) => l ? `<tr><td class="c">${i + 1}</td><td contenteditable><b>${e(l.d)}</b>${l.sn ? `<br><small>S/N: ${e(l.sn)}</small>` : ''}${l.nt ? `<br><small>${e(l.nt)}</small>` : ''}</td><td class="c" contenteditable>${e(l.hsn)}</td><td class="c">${l.q}</td><td class="n">${money(l.r)}</td><td class="n">${money(l.q * l.r)}</td></tr>` : `<tr><td class="c"></td><td></td><td></td><td></td><td></td><td></td></tr>`).join('')}
  </tbody></table>
  <div class="bt">
   <div class="bl"><div class="pm"><b>PAYMENT MODE</b>${pays.map(p => `<span class="ck"><i>${p[1].test(pay) ? '✔' : ''}</i>${p[0]}</span>`).join('')}${/hdfc|idbi/.test(pay) ? `<small> (${e(payM.trim())})</small>` : ''}</div>
