@@ -265,8 +265,11 @@ function editPurchase(p, closeParent) {
   const gm = String(p.note || '').match(/\[GST:[^\]]*(included|extra|alag)[^\]]*\]/i);
   const v = { vendor: p.vendor, billNo: p.billNo, date: String(p.date || '').slice(0, 10), note: String(p.note || '').replace(/\[GST:[^\]]*\]/g, '').replace(/\[BILLTOTAL:[^\]]*\]/g, '').trim(), gst: gm ? (/included/i.test(gm[0]) ? 'included' : 'extra') : '', bt: (String(p.note || '').match(/\[BILLTOTAL:\s*([0-9.]+)\]/) || [])[1] || '', bills: [], ln: p.lines.map(l => ({ lineId: l.lineId, pid: l.productId, name: l.name, name0: l.name, price: '', p0: l.price, qr: l.qtyReceived, qo: l.qtyOrdered, tr: l.tracking })), add: [] };
   const adm = isAdmin() || isAcct(), isAd = isAdmin();
+  /* mail/PDF import: the bill's serials were read at import time but Quantity-only products do not keep them. Show them here (read only, nothing saved until he presses Save). */
+  const im = isAdmin() && String(p.note || '').match(/Imported\s+(CC-PIM-\d+)/);
+  if (im) api('purimp.get', { id: im[1] }, { loader: false }).then(x => { const src = (x.lines || []).filter(q => String(q.serial || '').trim()), used = {}; v.ln.forEach(l => { if (l.tr !== 'QTY' || String(l.ser0 || '').trim()) return; const k = src.findIndex((q, j) => !used[j] && q.productId === l.pid); if (k < 0) return; used[k] = 1; l.ser0 = String(src[k].serial).split(/[\s,;]+/).filter(Boolean).join(', '); }); if (v._re) v._re(); }).catch(() => { });
   const pickAdd = pr => { const all = v.ln.map(l => l.pid).concat(v.add.map(x => x.p.ProductID)); if (all.includes(pr.ProductID)) return toast('Product already in list', ''); v.add.push({ p: pr, qty: 1, price: '', ser: '' }); };
-  const Body = () => { const [, setN] = useState(0); const re = () => setN(n => n + 1); const set = (k, x) => { v[k] = x; re(); }; const setL = (i, k, x) => { v.ln[i][k] = x; re(); };
+  const Body = () => { const [, setN] = useState(0); const re = () => setN(n => n + 1); v._re = re; const set = (k, x) => { v[k] = x; re(); }; const setL = (i, k, x) => { v.ln[i][k] = x; re(); };
     const addBills = async fs => { for (const f of fs) { if (p.hasBill ? false : false) break; try { const url = await readBillFile(f); v.bills.push({ name: f.name || 'bill', dataUrl: url, pdf: /^data:application\/pdf/.test(url) }); } catch (e) { toast(e.message, 'bad'); } } re(); };
     const tot = adm ? 'Naya product total: ' + inr(v.add.reduce((s2, x) => s2 + (+x.qty || 0) * (+x.price || 0), 0)) : 'Naya product: ' + v.add.length;
     return <Stack gap={2} sx={{ pt: 1 }}>
