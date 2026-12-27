@@ -125,6 +125,7 @@ function OrderForm({ params }) {
   const mobSearch = useDebounced(async v => { const t = String(v || '').trim(), d = t.replace(/\D/g, ''), isNum = /^[\d\s+\-]+$/.test(t); if ((isNum ? d.length < 4 : t.length < 2)) return setFound(null); try { const r = await api('cust.search', { q: isNum ? d : t }, { loader: false }); setFound(r);
     /* full 10-digit mobile that belongs to exactly one old customer: fill name + address by itself */
     if (isNum && d.length >= 10 && r && r.length === 1 && String(r[0].mobile || '').replace(/\D/g, '').slice(-10) === d.slice(-10) && !cRef.current.id) { setC({ id: r[0].id, mobile: r[0].mobile, name: r[0].name, address: r[0].address || '' }); setFound(null); } } catch (e) { } });
+  const [fixTot, setFixTot] = useState('');
   const upd = (i, k, v) => setLines(ls => ls.map((l, j) => j === i ? { ...l, [k]: v } : l));
   const photo = async i => {
     const l = lines[i]; const fs = await pickFiles(true); if (!fs.length) return;
@@ -234,6 +235,21 @@ function OrderForm({ params }) {
           {(isAdmin() || isAcct()) && <TextField type="number" label={LT('price') + ' ₹'} inputProps={{ min: 0, step: 0.01, inputMode: 'decimal' }} value={l.price} onChange={e => upd(i, 'price', e.target.value)} />}
         </Stack>
       </Paper>; }) : <Empty>Search or scan a product to add it</Empty>}</Box>
+      {(isAdmin() || isAcct()) && lines.length > 1 && <Paper variant="outlined" sx={{ p: 1.5, mt: 1, bgcolor: '#ecfdf5', borderColor: '#16a34a' }}>
+        <b>🧮 Total fix karo - bhav auto vahenchay</b>
+        <Stack direction={{ xs: 'column', sm: 'row' }} gap={1.5} sx={{ mt: 1 }} alignItems={{ sm: 'center' }}>
+          <TextField type="number" label="Customer ne Total ₹ (without GST)" value={fixTot} onChange={e => setFixTot(e.target.value)} inputProps={{ inputMode: 'decimal' }} />
+          <Button variant="contained" color="success" onClick={() => {
+            const T = Math.round(+fixTot || 0); if (!(T > 0)) return toast('Total ₹ lakho', 'bad');
+            const w = lines.map(l => { const q = +l.qty || 1, p = +l.price || 0; return p > 0 ? p * q : 0; }), anyW = w.some(x => x > 0), W = anyW ? w : lines.map(l => (+l.qty || 1));
+            const base = anyW ? w.map((x, i) => x > 0 ? x : (+lines[i].qty || 1) * (w.filter(y => y > 0).reduce((a, b) => a + b, 0) / w.filter(y => y > 0).length)) : W, sum = base.reduce((a, b) => a + b, 0);
+            let amt = base.map(x => Math.round(T * x / sum)); amt[amt.length - 1] += T - amt.reduce((a, b) => a + b, 0);
+            setLines(ls => ls.map((l, i) => { const q = +l.qty || 1; return { ...l, price: String(Math.round(amt[i] / q * 100) / 100) }; }));
+            toast('Bhav vahenchai gaya. Dareke item no bhav check karo.', 'ok');
+          }}>Bhav vahencho</Button>
+          <small>Je item ma bhav hoy te pramane (pramana ma) vahenchay, bhav na hoy to barabar. Badha item no total barabar aa j thashe.</small>
+        </Stack>
+      </Paper>}
     </CardContent></Card>
     <Card sx={{ mt: 2 }}><CardContent><Stack gap={2}>
       {(isAdmin() || isAcct()) && <Stack direction="row" gap={1} alignItems="center" flexWrap="wrap" sx={{ mb: 2 }}><b>Payment:</b>{['Cash', 'UPI', 'Baki'].map(p => <Button key={p} variant={pay === p ? 'contained' : 'outlined'} color={p === 'Baki' ? 'warning' : 'primary'} onClick={() => setPay(pay === p ? '' : p)}>{p}</Button>)}</Stack>}
