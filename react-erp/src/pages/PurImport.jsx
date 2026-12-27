@@ -80,7 +80,7 @@ export function openImport() {
 /* ---------- review one invoice ---------- */
 function piReview(PI) {
   const d = PI.drafts[PI.i];
-  d.lines.forEach(l => { l._ser = l._ser !== undefined ? l._ser : (l.serial || ''); });
+  d.lines.forEach(l => { l._ser = String(l._ser !== undefined ? l._ser : (l.serial || '')).toUpperCase(); });
   const st = { recv: true, red: false, redraw: () => { }, save: null };
   const saveDraft = async quiet => {
     piVendorSave(d.gstin, d.vendor);
@@ -89,7 +89,7 @@ function piReview(PI) {
     const r = await api('purimp.save', body, { rid: PI['rid0' + PI.i] || (PI['rid0' + PI.i] = rid()), loader: false }); PI.id = r.id; try { localStorage.setItem('ccPiOpen', PI.id + '|' + Date.now()); } catch (e) { } if (PI.i === 0) PI.firstId = r.id; if (!quiet) toast('Saved for later', 'ok'); return r.id;
   };
   st.save = saveDraft;
-  openDialog('Check bill before saving' + (PI.drafts.length > 1 ? ` (${PI.i + 1}/${PI.drafts.length})` : ''), () => <Review d={d} st={st} />, {
+  openDialog('Check bill before saving' + (PI.drafts.length > 1 ? ` (${PI.i + 1}/${PI.drafts.length})` : ''), () => <Review d={d} st={st} PI={PI} />, {
     maxWidth: 'lg', actions: close => <>
       <Button color="error" variant="contained" onClick={() => work(async () => { const r = await promptBox('Reason for rejecting?', 'Reason'); if (!r) return; await saveDraft(true); await api('purimp.reject', { id: PI.id, reason: r }); toast('Rejected', 'ok'); try { localStorage.removeItem('ccPiOpen'); } catch (e) { } close(); if (S.route === 'purchase') refresh(); })}>Reject</Button>
       <Button onClick={() => work(async () => { await saveDraft(false); try { localStorage.removeItem('ccPiOpen'); } catch (e) { } close(); piBadge(); })}>Save for later</Button>
@@ -98,7 +98,7 @@ function piReview(PI) {
         if (need.length) { st.red = true; st.redraw(); throw new Error('Choose a product (Choose or + New) for the red lines (' + need.length + ' left).'); }
         const id = await saveDraft(true);
         piMapSave(d);
-        const r = await api('purimp.approve', { id, receiveNow: st.recv, lines: d.lines.map(l => ({ productId: l.productId, qty: l.qty, rate: l.rate, serials: String(l._ser || '').split(/[\s,;]+/).filter(Boolean) })) }, { rid: PI.rid || (PI.rid = rid()) });
+        const r = await api('purimp.approve', { id, receiveNow: st.recv, lines: d.lines.map(l => ({ productId: l.productId, qty: l.qty, rate: l.rate, serials: String(l._ser || '').toUpperCase().split(/[\s,;]+/).filter(Boolean) })) }, { rid: PI.rid || (PI.rid = rid()) });
         toast('Saved as ' + r.purchaseId, 'ok'); try { localStorage.removeItem('ccPiOpen'); } catch (e) { } close(); piBadge();
         const cont = () => { if (PI.i + 1 < PI.drafts.length) { PI.i++; PI.id = null; PI.rid = null; piReview(PI); } else if (S.route === 'purchase') refresh(); };
         const its = (r.items || []).map(i => i.itemId).filter(Boolean);
@@ -108,7 +108,21 @@ function piReview(PI) {
     </>
   });
 }
-function Review({ d, st }) {
+function BillPanel({ PI }) {
+  const [u, setU] = useState(null), [pdf, setPdf] = useState(false), [err, setErr] = useState('');
+  useEffect(() => { let on = true, obj = ''; (async () => { try {
+    let blob; if (PI.url) blob = await (await fetch(PI.url)).blob(); else { const url = await api('purimp.pdf', PI.id ? { impId: PI.id } : { mailId: PI.mailId }, { loader: false }); blob = await (await fetch(url)).blob(); }
+    const head = new Uint8Array(await blob.slice(0, 5).arrayBuffer()); if (!on) return; setPdf(String.fromCharCode(...head) === '%PDF-'); obj = URL.createObjectURL(blob); setU(obj);
+  } catch (e) { if (on) setErr('Bill dekhadi nathi shakyo.'); } })(); return () => { on = false; if (obj) URL.revokeObjectURL(obj); }; }, []);
+  if (err) return <Alert severity="warning">{err}</Alert>;
+  if (!u) return <Alert severity="info">Bill load thay chhe…</Alert>;
+  const view = h => pdf ? <iframe title="bill" src={u} style={{ width: '100%', height: h, border: '1px solid #cbd5e1', borderRadius: 8 }} /> : <Box sx={{ height: h, overflow: 'auto', border: '1px solid #cbd5e1', borderRadius: 2, bgcolor: '#f8fafc' }}><img src={u} alt="bill" style={{ width: '100%', display: 'block' }} /></Box>;
+  return <Paper variant="outlined" sx={{ p: 1, borderColor: '#2563eb' }}>
+    <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ mb: .5 }}><b>👁 Vendor bill (aa jota jota serial barabar check karo)</b><Button size="small" variant="outlined" onClick={() => openDialog('Vendor bill', () => view('80vh'), { maxWidth: 'lg', actions: c => <Button onClick={c}>Close</Button> })}>🔍 Moto jovo</Button></Stack>
+    {view('45vh')}
+  </Paper>;
+}
+function Review({ d, st, PI }) {
   const [, setN] = useState(0); const re = () => setN(n => n + 1); st.redraw = re;
   useEffect(() => { let last = '', busy = false; const t = setInterval(async () => { if (busy || !st.save) return; const k = JSON.stringify([d.vendor, d.invoiceNo, d.invoiceDate, d.lines.map(l => [l.desc, l.qty, l.rate, l.productId, l._ser])]); if (k === last) { try { const v = localStorage.getItem('ccPiOpen'); if (v) localStorage.setItem('ccPiOpen', v.split('|')[0] + '|' + Date.now()); } catch (e) { } return; } busy = true; try { await st.save(true); last = k; } catch (e) { } busy = false; }, 5000); return () => clearInterval(t); }, []);
   useEffect(() => { d.lines.forEach((l, i) => { if (!l.productId && !l._tried) { l._tried = 1; piSuggest(d, i, re); } }); }, []);
@@ -116,6 +130,7 @@ function Review({ d, st }) {
   useEffect(() => { let on = true; const t = setTimeout(async () => { const x = await findDupBill(d.vendor, d.invoiceNo); if (on) setDup(x); }, 400); return () => { on = false; clearTimeout(t); }; }, [d.invoiceNo, d.vendor]);
   const H = (k, v) => { d[k] = v; re(); };
   return <Stack gap={1.5}>
+    {PI && (PI.url || PI.id || PI.mailId) && <BillPanel PI={PI} />}
     {d.copies > 1 && <Alert severity="info">This invoice came {d.copies} times in the PDF (Original + Transporter copy). Counted only once.</Alert>}
     {dup && <Alert severity="error" sx={{ fontWeight: 700 }}>{dupText(dup)}</Alert>}
     {d.warnings.map((w, i) => <Alert key={i} severity={/^(Photo bill|Aa bill no format)/.test(w) ? "warning" : "error"}>⚠ {w}</Alert>)}
@@ -147,7 +162,7 @@ function LineCard({ l, red, re }) {
       <Box data-pz="1" tabIndex={0} contentEditable suppressContentEditableWarning onInput={e => { e.currentTarget.innerText = ''; }} sx={{ flexBasis: '100%', border: '2px dashed #f59e0b', borderRadius: 1, p: 1, textAlign: 'center', fontSize: 13, color: '#92400e', cursor: 'text', outline: 'none', '&:focus': { bgcolor: '#fef3c7', borderColor: '#d97706' } }}>📋 Ahi click karo, pachi Ctrl+V (mobile: lamba dabavi Paste) dabavo - photo aapo-aap aavi jase</Box></Stack>
     <Button size="small" sx={{ mt: 1, mr: 1 }} onClick={() => { const have = piSplit(l._ser), need = Math.max(0, Math.floor(+l.qty || 0) - have.length); if (!need) return toast('Serial pehla thi puri chhe.', 'ok'); set('_ser', have.concat(makeOwnSerials(need, have)).join('\n')); toast(need + ' serial banavya. Save pachhi sticker print karo.', 'ok'); }}>🔢 Serial banavo (potana)</Button>
     <Button size="small" sx={{ mt: 1 }} onClick={() => openScanner(c => { const cur = String(l._ser || '').trim(); set('_ser', (cur ? cur + '\n' : '') + c); toast('Serial umeryo: ' + c, 'ok'); }, 'Scan serial / barcode')}>📷 Serial scan karo</Button>
-    <TextField fullWidth multiline minRows={2} sx={{ mt: 1 }} label={<>Serial numbers (one per line){l.serialCand && l.serialCand.length ? <span style={{ color: '#b45309' }}> ⚠ read from bill - please confirm</span> : null}</>} value={l._ser} onChange={e => set('_ser', e.target.value)} />
+    <TextField fullWidth multiline minRows={2} sx={{ mt: 1 }} label={<>Serial numbers (one per line){l.serialCand && l.serialCand.length ? <span style={{ color: '#b45309' }}> ⚠ read from bill - please confirm</span> : null}</>} value={l._ser} onChange={e => set('_ser', e.target.value.toUpperCase())} inputProps={{ style: { textTransform: 'uppercase' } }} />
   </Paper>;
 }
 /* last purchase price of this product (without GST), for the "big price difference" warning. Read only. */
