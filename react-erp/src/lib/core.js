@@ -1,3 +1,4 @@
+import { gujDeep } from './guj.js';
 /* ================= C COMPUTER ERP (React) - core: state, api, helpers =================
    Same logic as the live ERP (JS_Core.html): same backend URL, same actions, same payloads,
    same read cache (APIC) and same "instant screens" cache (SWR) rules. */
@@ -109,6 +110,7 @@ export function apiFast(action, payload, onData, opt) {
 /* DB hook: supa.js registers a function that answers some read lists from the database. Skipped when opt.fresh. Falls back to Sheets on any error. */
 export const dbHook = { fn: null };
 export function api(action, payload, opt) {
+  payload = gujDeep(payload);   /* Gujarati script typed anywhere -> English letters, so saved text and search stay in English */
   if (dbHook.fn && !(opt && opt.fresh)) { const d = dbHook.fn(action, payload || {}); if (d) return d.catch(() => api_sheets(action, payload, opt)); }
   return api_sheets(action, payload, opt);
 }
