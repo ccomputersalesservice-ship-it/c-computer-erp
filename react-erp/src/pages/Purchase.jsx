@@ -62,7 +62,7 @@ function PurchaseList() {
   const a = isAdmin() || isAcct();
   return <Box>
     <PageHead title={LI('purchase')}>
-      {(a || isAcct()) && <PurImportButtons />}
+      {isAdmin() && <PurImportButtons />}
       <Button variant="contained" startIcon={<AddIcon />} onClick={() => go('purchase', { new: 1 })}>{LT('newpurchase')}</Button>
     </PageHead>
     <Stack direction="row" gap={1} flexWrap="wrap" sx={{ mb: 2 }}>

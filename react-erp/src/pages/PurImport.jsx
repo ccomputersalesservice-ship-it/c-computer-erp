@@ -95,6 +95,9 @@ function piReview(PI) {
       <Button onClick={() => work(async () => { await saveDraft(false); try { localStorage.removeItem('ccPiOpen'); } catch (e) { } close(); piBadge(); })}>Save for later</Button>
       <Button variant="contained" color="success" onClick={() => work(async () => {
         const need = d.lines.filter(l => !l.productId);
+        const si = serIssues(d);
+        if (si.length) { st.red = true; st.redraw(); throw new Error('Serial ma bhul: ' + si.slice(0, 3).join(' | ') + (si.length > 3 ? ' ...' : '')); }
+        if (d.lines.some(l => serList(l).length) && !st.serOk) throw new Error('Pehla niche "Serial bill sathe match karyu" ma tick karo.');
         if (need.length) { st.red = true; st.redraw(); throw new Error('Choose a product (Choose or + New) for the red lines (' + need.length + ' left).'); }
         const id = await saveDraft(true);
         piMapSave(d);
@@ -137,8 +140,25 @@ function Review({ d, st, PI }) {
     <Stack direction={{ xs: 'column', sm: 'row' }} gap={2}><TextField fullWidth label="Vendor *" value={d.vendor} onChange={e => H('vendor', e.target.value)} /><TextField fullWidth label="Invoice No *" value={d.invoiceNo} onChange={e => H('invoiceNo', e.target.value)} /><TextField fullWidth type="date" label="Date *" InputLabelProps={{ shrink: true }} value={d.invoiceDate} onChange={e => H('invoiceDate', e.target.value)} /></Stack>
     <Chip sx={{ height: 'auto', '& .MuiChip-label': { whiteSpace: 'normal', py: .5 } }} label={<>Vendor GSTIN: {d.gstin || '-'} · Terms: {d.terms || '-'} · Order: {d.orderNo || '-'} · Grand Total: {d.grandTotal ? inr(d.grandTotal) : '-'} <i>(Previous Balance is NOT counted)</i></>} />
     {d.lines.map((l, i) => <LineCard key={i} l={l} red={st.red && !l.productId} re={re} />)}
+    {serIssues(d).map((w, i) => <Alert key={'s' + i} severity="error" sx={{ fontWeight: 700 }}>🔑 {w}</Alert>)}
+    <FormControlLabel sx={{ bgcolor: '#fef3c7', borderRadius: 2, pr: 1 }} control={<Checkbox color="warning" onChange={e => { st.serOk = e.target.checked; }} />} label={<b>Me badha serial number bill sathe akshar-akshar match karya chhe</b>} />
     <FormControlLabel control={<Checkbox defaultChecked onChange={e => { st.recv = e.target.checked; }} />} label="Goods are in my shop now (add to stock)" />
   </Stack>;
+}
+const serList = l => String(l._ser || '').toUpperCase().split(/[\s,;]+/).filter(Boolean);
+function serIssues(d) {
+  const out = [], seen = {};
+  d.lines.forEach((l, i) => {
+    const a = serList(l), nm = l.pname || l.desc;
+    if (!a.length) return;
+    if (a.length !== +l.qty) out.push(`${nm}: Qty ${l.qty} chhe pan serial ${a.length} chhe`);
+    a.forEach(x => {
+      if (x.length < 6) out.push(`${nm}: "${x}" bahu nano chhe`);
+      if (/[^A-Z0-9\-\/]/.test(x)) out.push(`${nm}: "${x}" ma kharab akshar chhe`);
+      if (seen[x] !== undefined) out.push(`Serial "${x}" be var chhe`); seen[x] = i;
+    });
+  });
+  return out;
 }
 function LineCard({ l, red, re }) {
   const set = (k, v) => { l[k] = v; re(); };
@@ -162,7 +182,7 @@ function LineCard({ l, red, re }) {
       <Box data-pz="1" tabIndex={0} contentEditable suppressContentEditableWarning onInput={e => { e.currentTarget.innerText = ''; }} sx={{ flexBasis: '100%', border: '2px dashed #f59e0b', borderRadius: 1, p: 1, textAlign: 'center', fontSize: 13, color: '#92400e', cursor: 'text', outline: 'none', '&:focus': { bgcolor: '#fef3c7', borderColor: '#d97706' } }}>📋 Ahi click karo, pachi Ctrl+V (mobile: lamba dabavi Paste) dabavo - photo aapo-aap aavi jase</Box></Stack>
     <Button size="small" sx={{ mt: 1, mr: 1 }} onClick={() => { const have = piSplit(l._ser), need = Math.max(0, Math.floor(+l.qty || 0) - have.length); if (!need) return toast('Serial pehla thi puri chhe.', 'ok'); set('_ser', have.concat(makeOwnSerials(need, have)).join('\n')); toast(need + ' serial banavya. Save pachhi sticker print karo.', 'ok'); }}>🔢 Serial banavo (potana)</Button>
     <Button size="small" sx={{ mt: 1 }} onClick={() => openScanner(c => { const cur = String(l._ser || '').trim(); set('_ser', (cur ? cur + '\n' : '') + c); toast('Serial umeryo: ' + c, 'ok'); }, 'Scan serial / barcode')}>📷 Serial scan karo</Button>
-    <TextField fullWidth multiline minRows={2} sx={{ mt: 1 }} label={<>Serial numbers (one per line){l.serialCand && l.serialCand.length ? <span style={{ color: '#b45309' }}> ⚠ read from bill - please confirm</span> : null}</>} value={l._ser} onChange={e => set('_ser', e.target.value.toUpperCase())} inputProps={{ style: { textTransform: 'uppercase' } }} />
+    <TextField fullWidth multiline minRows={2} color="warning" focused sx={{ mt: 1, '& textarea': { fontFamily: 'monospace', fontWeight: 700, fontSize: 16, letterSpacing: 1 }, bgcolor: '#fffbeb' }} helperText={`Serial: ${serList(l).length} / Qty ${l.qty}  ·  bill sathe akshar-akshar match karo (0 ane O, 1 ane I dhyan thi)`} label={<>🔑 SERIAL NUMBERS (one per line){l.serialCand && l.serialCand.length ? <span style={{ color: '#b45309' }}> ⚠ read from bill - please confirm</span> : null}</>} value={l._ser} onChange={e => set('_ser', e.target.value.toUpperCase())} inputProps={{ style: { textTransform: 'uppercase' } }} />
   </Paper>;
 }
 /* last purchase price of this product (without GST), for the "big price difference" warning. Read only. */
