@@ -39,7 +39,7 @@ function OrderForm({ v, meta }) {
     </Stack>
     <Stack direction={{ xs: 'column', sm: 'row' }} gap={1.5}>
       <TextField select fullWidth label="Order type *" value={v.type} onChange={e => set('type', e.target.value)}>{meta.types.map(t => <MenuItem key={t} value={t}>{t}</MenuItem>)}</TextField>
-      <TextField select fullWidth label="Konne soupyo (Assigned To) *" value={v.assigned} onChange={e => set('assigned', e.target.value)}>{meta.staff.map(t => <MenuItem key={t} value={t}>{t}</MenuItem>)}</TextField>
+      <TextField select fullWidth label="Konne soupyo (Assigned To) *" value={v.assigned} onChange={e => set('assigned', e.target.value)}>{[ANY, ...meta.staff].map(t => <MenuItem key={t} value={t}>{t === ANY ? '🙋 KOI PAN STAFF (jene karvu hoy te le)' : t}</MenuItem>)}</TextField>
     </Stack>
     <TextField fullWidth multiline minRows={4} label="Order details / configuration *" placeholder={'CPU : Intel Core i7 12700F\nRAM : 32GB DDR4\nSSD : 1TB NVMe'} value={v.details} onChange={e => set('details', e.target.value)} />
     <Stack direction={{ xs: 'column', sm: 'row' }} gap={1.5}>
@@ -65,6 +65,7 @@ function OrderForm({ v, meta }) {
   </Stack>;
 }
 
+const ANY = 'KOI PAN STAFF';
 function openForm(o, meta) {
   const v = o ? { id: o.id, customer: o.customer, mobile: o.mobile, type: o.type, assigned: o.assigned, details: o.details, orderDate: o.orderDate || today(), targetDate: o.targetDate, status: o.status, serial: o.serial, notes: o.notes, config: o.config.map(x => ({ ...x })) }
     : { id: '', customer: '', mobile: '', type: 'PC Build', assigned: meta.staff.find(x => x === meOf()) || meta.staff[0] || '', details: '', orderDate: today(), targetDate: '', status: 'Pending', serial: '', notes: '', config: PARTS.map(c => ({ c, m: '', q: 1, s: '' })) };
@@ -95,6 +96,7 @@ function openView(o, meta) {
           <Typography variant="body2">Soupyu: <b>{o.assigned || '—'}</b> · Order {dmy(o.orderDate)} · Target {dmy(o.targetDate)}</Typography></Box>
         <Pill s={st} />
       </Stack>
+      {o.assigned === ANY && st !== 'Completed' && st !== 'Cancelled' && <Button fullWidth variant="contained" color="success" size="large" sx={{ mb: 1.5, fontWeight: 800 }} onClick={() => work(async () => { await api('tor.save', { id: o.id, customer: o.customer, mobile: o.mobile, type: o.type, details: o.details, assigned: meOf(), orderDate: o.orderDate, targetDate: o.targetDate, status: 'In Progress', serial: o.serial, notes: o.notes, config: (o.config || []).map(({ ph, ...c }) => c) }, { rid: rid() }); o.assigned = meOf(); o.status = 'In Progress'; setSt('In Progress'); toast('✅ Aa order have tamara naam par chhe', 'ok'); RELOAD(); })}>🙋 Hu karu chhu (aa order maro)</Button>}
       <Stack direction="row" gap={.8} flexWrap="wrap" sx={{ mb: 1.5 }}>{meta.statuses.map(s => <Chip key={s} clickable label={ST[s].ic + ' ' + s} onClick={() => st !== s && chg(s)} sx={{ fontWeight: 700, bgcolor: st === s ? ST[s].bg : '#f1f5f9', color: st === s ? ST[s].fg : '#334155', border: st === s ? '1px solid ' + ST[s].fg : '1px solid transparent' }} />)}</Stack>
       <Stack direction="row" gap={1} sx={{ mb: 1 }}>{['Details / Build', 'Notes'].map((t, i) => <Button key={t} size="small" variant={tab === i ? 'contained' : 'outlined'} onClick={() => setTab(i)}>{t}</Button>)}</Stack>
       {tab === 0 && <>
@@ -123,7 +125,7 @@ export default function TeamOrders() {
   useEffect(() => { apiFast('tor.list', {}, setData, { fresh: true, loader: !data }).then(() => { }, e => { setData({ rows: [], staff: [], types: [], statuses: [] }); toast(e.message, 'bad'); }); }, [n]);
   const meta = useMemo(() => data ? { staff: data.staff, types: data.types, statuses: data.statuses } : { staff: [], types: ['PC Build'], statuses: ['Pending'] }, [data]);
   const rows = (data && data.rows) || [], me = meOf().toLowerCase();
-  const mine = r => me && String(r.assigned || '').toLowerCase() === me;
+  const mine = r => me && (String(r.assigned || '').toLowerCase() === me || r.assigned === ANY);
   const cnt = s => rows.filter(r => r.status === s).length;
   const list = rows.filter(r => {
     if (flt === 'My Orders' && !mine(r)) return false;
