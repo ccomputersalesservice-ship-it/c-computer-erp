@@ -1,5 +1,5 @@
 /* A4 invoice + "WhatsApp PDF" helper - same code as the live ERP (JS_Invoice.html), as a module */
-import { LOGO, qLoadJs, toast, esc } from '../lib/core.js';
+import { LOGO, qLoadJs, toast, esc, api } from '../lib/core.js';
 import { openDialog } from '../lib/ui.jsx';
 import React from 'react';
 import { Button } from '@mui/material';
@@ -139,9 +139,34 @@ export async function docPdfWa(html, fname, mobile, msg) {
   window.open(`https://wa.me/${d.length === 10 ? '91' + d : ''}?text=${encodeURIComponent(msg)}`, '_blank');
   openDialog('📲 WhatsApp', () => <><p><b>{file.name}</b> download thai gai chhe.</p><ol style={{ lineHeight: 1.8, paddingLeft: 20 }}><li>WhatsApp ma customer ni chat khuli gai chhe.</li><li>📎 (attach) dabavo → <b>Document</b>.</li><li>Downloads mathi aa PDF pasand kari ne mokalo.</li></ol></>, { maxWidth: 'xs' });
 }
+/* Save a copy of the bill PDF in Google Drive: C COMPUTER BILLS / year / month (runs quietly in background, never blocks the bill) */
+const DRV_DONE = {};
+export async function driveBill(o, html) {
+  try {
+    if (!o || !o.orderId || DRV_DONE[o.orderId]) return; DRV_DONE[o.orderId] = 1;
+    if (!window.html2canvas) await qLoadJs(['https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js', 'https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js']);
+    if (!(window.jspdf && window.jspdf.jsPDF)) await qLoadJs(['https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js', 'https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js']);
+    const f = document.createElement('iframe'); f.style.cssText = 'position:fixed;left:-9999px;top:0;width:794px;height:1123px;border:0'; document.body.appendChild(f);
+    let b64;
+    try {
+      f.contentDocument.open(); f.contentDocument.write(html); f.contentDocument.close();
+      await new Promise(r => setTimeout(r, 400));
+      await Promise.race([Promise.all([...f.contentDocument.images].map(im => im.complete ? 1 : new Promise(r => { im.onload = im.onerror = r; }))), new Promise(r => setTimeout(r, 4000))]);
+      const pg = f.contentDocument.querySelector('.pg'); pg.style.margin = '0';
+      const cv = await window.html2canvas(pg, { scale: 1.6, backgroundColor: '#ffffff', windowWidth: 794 });
+      const pdf = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4' }), h = cv.height * 210 / cv.width, fh = Math.min(h, 297), fw = 210 * fh / h;
+      pdf.addImage(cv.toDataURL('image/jpeg', 0.9), 'JPEG', (210 - fw) / 2, 0, fw, fh);
+      b64 = pdf.output('datauristring').split(',')[1];
+    } finally { f.remove(); }
+    const c = o.customer || {}, mob = String(c.mobile || '').replace(/\D/g, '').slice(-10);
+    const r = await api('bill.drive', { orderId: o.orderId, date: String(o.date || '').slice(0, 10), customer: c.name || '', mobile: mob, fileName: [o.orderId, c.name || 'Customer', mob].filter(Boolean).join(' - '), b64 }, { loader: false });
+    if (r && r.saved) toast('📁 Bill Drive ma save: ' + r.folder, 'ok');
+  } catch (e) { delete DRV_DONE[o && o.orderId]; }
+}
 export async function printInvoice(o) {
   const a = await askGst(true); if (!a) return;
   const w = a.win;
   if (!w) return toast('Popup block thayu — browser ma popups allow karo', 'bad');
   w.document.open(); w.document.write(invoiceHtml(o, a.g, a.pay)); w.document.close();
+  driveBill(o, invoiceHtml(o, a.g, a.pay));
 }
