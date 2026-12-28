@@ -121,8 +121,9 @@ function GlobalSearch() {
   const run = useRef(debounce(async v => {
     if (v.length < 2) { setR(null); return; }
     try {
-      const [x, b] = await Promise.all([api('search', { q: v }), v.length >= 3 ? api('brec.find', { q: v }, { loader: false }).catch(() => []) : Promise.resolve([])]);
-      if (last.current === v) setR({ ...x, brec: Array.isArray(b) ? b.map(y => ({ id: y.recId, name: y.serial + ' · ' + y.part + (y.brand ? ' ' + y.brand : ''), sub: y.recId + ' · ' + (y.customer || '') + (y.mobile ? ' · ' + y.mobile : '') })) : [] });
+      const pq = v.replace(/^\s*(bill|purchase)\s*(no\.?|number)?\s*/i, '').trim();
+      const [x, b, pu] = await Promise.all([api('search', { q: v }), v.length >= 3 ? api('brec.find', { q: v }, { loader: false }).catch(() => []) : Promise.resolve([]), (pq.length >= 3 && (isAdmin() || isAcct())) ? api('pur.list', { q: pq, size: 8 }, { loader: false }).catch(() => null) : Promise.resolve(null)]);
+      if (last.current === v) setR({ ...x, purs: pu && pu.rows ? pu.rows.map(y => ({ id: y.purchaseId, name: (y.vendor || '') + ' · Bill ' + (y.billNo || '—'), sub: y.purchaseId + ' · ' + String(y.date || '').slice(0, 10) + ' · ' + y.status })) : [], brec: Array.isArray(b) ? b.map(y => ({ id: y.recId, name: y.serial + ' · ' + y.part + (y.brand ? ' ' + y.brand : ''), sub: y.recId + ' · ' + (y.customer || '') + (y.mobile ? ' · ' + y.mobile : '') })) : [] });
     } catch (e) { setR(null); }
   }, 250)).current;
   const close = () => { setQ(''); setR(null); };
@@ -133,8 +134,8 @@ function GlobalSearch() {
       onChange={e => { const v = e.target.value; setQ(v); last.current = v.trim(); run(v.trim()); }} onKeyDown={e => { if (e.key === 'Escape') close(); }} />
     <Popper open={!!r} anchorEl={anchor.current} placement="bottom-start" style={{ zIndex: 1500, width: anchor.current ? anchor.current.offsetWidth : 320 }}>
       <Paper elevation={8} sx={{ maxHeight: 420, overflow: 'auto' }}><List dense>
-        {r && [].concat(grp(LT('products'), r.products, id => { go('products'); openProduct(id); }), grp(LT('customers'), r.customers, id => { go('customers'); openCustomer(id); }), grp(LT('orders'), r.orders, id => { go('sales'); openOrder(id); }), grp('Serial / Item', r.items, id => { go('serial'); openItem(id); }), grp('Build Record (serial not in stock)', r.brec, id => { go('brec'); import('./pages/BuildRec.jsx').then(m => m.openBrec(id)); }))}
-        {r && !(r.products.length + r.customers.length + r.orders.length + r.items.length + (r.brec || []).length) && <ListItemButton disabled><ListItemText primary="Nothing found" /></ListItemButton>}
+        {r && [].concat(grp(LT('products'), r.products, id => { go('products'); openProduct(id); }), grp(LT('customers'), r.customers, id => { go('customers'); openCustomer(id); }), grp(LT('orders'), r.orders, id => { go('sales'); openOrder(id); }), grp('Purchase Bill', r.purs, id => { go('purchase'); import('./pages/Purchase.jsx').then(m => m.openPurchase(id)); }), grp('Serial / Item', r.items, id => { go('serial'); openItem(id); }), grp('Build Record (serial not in stock)', r.brec, id => { go('brec'); import('./pages/BuildRec.jsx').then(m => m.openBrec(id)); }))}
+        {r && !(r.products.length + r.customers.length + r.orders.length + r.items.length + (r.brec || []).length + (r.purs || []).length) && <ListItemButton disabled><ListItemText primary="Nothing found" /></ListItemButton>}
       </List></Paper>
     </Popper>
   </Box></ClickAwayListener>;
