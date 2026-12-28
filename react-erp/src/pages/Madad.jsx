@@ -83,7 +83,7 @@ export function openMadad() { openDialog('Madad / Problem Che', close => <MadadB
 
 export function MadadFab({ wide }) {
   if (!madadVisible()) return null;
-  return <Fab variant="extended" color="warning" title="Madad" onClick={openMadad} sx={{ position: 'fixed', right: 86, bottom: wide ? 18 : 74, fontWeight: 800 }}>❓ Madad</Fab>;
+  return <Fab variant="extended" color="warning" title="Help" onClick={openMadad} sx={{ position: 'fixed', right: 86, bottom: wide ? 18 : 74, fontWeight: 800 }}>❓ Help</Fab>;
 }
 
 /* ---------- Admin page: Problem Inbox + function requests + prompt for Claude ---------- */
