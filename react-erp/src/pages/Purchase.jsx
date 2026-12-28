@@ -95,7 +95,7 @@ function PurchaseForm({ params }) {
   const a = isAdmin() || isAcct();
   const PF = useRef(null);
   if (!PF.current) { PF.current = { rid: rid(), preSerial: params.serial || '' }; params.serial = ''; }
-  const [head, setHead] = useState({ vendor: '', billNo: '', date: todayStr(), note: '', gst: '', bt: '', vmob: '' });
+  const [head, setHead] = useState({ vendor: '', billNo: '', date: todayStr(), note: '', gst: '', bt: '', vmob: '', pay: '', paid: '' });
   const [lines, setLines] = useState([]), [bills, setBills] = useState([]), [pending, setPending] = useState([]), [msg, setMsg] = useState(null);
   const [dup, setDup] = useState(null);
   useEffect(() => { window.ccDirty = !!(lines.length || head.billNo || head.vendor); }, [lines, head.billNo, head.vendor]);
@@ -178,7 +178,7 @@ function PurchaseForm({ params }) {
         if (!isAdmin()) throw new Error(msg);
         if (!(await confirmBox(msg + ' Chhata save karvu che?'))) return;
       } }
-    const body = { vendor: head.vendor, billNo: head.billNo, date: head.date, note: [head.note, head.gst ? '[GST: price ma ' + head.gst + ']' : '', +head.bt > 0 ? '[BILLTOTAL: ' + (+head.bt) + ']' : '', String(head.vmob || '').replace(/\D/g, '').length >= 10 ? '[VMOB: ' + String(head.vmob).replace(/\D/g, '').slice(-10) + ']' : ''].filter(Boolean).join(' '), bills: bills.map(b => ({ dataUrl: b.dataUrl })), lines: lines.map(l => ({ productId: l.productId, qtyOrdered: +l.qo, qtyReceived: +l.qr, price: +l.price, serials: splitSerials(l.ser) })) };
+    const body = { vendor: head.vendor, billNo: head.billNo, date: head.date, note: [head.note, head.gst ? '[GST: price ma ' + head.gst + ']' : '', +head.bt > 0 ? '[BILLTOTAL: ' + (+head.bt) + ']' : '', String(head.vmob || '').replace(/\D/g, '').length >= 10 ? '[VMOB: ' + String(head.vmob).replace(/\D/g, '').slice(-10) + ']' : '', head.pay ? '[PAY: ' + head.pay + (head.pay !== 'Baki' && +head.paid > 0 ? ' ' + (+head.paid) : '') + ']' : ''].filter(Boolean).join(' '), bills: bills.map(b => ({ dataUrl: b.dataUrl })), lines: lines.map(l => ({ productId: l.productId, qtyOrdered: +l.qo, qtyReceived: +l.qr, price: +l.price, serials: splitSerials(l.ser) })) };
     const r = await api('pur.create', body, { rid: PF.current.rid, offq: true });
     PF.current.rid = rid();
     if (r.offline) { toast('📴 Internet nathi. Purchase aa PC par save thayu (' + r.purchaseId + '). Internet aave tyare ERP ma chadhse. Tya sudhi stock ma nahi dekhay, ane Item ID/sticker pachhi male.', 'ok'); go('purchase'); return; }
@@ -228,6 +228,7 @@ function PurchaseForm({ params }) {
     <Card sx={{ mt: 2 }}><CardContent><Stack gap={2}>
       <TextField select label="Price ma GST included che?" value={head.gst} onChange={e => H('gst', e.target.value)}><MenuItem value="">- pasand karo -</MenuItem><MenuItem value="included">Yes - GST included</MenuItem><MenuItem value="extra">No - GST alag (extra)</MenuItem></TextField>
       <TextField label="Bill no total (GST sathe) ₹" value={head.bt} onChange={e => H('bt', e.target.value.replace(/[^0-9.]/g, ''))} inputProps={{ inputMode: 'decimal' }} helperText="Vendor bill ma chhelle je total chhe te (list ma Total ma dekhase)" />
+      <Stack direction={{ xs: 'column', sm: 'row' }} gap={2}><TextField select fullWidth label="Payment (vendor ne)" value={head.pay} onChange={e => H('pay', e.target.value)} SelectProps={{ native: true }} InputLabelProps={{ shrink: true }}><option value="">— pasand karo —</option><option value="Baki">Baki (haju aapvana)</option><option value="Cash">Cash aapyu</option><option value="UPI">UPI / Bank aapyu</option></TextField>{head.pay && head.pay !== 'Baki' && <TextField fullWidth type="number" label="Ketla ₹ aapya" value={head.paid} onChange={e => H('paid', e.target.value)} />}</Stack>
       <TextField label="Note" value={head.note} onChange={e => H('note', e.target.value)} />
       {!a && <Alert severity="info">🔒 You type the purchase price once. After saving, only Admin can see it.</Alert>}
       <Box sx={{ position: 'sticky', bottom: 0, zIndex: 20, bgcolor: lines.length ? '#fff7ed' : 'transparent', border: lines.length ? '2px solid #f97316' : 'none', borderRadius: 2, p: lines.length ? 1.5 : 0, boxShadow: lines.length ? 6 : 0 }}>
@@ -272,7 +273,7 @@ async function delPurchase(p, after) {
 }
 function editPurchase(p, closeParent) {
   const gm = String(p.note || '').match(/\[GST:[^\]]*(included|extra|alag)[^\]]*\]/i);
-  const v = { vendor: p.vendor, billNo: p.billNo, date: String(p.date || '').slice(0, 10), note: String(p.note || '').replace(/\[GST:[^\]]*\]/g, '').replace(/\[BILLTOTAL:[^\]]*\]/g, '').replace(/\[VMOB:[^\]]*\]/g, '').trim(), vmob: (String(p.note || '').match(/\[VMOB:\s*(\d+)\]/) || [])[1] || '', gst: gm ? (/included/i.test(gm[0]) ? 'included' : 'extra') : '', bt: (String(p.note || '').match(/\[BILLTOTAL:\s*([0-9.]+)\]/) || [])[1] || '', bills: [], ln: p.lines.map(l => ({ lineId: l.lineId, pid: l.productId, name: l.name, name0: l.name, price: '', p0: l.price, qr: l.qtyReceived, qo: l.qtyOrdered, tr: l.tracking })), add: [] };
+  const v = { vendor: p.vendor, billNo: p.billNo, date: String(p.date || '').slice(0, 10), note: String(p.note || '').replace(/\[GST:[^\]]*\]/g, '').replace(/\[BILLTOTAL:[^\]]*\]/g, '').replace(/\[VMOB:[^\]]*\]/g, '').replace(/\[PAY:[^\]]*\]/g, '').trim(), payTag: (String(p.note || '').match(/\[PAY:[^\]]*\]/) || [''])[0], vmob: (String(p.note || '').match(/\[VMOB:\s*(\d+)\]/) || [])[1] || '', gst: gm ? (/included/i.test(gm[0]) ? 'included' : 'extra') : '', bt: (String(p.note || '').match(/\[BILLTOTAL:\s*([0-9.]+)\]/) || [])[1] || '', bills: [], ln: p.lines.map(l => ({ lineId: l.lineId, pid: l.productId, name: l.name, name0: l.name, price: '', p0: l.price, qr: l.qtyReceived, qo: l.qtyOrdered, tr: l.tracking })), add: [] };
   const adm = isAdmin() || isAcct(), isAd = isAdmin();
   /* serials saved earlier in the Note as [SERIAL name: a, b, c] -> back into the boxes (and out of the Note text, Save writes them again) */
   v.note = v.note.replace(/\s*\[SERIAL ([^:\]]*):\s*([^\]]*)\]/g, (m0, nm, sr) => { const l = v.ln.find(q => q.tr === 'QTY' && !q.ser0 && String(q.name0 || '').slice(0, 28) === nm.trim()); if (!l) return m0; l.ser0 = sr.split(/[\s,;]+/).filter(Boolean).join(', ').toUpperCase(); return ''; }).trim();
@@ -334,7 +335,7 @@ function editPurchase(p, closeParent) {
       try { const rows = (await api('ord.soldlines', { productId: l.pid }, { loader: false })) || []; hit = rows.filter(r => r.qty > r.have && !used[r.lineId])[0] || null; if (hit) used[hit.lineId] = 1; } catch (e) { hit = null; }
       if (hit) att.push({ r: hit, ser, name: l.name0 || l.name }); else keep.push('[SERIAL ' + String(l.name0 || l.name).slice(0, 28) + ': ' + ser + ']');
     }
-    const note = [v.note, ...keep, v.gst ? '[GST: price ma ' + v.gst + ']' : '', +v.bt > 0 ? '[BILLTOTAL: ' + (+v.bt) + ']' : '', String(v.vmob || '').length >= 10 ? '[VMOB: ' + String(v.vmob).slice(-10) + ']' : ''].filter(Boolean).join(' ');
+    const note = [v.note, ...keep, v.gst ? '[GST: price ma ' + v.gst + ']' : '', +v.bt > 0 ? '[BILLTOTAL: ' + (+v.bt) + ']' : '', String(v.vmob || '').length >= 10 ? '[VMOB: ' + String(v.vmob).slice(-10) + ']' : '', v.payTag || ''].filter(Boolean).join(' ');
     if (note.length > 200) throw new Error('Note ghanu lambu che (' + note.length + '/200 akshar). Juni Note ma thi kaik kadhi nakho.');
     let offE = false; const oq = r0 => { if (r0 && r0.offline) offE = true; return r0; };
     oq(await api('pur.edit', { id: p.purchaseId, vendor: v.vendor, billNo: v.billNo, date: v.date, note, bills: v.bills.map(b => ({ dataUrl: b.dataUrl })), lines: v.ln.filter(l => +l.price > 0).map(l => ({ lineId: l.lineId, price: +l.price })) }, { rid: rid(), offq: true }));
@@ -406,6 +407,7 @@ function PurView({ p, a, pend, rec, close }) {
   return <>
     <Grid cols={4} sx={{ mb: 2 }}><Stat label={LT('billno')} value={<span style={{ fontSize: 15 }}>{p.billNo}</span>} /><Stat label={LT('date')} value={<span style={{ fontSize: 15 }}>{dtm(p.date, p.at)}</span>} /><Stat label={LT('status')} value={<Pill s={p.status} />} />{a ? <Stat label={LT('total')} value={<span style={{ fontSize: 15 }}>{inr(p.total)}</span>} /> : <Stat label="By" value={<span style={{ fontSize: 15 }}>{p.by}</span>} />}</Grid>
     {(() => { const m = (String(p.note || '').match(/\[VMOB:\s*(\d+)\]/) || [])[1]; return m && <Alert severity="info" sx={{ mb: 1.5 }}>Vendor mobile: <b>{m}</b> &nbsp; <a href={'tel:+91' + m}>📞 Call</a> &nbsp; <a href={'https://wa.me/91' + m} target="_blank" rel="noreferrer">💬 WhatsApp</a></Alert>; })()}
+    {(() => { const m = (String(p.note || '').match(/\[PAY:\s*([^\]]*)\]/) || [])[1]; return m && <Alert severity={/^Baki/i.test(m) ? 'warning' : 'success'} sx={{ mb: 1.5 }}>Payment: <b>{m}</b></Alert>; })()}
     <DataTable rows={p.lines} cols={[{ h: LT('products'), k: l => l.name }, { h: LT('qty'), k: l => `${l.qtyReceived}/${l.qtyOrdered}`, align: 'right' }].concat(a ? [{ h: LT('price'), k: l => inr(l.price), align: 'right' }] : [])} />
     {canEditProd() && p.lines.filter(l => l.tracking === 'QTY' && l.qtyReceived > 0 && !(p.items || []).some(it => it.productId === l.productId) && !String(p.note || '').includes('[SERIAL ' + String(l.name).slice(0, 28) + ':')).map(l => <Alert key={l.lineId} severity="warning" sx={{ mt: 1.5 }} action={<Button size="small" variant="contained" onClick={() => serializeLine(l.productId, l.name, close)}>🔢 Serial + Sticker banavo</Button>}><b>{l.name}</b>: aa product ma sticker / serial nathi.</Alert>)}
     {(() => { const rs = [...String(p.note || '').matchAll(/\[SERIAL ([^:\]]*):\s*([^\]]*)\]/g)]; return rs.length > 0 && <Paper variant="outlined" sx={{ p: 1.5, mt: 1.5, borderColor: '#16a34a' }}><Typography variant="subtitle2" fontWeight={800}>Bill na serial (Note ma sachvela)</Typography>{rs.map((m, k) => <Box key={k} sx={{ mt: 0.5 }}><b>{m[1]}</b>{m[2].split(/\s*,\s*/).filter(Boolean).map((x, q) => <Box key={q} sx={{ pl: 1 }}>{q + 1}. {x}</Box>)}</Box>)}</Paper>; })()}
