@@ -164,7 +164,7 @@ function OrderForm({ params }) {
         if (left > 0) { const used = all.filter(z => z.item.status && z.item.status !== 'Available'); miss.push(x.name + ' → ' + (used.length ? 'serial ' + (used[0].item.serial || used[0].item.itemId) + ' pehla thi ' + used[0].item.status + ' che (vechai/reserve thai gayo)' : (r.serial ? 'serial ' + r.serial + ' stock ma nathi' : 'serial malyo nahi, jate pasand karo'))); }
         await freeItems(x.id);
       }
-      setHb({ inv: bill.invoiceNo || '', total: bill.lines.length, got: out.length, miss });
+      setHb({ inv: bill.invoiceNo || '', total: bill.lines.length, got: out.length, miss, approx: rows.flatMap(r => (r.items || []).filter(z => z.approx).map(z => 'Bill: ' + z.code + ' → ERP: ' + (z.item.serial || z.item.itemId))) });
       if (!out.length) throw new Error('Koi item ERP stock sathe maltu avyu nahi. Upar nu kaaran juo.');
       setLines(out);
       const bc = bill.customer || {};
@@ -216,7 +216,7 @@ function OrderForm({ params }) {
   const tot = (isAdmin() || isAcct()) ? LT('total') + ': ' + inr(lines.reduce((a, l) => a + (+l.qty || 0) * (+l.price || 0), 0)) : 'Products: ' + lines.length + ' · Accounts will add the price';
   return <Box>
     <PageHead title={LI('neworder')}>{(isAdmin() || isAcct()) && <Button variant="contained" color="success" onClick={hisabBill} sx={{ mr: 1 }}>📄 Hisab bill upload (PDF)</Button>}<Button variant="outlined" onClick={() => go('sales')}>{LT('cancel')}</Button></PageHead>
-    {hb && <Alert severity={hb.miss.length ? 'warning' : 'success'} sx={{ mb: 2 }} onClose={() => setHb(null)}><b>Hisab bill {hb.inv}: {hb.total} item vanchya, {hb.got} ERP ma malya.</b>{hb.miss.length > 0 && <><br /><b>Aa ERP ma nathi malya / serial nathi, jate umero ya Purchase ma nakho:</b><ul style={{ margin: '4px 0 0', paddingLeft: 18 }}>{hb.miss.map((m, i) => <li key={i}>{m}</li>)}</ul></>}</Alert>}
+    {hb && <Alert severity={hb.miss.length ? 'warning' : 'success'} sx={{ mb: 2 }} onClose={() => setHb(null)}><b>Hisab bill {hb.inv}: {hb.total} item vanchya, {hb.got} ERP ma malya.</b>{hb.miss.length > 0 && <><br /><b>Aa ERP ma nathi malya / serial nathi, jate umero ya Purchase ma nakho:</b><ul style={{ margin: '4px 0 0', paddingLeft: 18 }}>{hb.miss.map((m, i) => <li key={i}>{m}</li>)}</ul></>}{hb.approx && hb.approx.length > 0 && <><br /><b>Serial najik nu malyu (naam alag hoy to pan serial thi lidhu), jhadpi joi lejo:</b><ul style={{ margin: '4px 0 0', paddingLeft: 18 }}>{hb.approx.map((m, i) => <li key={i}>{m}</li>)}</ul></>}</Alert>}
     <Card><CardContent>
       <Typography variant="h6" fontWeight={800} sx={{ mb: 1 }}>{LI('customers')}</Typography>
       <Stack direction={{ xs: 'column', sm: 'row' }} gap={2}>

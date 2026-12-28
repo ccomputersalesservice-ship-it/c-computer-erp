@@ -81,12 +81,13 @@ export function serialFinder(serials) {
   const put = (m, k, it) => { if (!k) return; const o = m[k]; if (!o || (o.status !== 'Available' && it.status === 'Available')) m[k] = it; };
   serials.forEach(it => { [it.serial, it.barcode, it.itemId].forEach(v => { put(ex, serKey(v), it); put(lo, loose(v), it); }); });
   const avail = serials.filter(it => it.status === 'Available' && serKey(it.serial).length >= 8);
-  return code => {
+  return (code, exactOnly) => {
     const k = serKey(code); if (k.length < 4) return null;
     if (ex[k]) return { item: ex[k], approx: false };
+    if (exactOnly) return null;
     if (lo[loose(code)]) return { item: lo[loose(code)], approx: true };
     if (k.length < 8) return null;
-    const L = loose(code), max = k.length >= 12 ? 2 : 1; let hit = null, hd = max + 1, twice = false;
+    const L = loose(code), max = k.length >= 18 ? 3 : k.length >= 12 ? 2 : 1; let hit = null, hd = max + 1, twice = false;
     avail.forEach(it => { const d = lev(L, loose(it.serial), max); if (d < hd) { hd = d; hit = it; twice = false; } else if (d === hd && hit && hit.productId !== it.productId) twice = true; });
     return hit && hd <= max && !twice ? { item: hit, approx: true } : null;
   };
@@ -111,7 +112,10 @@ export function billMatch(lines, prods, serials) {
   return lines.map(l => {
     const codes = l.serials || (l.serial ? String(l.serial).split(/[,;]\s*/) : []);
     const items = [], miss = [];
-    codes.forEach(c => { const f = find(c); if (f && !used[f.item.itemId]) { used[f.item.itemId] = 1; items.push({ code: c, item: f.item, approx: f.approx }); } else miss.push(c); });
+    const got = {};
+    codes.forEach((c, i) => { const f = find(c, true); if (f && !used[f.item.itemId]) { used[f.item.itemId] = 1; got[i] = { code: c, item: f.item, approx: false }; } });
+    codes.forEach((c, i) => { if (got[i]) return; const f = find(c); if (f && !used[f.item.itemId]) { used[f.item.itemId] = 1; got[i] = { code: c, item: f.item, approx: true }; } });
+    codes.forEach((c, i) => { if (got[i]) items.push(got[i]); else miss.push(c); });
     const cnt = {}; items.forEach(x => { cnt[x.item.productId] = (cnt[x.item.productId] || 0) + 1; });
     const bySer = Object.keys(cnt).sort((a, b) => cnt[b] - cnt[a]).map(id => prods.find(p => p.id === id)).filter(Boolean);
     const m = bySer.concat(nameMatch(l.name, prods).filter(p => !bySer.some(q => q.id === p.id))).slice(0, 6);

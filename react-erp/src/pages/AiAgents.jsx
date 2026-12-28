@@ -34,17 +34,23 @@ export async function aiFindProducts(p) {
 /* bill lines -> ERP product + the exact stock piece for every serial (whole lists from the database, one read) */
 export async function matchLines(lines) {
   let prods = null, sers = [], rows = null;
-  try { if (supaOn()) { [prods, sers] = await Promise.all([prodAllDb(), serialAllDb()]); if (prods && prods.length) { rows = billMatch(lines, prods, sers); if (!rows.some(r => r.pick)) rows = null; } } } catch (e) { rows = null; }
+  try { if (supaOn()) { [prods, sers] = await Promise.all([prodAllDb(), serialAllDb()]); if (prods && prods.length) { rows = billMatch(lines, prods, sers); if (!rows.some(r => r.pick) || rows.some(r => r.miss.length)) rows = null; } } } catch (e) { rows = null; }
   if (rows) return rows;
-  /* fast copy gave nothing (or is off): read the live ERP directly, product by product */
-  const pm = {}, sm = {};
+  const pm = {};
+  /* whole serial list (every status) so a serial still matches when the name differs or a letter is mistyped */
+  const sf = pg => api('serial.list', { page: pg, size: 100 }, { loader: false });
+  let sers2 = [];
+  try { const r1 = await sf(1), n = Math.min(30, Math.ceil((r1.total || 0) / 100)); const rest = await Promise.all(Array.from({ length: Math.max(0, n - 1) }, (_, i) => sf(i + 2))); sers2 = [r1].concat(rest).flatMap(r => r.rows || []); } catch (e) { sers2 = []; }
+  const pname = {}; sers2.forEach(it => { pname[it.productId] = it.productName; });
   await Promise.all(lines.map(async l => {
     const nm = String(l.name || ''), qs = [nm.split(/\s+/).slice(0, 4).join(' '), nm.split(/\s+/).slice(0, 2).join(' ')].concat((nm.toUpperCase().match(/[A-Z]*\d[A-Z0-9\-]{2,}/g) || []).slice(0, 2));
     for (const q of qs) { try { (await aiFindProducts({ q })).forEach(p => { pm[p.id] = p; }); } catch (e) { } }
-    const codes = l.serials || (l.serial ? String(l.serial).split(/[,;]\s*/) : []);
-    await Promise.all(codes.map(async c => { try { const r = await api('scan', { code: c }, { loader: false }); if (r.kind === 'ITEM' && r.item) sm[r.item.itemId] = r.item; } catch (e) { } }));
   }));
-  return billMatch(lines, Object.values(pm), Object.values(sm));
+  /* products that the serials point to, even if the bill's name is different */
+  const first = billMatch(lines, Object.values(pm), sers2), need = {};
+  first.forEach(r => r.items.forEach(x => { if (!pm[x.item.productId]) need[x.item.productId] = pname[x.item.productId] || ''; }));
+  await Promise.all(Object.keys(need).map(async pid => { try { (await aiFindProducts({ q: need[pid] })).forEach(p => { if (p.id === pid) pm[p.id] = p; }); } catch (e) { } }));
+  return billMatch(lines, Object.values(pm), sers2);
 }
 function addToPos(x) {
   const ex = POS.cart.find(l => l.id === x.id);
