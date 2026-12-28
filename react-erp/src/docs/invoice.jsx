@@ -2,6 +2,9 @@
 import { LOGO, qLoadJs, toast, esc, api } from '../lib/core.js';
 import { openDialog } from '../lib/ui.jsx';
 import React from 'react';
+import qrgen from 'qrcode-generator';
+const REVIEW_URL = 'https://ccomputersalesservice-ship-it.github.io/c-computer-erp/review/';
+const reviewQr = () => { const q = qrgen(0, 'M'); q.addData(REVIEW_URL); q.make(); return q.createSvgTag({ cellSize: 3, margin: 0, scalable: true }); };
 import { Button } from '@mui/material';
 export const DOCS = { prods: [] };
 /* A4 printable invoice (C COMPUTER design) — opens in a new tab, read-only from the order */
@@ -90,6 +93,7 @@ table.it{width:calc(100% - 28px);margin:0 14px;border-collapse:collapse;font-siz
  </div>
  <div class="tc"><h3>TERMS &amp; CONDITIONS</h3><ol id="tcl" contenteditable></ol></div>
  <div class="sg"><div>Customer Signature</div><div>For C COMPUTER<br><br>Authorized Signature</div></div>
+ <div style="display:flex;align-items:center;gap:12px;justify-content:center;margin:8px 0;border:1px dashed #94a3b8;border-radius:8px;padding:6px"><div style="width:70px;height:70px">${reviewQr()}</div><div style="font-size:12px;line-height:1.4"><b>⭐ Tamaro anubhav Google par lakho</b><br>QR scan karo, 1 minute ma review aapo.<br><b>Thank you! Fari padharjo 🙏</b></div></div>
  <div class="ft">Thank you for choosing <b>C COMPUTER!</b> &nbsp;•&nbsp; Technology You Can Trust.</div>
 </div>
 <script>
