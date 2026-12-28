@@ -3,9 +3,10 @@
    Nothing is saved and stock is not touched. The shop (stock) bill is the separate "Sales Entry banavo" -> POS flow. */
 import React, { useEffect, useState } from 'react';
 import { Alert, Box, Button, Stack, TextField, Typography, Paper } from '@mui/material';
-import { api, toast } from '../lib/core.js';
+import { api, toast, isAdmin } from '../lib/core.js';
 import { openDialog, barcodeFromImage } from '../lib/ui.jsx';
 import { printInvoice } from '../docs/invoice.jsx';
+import { openBrecSale } from './BrecSale.jsx';
 
 const SKIP = /^(challan|hisab bill)$/i;
 /* brand guessed from the part / model words (used when the photo is missing or AI gave no brand) */
@@ -70,7 +71,7 @@ export function openBrecBill(b) {
     }, []);
     const busyN = rows.filter(r => r.state !== 'done').length;
     return <Stack gap={1.2}>
-      <Alert severity="info"><b>Customer nu bill (stock vagar).</b> AI photo vanchi ne brand, model ane serial bhare che. Khotu hoy to ahiya j sudharo. Aa bill thi <b>stock ochho nathi thato</b> ane kai save nathi thatu. Stock valu (shop nu) bill "Sales Entry banavo" thi j bane che.</Alert>
+      <Alert severity="info"><b>Customer nu bill (stock vagar).</b> AI photo vanchi ne brand, model ane serial bhare che. Khotu hoy to ahiya j sudharo. Aa bill thi <b>stock ochho nathi thato</b> ane kai save nathi thatu. Stock valu (shop nu) bill mate niche **Stock sathe Bill** button dabavo.</Alert>
       <Paper variant="outlined" sx={{ p: 1.2, borderColor: '#2563eb' }}><Stack direction="row" gap={1} alignItems="center" flexWrap="wrap">
         <TextField size="small" label="Customer nu Total Bill ₹" type="number" value={total} onChange={e => { total = e.target.value; rerender(); }} sx={{ width: 200 }} />
         <Button variant="contained" disabled={!(+total > 0)} onClick={() => { splitTotal(rows, total); rerender(); }}>⚖ Auto bhav bhago</Button>
@@ -95,6 +96,7 @@ export function openBrecBill(b) {
   };
   openDialog('Customer Bill (stock vagar) · ' + b.recId, () => <Body />, {
     maxWidth: 'md', actions: close => <><Button color="inherit" onClick={close}>Bandh</Button>
+      {isAdmin() && <Button variant="contained" color="success" onClick={() => { close(); openBrecSale(b); }}>🧾 Stock sathe Bill (shop mate)</Button>}
       <Button variant="contained" onClick={() => {
         if (+total > 0 && !rows.some(r => +r.price)) splitTotal(rows, total);
         const lines = rows.map(r => ({ name: [r.part, r.brand, r.model].filter(Boolean).join(' · '), serial: r.serial.trim(), qty: 1, unitPrice: +r.price || 0 }));
