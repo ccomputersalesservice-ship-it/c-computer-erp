@@ -6,7 +6,7 @@ import { openDialog } from '../lib/ui.jsx';
 import { PageHead } from '../lib/ui.jsx';
 
 /* turn on for staff after the owner approves */
-export const MADAD_FOR_STAFF = false;
+export const MADAD_FOR_STAFF = true;
 export const madadVisible = () => isAdmin() || MADAD_FOR_STAFF;
 
 const KINDS = ['Bill / Sales', 'Serial / Scan', 'Print', 'WhatsApp', 'Purchase', 'Service job', 'Stock', 'Udhar / Cash', 'Login', 'Bijo'];
