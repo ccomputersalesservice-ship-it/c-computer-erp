@@ -23,6 +23,12 @@ function Body({ id }) {
       <Typography sx={{ mt: 1 }}>Saravaro purchase bhav: <b>{inr(s.avgBuy)}</b> · Saravaro vechan bhav: <b>{inr(s.avgSell)}</b></Typography>
       {s.outQty > 0 && s.inQty > 0 && <Typography>Ek nag par naflo: <b style={{ color: s.profitPerUnit >= 0 ? '#047857' : '#b91c1c' }}>{inr(s.profitPerUnit)}</b> · Vechela par kul naflo: <b>{inr(s.soldProfit)}</b></Typography>}
     </Paper>
+    <Typography fontWeight={800} sx={{ fontSize: 17 }}>📒 Stock movement (stock kyare, kone vadharyo / ghatadyo) — {(d.moves || []).length}</Typography>
+    {!(d.moves || []).length && <Alert severity="info">Aa product no koi stock movement nathi. Stock junu opening stock chhe, sidho sheet ma lakhelo.</Alert>}
+    {(d.moves || []).slice(0, 40).map((m, i) => <Paper key={i} variant="outlined" sx={{ p: 1 }}>
+      <Stack direction="row" justifyContent="space-between" gap={1}><b>{m.type}</b><b style={{ color: m.qty >= 0 ? '#047857' : '#b91c1c' }}>{m.qty > 0 ? '+' : ''}{m.qty}{m.from !== '' && m.from !== undefined && m.to !== '' && m.to !== undefined ? ' (' + m.from + ' → ' + m.to + ')' : ''}</b></Stack>
+      <small>{m.at} {m.by ? '· ' + m.by : ''} {m.ref ? '· ' + m.ref : ''} {m.serial ? '· Serial ' + m.serial : ''} {m.note ? '· ' + m.note : ''}</small>
+    </Paper>)}
     <Typography fontWeight={800} sx={{ fontSize: 17 }}>📥 Kya thi aavyo (Purchase) — {d.buys.length}</Typography>
     {!d.buys.length && <Alert severity="info">Haju koi purchase nathi.</Alert>}
     {d.buys.map((b, i) => <Paper key={i} variant="outlined" onClick={() => viewBill(b.id)} sx={{ p: 1, cursor: 'pointer', '&:hover': { bgcolor: '#f1f5f9' } }}>
