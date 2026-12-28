@@ -2,6 +2,7 @@
 import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { openBrecSale } from './BrecSale.jsx';
 import { openBrecBill } from './BrecBill.jsx';
+import { openTapas } from './Tapas.jsx';
 import { openOldBill, printOwnStickers } from './BrecOld.jsx';
 import { makeOwnSerials } from './Purchase.jsx';
 import { Box, Button, Stack, TextField, Typography, Paper, Chip, Alert, IconButton, Checkbox, FormControlLabel, Autocomplete, Snackbar, CircularProgress, Table, TableBody, TableRow, TableCell, TableHead, TableContainer, Select, MenuItem } from '@mui/material';
@@ -80,7 +81,7 @@ export default function BuildRec() {
   const qd = useRef(debounce(setQ, 250)).current;
   const sf = useRef(debounce(async v => { v = v.trim(); if (v.length < 3) return setFind(null); try { setFind(await api('brec.find', { q: v })); } catch (e) { setFind({ err: e.message }); } }, 350)).current;
   return <Box>
-    <PageHead title="Build Record"><Button variant="outlined" onClick={openOldBill} sx={{ mr: 1 }}>🧾 Jooni bill / Warranty</Button><Button variant="contained" startIcon={<AddIcon />} onClick={brNew}>New Build Record</Button></PageHead>
+    <PageHead title="Build Record">{isAdmin() && <Button variant="outlined" color="error" onClick={() => openTapas(openBrec)} sx={{ mr: 1 }}>🔎 Tapas list</Button>}<Button variant="outlined" onClick={openOldBill} sx={{ mr: 1 }}>🧾 Jooni bill / Warranty</Button><Button variant="contained" startIcon={<AddIcon />} onClick={brNew}>New Build Record</Button></PageHead>
     <Stack direction="row" gap={1} flexWrap="wrap" sx={{ mb: 2 }}><TextField placeholder="Customer / mobile / ID" onChange={e => qd(e.target.value)} sx={{ flex: 1, minWidth: 200, bgcolor: '#fff' }} /><TextField placeholder="Serial number thi shodho" onChange={e => sf(e.target.value)} sx={{ flex: 1, minWidth: 200, bgcolor: '#fff' }} /></Stack>
     {find && (find.err ? <Alert severity="error">{find.err}</Alert> : find.length ? <Box sx={{ mb: 2 }}><DataTable rows={find} onRow={x => openBrec(x.recId)} cols={[{ h: 'Serial', k: x => <b>{x.serial}</b> }, { h: 'Part', k: x => x.part + (x.brand ? ' · ' + x.brand : '') }, { h: 'Customer', k: x => <>{x.customer}{x.mobile && <><br /><small>{x.mobile}</small></>}</> }, { h: 'Staff / Time', k: x => <><b>{x.by}</b><br /><small>{dtm('', x.date)}</small></> }, { h: 'Status', k: x => x.status === 'Active' ? <Chip size="small" color="success" label="Active" /> : <Chip size="small" label="Replaced" /> }]} /></Box> : <Alert severity="info" sx={{ mb: 2 }}>Aa serial malyo nahi.</Alert>)}
     {r && lf && <Alert severity="info" icon={<CircularProgress size={18} />} sx={{ mb: 1 }}>⏳ Navi entry aavi rahi chhe… (hamna juni list dekhay che, thodi var ma update thase)</Alert>}
