@@ -20,3 +20,18 @@ export function openReviewQr() {
     </Stack>
   </Stack>, { maxWidth: 'xs' });
 }
+
+export default function ReviewPage() {
+  const q = qrgen(0, 'M'); q.addData(REVIEW_URL); q.make();
+  const svg = q.createSvgTag({ cellSize: 6, margin: 2, scalable: true });
+  const msg = 'Namaste! C COMPUTER ma aavva badal aabhar 🙏 Tamaro anubhav 1 minute ma Google par lakho, amne khub gamshe: ' + REVIEW_URL;
+  return <Stack alignItems="center" gap={1.5} sx={{ pt: 2 }}>
+    <Typography variant="h5" fontWeight={800}>⭐ Google Review</Typography>
+    <Typography textAlign="center">Customer ne aa QR scan karava. Scan karta j review lakhva nu page khule chhe.</Typography>
+    <Box sx={{ width: 300, maxWidth: '80%', bgcolor: '#fff', p: 1, borderRadius: 2, border: '1px solid #e2e8f0' }} dangerouslySetInnerHTML={{ __html: svg }} />
+    <Stack direction="row" gap={1} flexWrap="wrap" justifyContent="center">
+      <Button variant="contained" color="success" onClick={() => window.open('https://wa.me/?text=' + encodeURIComponent(msg), '_blank')}>💬 WhatsApp par moklo</Button>
+      <Button variant="outlined" onClick={() => { try { navigator.clipboard.writeText(REVIEW_URL); toast('Link copy thai gayi', 'ok'); } catch (e) { toast(REVIEW_URL, 'ok'); } }}>📋 Link copy</Button>
+    </Stack>
+  </Stack>;
+}
