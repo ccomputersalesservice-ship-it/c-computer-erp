@@ -170,6 +170,14 @@ function PurchaseForm({ params }) {
       if (!isAdmin()) throw new Error('Serial puri nakho (jetli quantity etla serial scan karo): ' + msg + '. Serial na hoy to Admin ne kaho.');
       if (!(await confirmBox('Aa product ma serial puri nathi (' + msg + '). Admin tarike serial vagar save karvu che? ERP potanu Item ID banavse.'))) return;
     }
+    /* Tabakko 3: same vendor bill twice = blocked; bill total must match the lines */
+    { const dd = dup || await findDupBill(head.vendor, head.billNo); if (dd) throw new Error(dupText(dd)); }
+    { const bt = +head.bt || 0, sum = lines.reduce((x, l) => x + (+l.qr || +l.qo || 0) * (+l.price || 0), 0), ex = head.gst === 'extra' ? sum * 1.18 : sum;
+      if (bt > 0 && Math.abs(ex - bt) > Math.max(5, bt * 0.005)) {
+        const msg = 'Bill total ₹' + Math.round(bt) + ' ane list no total ₹' + Math.round(ex) + ' mel khata nathi (farak ₹' + Math.round(Math.abs(ex - bt)) + '). Bhav / qty / GST pharithi check karo.';
+        if (!isAdmin()) throw new Error(msg);
+        if (!(await confirmBox(msg + ' Chhata save karvu che?'))) return;
+      } }
     const body = { vendor: head.vendor, billNo: head.billNo, date: head.date, note: [head.note, head.gst ? '[GST: price ma ' + head.gst + ']' : '', +head.bt > 0 ? '[BILLTOTAL: ' + (+head.bt) + ']' : ''].filter(Boolean).join(' '), bills: bills.map(b => ({ dataUrl: b.dataUrl })), lines: lines.map(l => ({ productId: l.productId, qtyOrdered: +l.qo, qtyReceived: +l.qr, price: +l.price, serials: splitSerials(l.ser) })) };
     const r = await api('pur.create', body, { rid: PF.current.rid, offq: true });
     PF.current.rid = rid();

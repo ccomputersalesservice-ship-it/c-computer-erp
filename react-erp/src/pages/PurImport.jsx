@@ -99,6 +99,12 @@ function piReview(PI) {
         if (si.length) { st.red = true; st.redraw(); throw new Error('Serial ma bhul: ' + si.slice(0, 3).join(' | ') + (si.length > 3 ? ' ...' : '')); }
         if (d.lines.some(l => serList(l).length) && !st.serOk) throw new Error('Pehla niche "Serial bill sathe match karyu" ma tick karo.');
         if (need.length) { st.red = true; st.redraw(); throw new Error('Choose a product (Choose or + New) for the red lines (' + need.length + ' left).'); }
+        { const dd = await findDupBill(d.vendor, d.invoiceNo); if (dd) throw new Error(dupText(dd)); }
+        { const gt = +d.grandTotal || 0, sub = +d.subtotal || 0, tx = (+d.sgst || 0) + (+d.cgst || 0) + (+d.igst || 0), sum = d.lines.reduce((x, l) => x + (+l.qty || 0) * (+l.rate || 0), 0), tol = Math.max(5, gt * 0.005);
+          if (gt > 0 && ![Math.abs(sum - gt), Math.abs(sum - sub), Math.abs(sum + tx - gt), Math.abs(sum * 1.18 - gt)].some(x => x <= tol)) {
+            const msg = 'Bill Grand Total ₹' + Math.round(gt) + ' ane lines no total ₹' + Math.round(sum) + ' mel khata nathi. Bhav / qty pharithi check karo.';
+            if (!(await confirmBox(msg + ' Chhata approve karvu che?'))) return;
+          } }
         const id = await saveDraft(true);
         piMapSave(d);
         const r = await api('purimp.approve', { id, receiveNow: st.recv, lines: d.lines.map(l => ({ productId: l.productId, qty: l.qty, rate: l.rate, serials: String(l._ser || '').toUpperCase().split(/[\s,;]+/).filter(Boolean) })) }, { rid: PI.rid || (PI.rid = rid()) });
