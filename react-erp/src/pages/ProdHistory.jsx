@@ -3,6 +3,8 @@ import React, { useEffect, useState } from 'react';
 import { Alert, Box, Button, Chip, Paper, Stack, Typography } from '@mui/material';
 import { api, inr, isAdmin } from '../lib/core.js';
 import { openDialog, Skel } from '../lib/ui.jsx';
+import { viewBill } from './Purchase.jsx';
+import { openOrder } from './Sales.jsx';
 
 function Body({ id }) {
   const [d, setD] = useState(null), [err, setErr] = useState('');
@@ -23,15 +25,15 @@ function Body({ id }) {
     </Paper>
     <Typography fontWeight={800} sx={{ fontSize: 17 }}>📥 Kya thi aavyo (Purchase) — {d.buys.length}</Typography>
     {!d.buys.length && <Alert severity="info">Haju koi purchase nathi.</Alert>}
-    {d.buys.map((b, i) => <Paper key={i} variant="outlined" sx={{ p: 1 }}>
+    {d.buys.map((b, i) => <Paper key={i} variant="outlined" onClick={() => viewBill(b.id)} sx={{ p: 1, cursor: 'pointer', '&:hover': { bgcolor: '#f1f5f9' } }}>
       <Stack direction="row" justifyContent="space-between" gap={1}><b>{b.vendor || '—'}</b><b>{inr(b.rate)}</b></Stack>
-      <small>{b.date} · Bill {b.billNo || '—'} · Qty {b.qty}{b.ordered && b.ordered !== b.qty ? ' (order ' + b.ordered + ')' : ''} · {b.status}</small>
+      <small>👆 Bill jovo · {b.date} · Bill {b.billNo || '—'} · Qty {b.qty}{b.ordered && b.ordered !== b.qty ? ' (order ' + b.ordered + ')' : ''} · {b.status}</small>
     </Paper>)}
     <Typography fontWeight={800} sx={{ fontSize: 17, mt: 1 }}>📤 Konne vechyo (Sales) — {d.sells.length}</Typography>
     {!d.sells.length && <Alert severity="info">Haju koi vechan nathi.</Alert>}
-    {d.sells.map((b, i) => <Paper key={i} variant="outlined" sx={{ p: 1 }}>
+    {d.sells.map((b, i) => <Paper key={i} variant="outlined" onClick={() => openOrder(b.orderId)} sx={{ p: 1, cursor: 'pointer', '&:hover': { bgcolor: '#f1f5f9' } }}>
       <Stack direction="row" justifyContent="space-between" gap={1}><b>{b.customer || '—'}{b.mobile ? ' · ' + b.mobile : ''}</b><b>{inr(b.rate)}</b></Stack>
-      <small>{b.date} · {b.orderId} · Qty {b.qty}{b.serial ? ' · Serial ' + b.serial : ''} · {b.status}</small>
+      <small>👆 Bill kholo · {b.date} · {b.orderId} · Qty {b.qty}{b.serial ? ' · Serial ' + b.serial : ''} · {b.status}</small>
     </Paper>)}
   </Stack>;
 }

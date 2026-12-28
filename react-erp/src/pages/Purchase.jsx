@@ -405,8 +405,9 @@ function PurView({ p, a, pend, rec, close }) {
           {l.tracking !== 'QTY' && <TextField fullWidth multiline minRows={2} label="Serials (one per line)" value={rec[l.lineId].ser} onChange={e => { rec[l.lineId].ser = e.target.value; setN(n => n + 1); }} />}</Stack></Paper>)}</>}
   </>;
 }
-async function viewBill(id) {
+export async function viewBill(id) {
   let us; try { us = await api('pur.bill', { id }, { loader: true }); } catch (e) { return toast(e.message, 'bad'); }
+  if (!us || !us.length) return toast('Aa purchase ma bill photo/PDF nathi', 'bad');
   openDialog('Bill', () => <>{us.map((u, i) => /^data:application\/pdf/.test(u) ? <Box key={i}><Button variant="contained" href={u} download="bill.pdf" target="_blank" sx={{ mb: 1 }}>📄 Open / download PDF bill</Button><iframe title="bill" src={u} style={{ width: '100%', height: '60vh', border: 0 }} /></Box> : <img key={i} src={u} alt="" style={{ width: '100%', marginBottom: 10 }} />)}</>);
 }
 

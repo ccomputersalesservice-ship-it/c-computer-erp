@@ -11,7 +11,7 @@ import { go, refresh } from '../lib/nav.js';
 import { pickFiles } from './Purchase.jsx';
 import { hisabParse } from '../lib/hisab.js';
 import { piPdfPages } from '../docs/pdfparse.js';
-import { printInvoice, invoiceHtml, docPdfWa, askGst, driveBill } from '../docs/invoice.jsx';
+import { printInvoice, invoiceHtml, docPdfWa, askGst, driveBill, markBill } from '../docs/invoice.jsx';
 
 export const of_ = { q: '', status: '', page: 1 };
 const ORD_ST = ['Pending', 'Reserved', 'Processing', 'Ready', 'Delivered', 'Cancelled', 'Returned'];
@@ -41,6 +41,8 @@ function SalesList() {
   const q = useDebounced(v => set('q', v));
   const goOne = useRef(false);
   useEffect(() => { if (goOne.current && r) { goOne.current = false; if (r.rows.length === 1) openOrder(r.rows[0].orderId); } }, [r]);
+  const [marks, setMarks] = useState({});
+  useEffect(() => { if (!r || !r.rows || !r.rows.length) return; let on = true; api('bill.marks', { ids: r.rows.map(o => o.orderId) }, { loader: false }).then(m => { if (on) setMarks(m || {}); }, () => { }); return () => { on = false; }; }, [r]);
   const allNames = (e, o) => { e.stopPropagation(); work(async () => { const d = await api('ord.get', { id: o.orderId }); openDialog(o.orderId + ' · badha product', () => <Stack gap={.8}>{(d.lines || []).map((l, i) => <Box key={l.lineId || i} sx={{ borderBottom: '1px solid #eee', pb: .6 }}><b>{l.name}</b>{l.model ? ' ' + l.model : ''} <small>× {l.qty}</small>{(l.serial || l.itemId) && <div><small>Serial: {l.serial || l.itemId}</small></div>}</Box>)}</Stack>, { maxWidth: 'sm' }); }); };
   return <Box>
     <PageHead title={LI('sales')}><Button variant="contained" startIcon={<AddIcon />} onClick={() => go('sales', { new: 1 })}>{LT('neworder')}</Button></PageHead>
@@ -54,6 +56,7 @@ function SalesList() {
       { h: 'Payment', k: o => { const m = String(o.note || '').match(/Pay:\s*([^·|]+)/i), v = m ? m[1].trim() : ''; const chip = v ? <Chip size="small" color={/baki/i.test(v) ? 'warning' : 'success'} label={v} /> : <span style={{ color: '#aaa' }}>—</span>;
         return (isAdmin() || isAcct()) && o.status !== 'Deleted' ? <Box onClick={e => { e.stopPropagation(); payChange(o, v, refresh); }} sx={{ cursor: 'pointer', display: 'inline-block' }} title="Payment badlo">{chip} <small style={{ color: '#7c3aed' }}>✎</small></Box> : chip; } },
       { h: LT('total'), k: o => seesPrice() ? (o.pricePending ? <Chip size="small" color="warning" label="Price pending" /> : inr(o.total)) : (o.pricePending ? <Chip size="small" color="warning" label="Waiting for Accounts" /> : <Chip size="small" color="success" label="Priced" />), align: 'right' },
+      { h: 'Bill', k: o => { const m = marks[o.orderId] || {}; return <Stack gap={.3} alignItems="flex-start"><Chip size="small" color={m.wa ? 'success' : 'default'} variant={m.wa ? 'filled' : 'outlined'} label={m.wa ? 'WhatsApp ✓' : 'WhatsApp ✗'} /><Chip size="small" color={m.print ? 'success' : 'default'} variant={m.print ? 'filled' : 'outlined'} label={m.print ? 'Print ✓' : 'Print ✗'} /></Stack>; } },
       { h: 'Entry by', k: o => o.staff }, { h: LT('status'), k: o => <Pill s={o.status} /> },
       ...(isAdmin() ? [{ h: '', k: o => <IconButton size="small" color="error" title="Delete" onClick={e => { e.stopPropagation(); delOrder(o); }}>🗑</IconButton> }] : [])]} /><Pager res={r} onPage={p => set('page', p)} /></>}
   </Box>;
@@ -205,8 +208,8 @@ function OrderForm({ params }) {
       try {
         const o = await addNotes(await api('ord.get', { id: r.orderId }, { loader: false }));
         driveBill(o, invoiceHtml(o, gg, gp));
-        if (mode === 'print') { if (pw) { pw.document.open(); pw.document.write(invoiceHtml(o, gg, gp)); pw.document.close(); } else printInvoice(o); }
-        else await docPdfWa(invoiceHtml(o, gg, gp), ((o.customer || {}).name ? o.customer.name + ' - ' : '') + 'Invoice ' + o.orderId, (o.customer || {}).mobile, `Namaste ${(o.customer || {}).name || ''}, C COMPUTER thi tamaru bill (${o.orderId}) mokli chhe. Total ₹${Math.round(+o.total || 0)}. Aabhar! – C COMPUTER, 8160088439`);
+        if (mode === 'print') { if (pw) { pw.document.open(); pw.document.write(invoiceHtml(o, gg, gp)); pw.document.close(); markBill(o.orderId, 'print'); } else printInvoice(o); }
+        else await docPdfWa(invoiceHtml(o, gg, gp), ((o.customer || {}).name ? o.customer.name + ' - ' : '') + 'Invoice ' + o.orderId, (o.customer || {}).mobile, `Namaste ${(o.customer || {}).name || ''}, C COMPUTER thi tamaru bill (${o.orderId}) mokli chhe. Total ₹${Math.round(+o.total || 0)}. Aabhar! – C COMPUTER, 8160088439`, o.orderId);
       } catch (e) { try { if (pw) pw.close(); } catch (e2) { } toast('Order save thayo. Bill mate order kholi ne Print / WhatsApp dabavo', 'bad'); openOrder(r.orderId); }
     } else if (pw) { try { pw.close(); } catch (e) { } }
   }); };
@@ -281,7 +284,7 @@ export async function openOrder(id) {
   openDialog(<>{o.orderId} <Pill s={o.status} /></>, () => <OrderView o={o} v={v} needAssign={needAssign} free={free} canQty={canQty} />, {
     maxWidth: 'lg', actions: close => <>
       {seesPrice() && o.status !== 'Cancelled' && <>
-        <Button variant="contained" sx={{ bgcolor: '#16a34a' }} onClick={async () => { const a = await askGst(); if (!a) return; work(() => { driveBill(o, invoiceHtml(o, a.g, a.pay)); return docPdfWa(invoiceHtml(o, a.g, a.pay), ((o.customer || {}).name ? o.customer.name + ' - ' : '') + 'Invoice ' + o.orderId, (o.customer || {}).mobile, `Namaste ${(o.customer || {}).name || ''}, C COMPUTER thi tamaru bill (${o.orderId}) mokli chhe. Total ₹${Math.round(+o.total || 0)}. Aabhar! – C COMPUTER, 8160088439`); }); }}>📲 WhatsApp PDF</Button>
+        <Button variant="contained" sx={{ bgcolor: '#16a34a' }} onClick={async () => { const a = await askGst(); if (!a) return; work(() => { driveBill(o, invoiceHtml(o, a.g, a.pay)); return docPdfWa(invoiceHtml(o, a.g, a.pay), ((o.customer || {}).name ? o.customer.name + ' - ' : '') + 'Invoice ' + o.orderId, (o.customer || {}).mobile, `Namaste ${(o.customer || {}).name || ''}, C COMPUTER thi tamaru bill (${o.orderId}) mokli chhe. Total ₹${Math.round(+o.total || 0)}. Aabhar! – C COMPUTER, 8160088439`, o.orderId); }); }}>📲 WhatsApp PDF</Button>
         <Button variant="contained" sx={{ bgcolor: '#0b1f4b', color: '#f5b800' }} onClick={() => printInvoice(o)}>🖨 Print Invoice (A4)</Button>
       {canQty && <Button variant="contained" sx={{ bgcolor: '#7c3aed' }} onClick={() => { close(); editBill(o, () => { S.thumbs = {}; if (S.route === 'sales' || S.route === 'dash') refresh(); }); }}>✏️ Edit bill</Button>}
       {canQty && <Button variant="contained" color="warning" onClick={() => work(async () => { const lines = o.lines.filter(l => l.tracking === 'QTY' && +v.qty[l.lineId] !== +l.qty).map(l => ({ lineId: l.lineId, qty: +v.qty[l.lineId] })); if (!lines.length) return toast('Qty badli nathi', 'bad'); await api('ord.qty', { orderId: o.orderId, lines }, { rid: _rid + 'Q' + Date.now() }); toast('Qty saved', 'ok'); after(close); })}>✏️ Save qty</Button>}

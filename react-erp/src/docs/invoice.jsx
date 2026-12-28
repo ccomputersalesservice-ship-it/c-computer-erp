@@ -112,7 +112,9 @@ document.querySelectorAll('.pm .ck').forEach(function(c){if(c.querySelector('i')
 <\/script></body></html>`;
 }
 /* Make an A4 PDF from a printable page and send it on WhatsApp (phone: share sheet with PDF; laptop: download + open chat) */
-export async function docPdfWa(html, fname, mobile, msg) {
+/* remember that a bill was sent on WhatsApp / printed (own small sheet BILL_STATUS; never blocks the bill) */
+export function markBill(orderId, kind) { try { if (orderId) api('bill.mark', { orderId, kind }, { loader: false }).catch(() => { }); } catch (e) { } }
+export async function docPdfWa(html, fname, mobile, msg, orderId) {
   toast('⏳ PDF banave chhe…', '');
   if (!window.html2canvas) await qLoadJs(['https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js', 'https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js']);
   if (!(window.jspdf && window.jspdf.jsPDF)) await qLoadJs(['https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js', 'https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js']);
@@ -128,15 +130,15 @@ export async function docPdfWa(html, fname, mobile, msg) {
     pdf.addImage(cv.toDataURL('image/jpeg', 0.9), 'JPEG', (210 - fw) / 2, 0, fw, fh);
     file = new File([pdf.output('blob')], fname.replace(/[\\/:*?"<>|]+/g, ' ').trim() + '.pdf', { type: 'application/pdf' });
   } finally { f.remove(); }
-  const d = String(mobile || '').replace(/\D/g, '').slice(-10);
+  const d = String(mobile || '').replace(/\D/g, '').slice(-10), mk = () => markBill(orderId, 'wa');
   const phone = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
   if (phone && navigator.canShare && navigator.canShare({ files: [file] })) {
-    try { await navigator.share({ files: [file], text: msg }); return; } catch (e) { if (e && e.name === 'AbortError') return; }
-    const mm = openDialog('📲 WhatsApp par mokalo', () => <p>PDF taiyar chhe. Niche button dabavo, pachhi <b>WhatsApp</b> ane customer pasand karo.</p>, { maxWidth: 'xs', actions: () => <button className="MuiButton-root" style={{ padding: '14px 20px', fontSize: 16, background: '#16a34a', color: '#fff', border: 0, borderRadius: 10, fontWeight: 700 }} onClick={async () => { try { await navigator.share({ files: [file], text: msg }); mm.close(); } catch (e) { if (e && e.name !== 'AbortError') toast('Share nathi thatu', 'bad'); } }}>📲 PDF mokalo</button> });
+    try { await navigator.share({ files: [file], text: msg }); mk(); return; } catch (e) { if (e && e.name === 'AbortError') return; }
+    mk(); const mm = openDialog('📲 WhatsApp par mokalo', () => <p>PDF taiyar chhe. Niche button dabavo, pachhi <b>WhatsApp</b> ane customer pasand karo.</p>, { maxWidth: 'xs', actions: () => <button className="MuiButton-root" style={{ padding: '14px 20px', fontSize: 16, background: '#16a34a', color: '#fff', border: 0, borderRadius: 10, fontWeight: 700 }} onClick={async () => { try { await navigator.share({ files: [file], text: msg }); mm.close(); } catch (e) { if (e && e.name !== 'AbortError') toast('Share nathi thatu', 'bad'); } }}>📲 PDF mokalo</button> });
     return;
   }
   const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = file.name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
-  window.open(`https://wa.me/${d.length === 10 ? '91' + d : ''}?text=${encodeURIComponent(msg)}`, '_blank');
+  mk(); window.open(`https://wa.me/${d.length === 10 ? '91' + d : ''}?text=${encodeURIComponent(msg)}`, '_blank');
   openDialog('📲 WhatsApp', () => <><p><b>{file.name}</b> download thai gai chhe.</p><ol style={{ lineHeight: 1.8, paddingLeft: 20 }}><li>WhatsApp ma customer ni chat khuli gai chhe.</li><li>📎 (attach) dabavo → <b>Document</b>.</li><li>Downloads mathi aa PDF pasand kari ne mokalo.</li></ol></>, { maxWidth: 'xs' });
 }
 /* Save a copy of the bill PDF in Google Drive: C COMPUTER BILLS / year / month (runs quietly in background, never blocks the bill) */
@@ -168,5 +170,5 @@ export async function printInvoice(o) {
   const w = a.win;
   if (!w) return toast('Popup block thayu — browser ma popups allow karo', 'bad');
   w.document.open(); w.document.write(invoiceHtml(o, a.g, a.pay)); w.document.close();
-  driveBill(o, invoiceHtml(o, a.g, a.pay));
+  driveBill(o, invoiceHtml(o, a.g, a.pay)); markBill(o.orderId, 'print');
 }
