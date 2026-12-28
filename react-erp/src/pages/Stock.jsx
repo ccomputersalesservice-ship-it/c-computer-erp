@@ -56,7 +56,7 @@ function stkLoad(force) {
   return STK.p;
 }
 function stkFilter(rows, f) {
-  const toks = String(f.q || '').toLowerCase().split(/\s+/).filter(Boolean), size = 30, page = Math.max(+f.page || 1, 1);
+  const toks = String(f.q || '').toLowerCase().split(/\s+/).filter(Boolean), size = f.all ? 1e6 : 30, page = Math.max(+f.page || 1, 1);
   const out = rows.filter(x => {
     if (f.category && x.Category !== f.category) return false;
     if (f.low && !(x.ReorderLevel > 0 && x.stock.available <= x.ReorderLevel)) return false;
@@ -101,6 +101,7 @@ function StockTab() {
       <TextField placeholder={LT('search')} defaultValue={f.q} onChange={e => q(e.target.value)} sx={{ flex: 1, minWidth: 200, bgcolor: '#fff' }} />
       <Select value={f.category} displayEmpty onChange={e => set('category', e.target.value)} sx={{ minWidth: 150, bgcolor: '#fff' }}>{catItems(true)}</Select>
       <FormControlLabel control={<Checkbox checked={f.low} onChange={e => set('low', e.target.checked)} />} label={LT('lowstock')} />
+      <Button variant="outlined" onClick={() => { const all = STK.rows ? stkFilter(STK.rows, { ...f, all: true, page: 1 }).rows : []; if (!all.length) return toast('Stock load thay che, thodi vaar pachhi try karo', 'bad'); csvDownload('stock-' + new Date().toISOString().slice(0, 10) + '.csv', ['Product', 'Category', 'Brand', 'Model', 'Physical', 'Available', 'Reserved', 'Sold', 'Returned', 'Damaged'], all.map(x => [x.Name, x.Category, x.Brand || '', x.Model || '', x.stock.physical, x.stock.available, x.stock.reserved, x.stock.sold, x.stock.returned, x.stock.damaged])); toast('Stock Excel download thay gayu (' + all.length + ' product)'); }}>📤 Stock Excel</Button>
     </Stack>
     {isAdmin() && <StockValueCard />}
     {!r ? <Skel /> : <>
