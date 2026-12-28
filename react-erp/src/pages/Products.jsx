@@ -10,6 +10,7 @@ import CloseIcon from '@mui/icons-material/Close';
 import { api, S, inr, nf, isAdmin, LI, LT, rid, toast, work, debounce, shrinkImage, pickFile, swrListeners, trkByCat } from '../lib/core.js';
 import { PageHead, Skel, Pager, Thumb, openDialog, confirmBox, ProductPicker, Note, Loading, Empty } from '../lib/ui.jsx';
 import { go } from '../lib/nav.js';
+import { openProdHistory } from './ProdHistory.jsx';
 
 export const pf = { q: '', category: '', status: 'all', low: false, page: 1, size: 24 };
 export const catItems = all => (all ? [<MenuItem key="" value="">{LT('all')}</MenuItem>] : []).concat((S.boot.categories || []).map(c => <MenuItem key={c} value={c}>{c}</MenuItem>));
@@ -66,6 +67,7 @@ export async function openProduct(id, prefill, onSaved) {
   });
   openDialog(id ? p.Name : LT('newproduct'), () => <ProductForm p={p} id={id} v={v} edit={edit} hasStock={hasStock} />, {
     maxWidth: 'md', actions: close => <>
+      {id && isAdmin() && <Button onClick={() => openProdHistory(id, p.Name)}>📜 History</Button>}
       {id && <Button startIcon={<PrintIcon />} onClick={() => { close(); go('print', { productIds: [id] }); }}>{LT('printsticker')}</Button>}
       <Button color="inherit" onClick={close}>{LT('close')}</Button>
       {edit && <Button variant="contained" onClick={() => save(close)}>{LT('save')}</Button>}
