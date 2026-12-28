@@ -3,7 +3,7 @@ import { Box, Button, MenuItem, Stack, TextField, Typography, Tab, Tabs, Chip, P
 import AddIcon from '@mui/icons-material/Add';
 import { api, S, inr, isAdmin, rid, toast, work, CRM_STAFF_URL, barcodeSvg, esc, LOGO, debounce, csvDownload } from '../lib/core.js';
 import { doPrint } from './Print.jsx';
-import { PageHead, Skel, Pager, DataTable, openDialog } from '../lib/ui.jsx';
+import { PageHead, Skel, Pager, DataTable, openDialog, openScanner } from '../lib/ui.jsx';
 import { useList, useFilter, useDebounced } from '../lib/hooks.js';
 import { refresh } from '../lib/nav.js';
 
@@ -42,6 +42,14 @@ const exportSvcCustomers = () => work(async () => {
   csvDownload('service-customers-' + new Date().toISOString().slice(0, 10) + '.csv', ['Customer', 'Mobile', 'Total jobs', 'Pehlo job', 'Chhello job', 'Chhello device'], rows);
   toast('✅ ' + rows.length + ' customer ni file download thay chhe (Excel ma khulse)', 'ok');
 });
+/* scan the barcode on the job sticker -> open that job */
+const scanJob = () => openScanner(code => work(async () => {
+  const c = String(code || '').trim().toUpperCase();
+  const r = await api('crm.jobs', { q: c, status: '', page: 1, size: 10 }, { loader: false });
+  const hit = ((r && r.rows) || []).find(j => String(j.sid || '').toUpperCase() === c) || (((r && r.rows) || []).length === 1 ? r.rows[0] : null);
+  if (!hit) return toast('Aa sticker no job malyo nahi: ' + c, 'bad');
+  openJob(hit.id);
+}), 'Job sticker scan karo');
 export default function Service() {
   const [f, set] = useFilter(sv);
   const [r, reload] = useList('crm.jobs', f);
@@ -54,6 +62,7 @@ export default function Service() {
     <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, mb: 2, p: { xs: 1.5, sm: 2 }, borderRadius: 3, color: '#fff', background: 'linear-gradient(120deg,#be185d 0%,#7e22ce 100%)', boxShadow: '0 6px 18px rgba(126,34,206,.25)' }}>
       <img src={LOGO} alt="C COMPUTER" style={{ height: 68, width: 68, objectFit: 'contain', background: '#fff', borderRadius: 14, padding: 6 }} />
       <Box sx={{ flex: 1, minWidth: 0 }}><Typography variant="h5" fontWeight={900} sx={{ lineHeight: 1.1 }}>Service Records</Typography><Typography sx={{ opacity: .9, fontSize: 13 }}>C COMPUTER · Sales | Service | Accessories</Typography></Box>
+      <Button variant="contained" onClick={scanJob} sx={{ mr: 1, bgcolor: '#fff', color: '#7e22ce', fontWeight: 800, '&:hover': { bgcolor: '#faf5ff' } }}>📷 Scan</Button>
       <Button variant="contained" startIcon={<AddIcon />} onClick={newJob} sx={{ bgcolor: '#fff', color: '#be185d', fontWeight: 800, '&:hover': { bgcolor: '#fdf2f8' } }}>Navo Job</Button>
       {adm && <Button variant="outlined" onClick={exportSvcCustomers} sx={{ ml: 1, bgcolor: 'rgba(255,255,255,.15)', color: '#fff', borderColor: '#fff', fontWeight: 800 }}>⬇ Customer Excel</Button>}
     </Box>
