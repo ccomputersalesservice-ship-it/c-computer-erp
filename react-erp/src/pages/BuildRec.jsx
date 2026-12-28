@@ -277,7 +277,7 @@ function PhotoPick({ v }) {
   return <Stack direction="row" gap={1} alignItems="center">{v.th ? <img src={v.th} alt="" style={{ width: 44, height: 44, objectFit: 'cover', borderRadius: 8 }} /> : <span>-</span>}
     <Button variant="outlined" startIcon={<CameraAltIcon />} onClick={async () => { const f = await pickFile(true); if (f) work(async () => { [v.du, v.th] = await shrinkPair(f, 1600, 0.85, 240, 0.7); setN(n => n + 1); }); }}>Photo</Button></Stack>;
 }
-function SerialField({ v, k, label, search }) {
+function SerialField({ v, k, label, search, onHit }) {
   const [, setN] = useState(0), [rows, setRows] = useState([]), [free, setFree] = useState(null), tx = useRef('');
   /* name typed here (not a serial): show matching products; pick one and its free serial(s) fill in */
   useEffect(() => {
@@ -285,6 +285,18 @@ function SerialField({ v, k, label, search }) {
     const t = String(v[k] || '').trim(); if (t === tx.current) return;
     if (t.length < 3) { setRows([]); return; }
     let on = true; const h = setTimeout(() => { api('prod.quick', { q: t }, { loader: false }).then(r => on && setRows((r || []).slice(0, 6))).catch(() => { }); }, 450);
+    return () => { on = false; clearTimeout(h); };
+  }, [v[k]]);
+  /* serial typed/scanned here: if the system knows it, fill part / brand / spec by itself */
+  useEffect(() => {
+    if (!onHit) return;
+    const t = String(v[k] || '').trim().toUpperCase(); if (t.length < 6 || /\s/.test(t) || !/\d/.test(t)) return;
+    let on = true; const h = setTimeout(() => { api('scan', { code: t }, { loader: false }).then(r => {
+      if (!on || !r || r.kind === 'UNKNOWN' || !r.product) return;
+      const p = r.product; if (!v.part) v.part = p.Category || p.Name;
+      v.brand = p.Brand || v.brand || ''; v.spec = p.Model || (p.Name || '').replace(new RegExp('^' + (p.Brand || '@@') + '\\s*', 'i'), '') || v.spec || '';
+      tx.current = v[k]; setRows([]); onHit(p); toast('✅ ' + p.Name, 'ok');
+    }).catch(() => { }); }, 500);
     return () => { on = false; clearTimeout(h); };
   }, [v[k]]);
   const pick = async p => {
@@ -371,13 +383,14 @@ function brChange(b, part, parent) {
 function brAdd(b, parent) {
   const v = { part: '', serial: '', brand: '', spec: '', du: '', th: '' };
   const names = [...new Set(BR_SET.map(x => x[0]).concat(['Charger', 'Other']))];
-  openDialog('Part add: ' + b.recId, () => <Stack gap={1.5} sx={{ pt: 1 }}>
-    <Alert severity="info">Navo part add thase. Juna parts ne kai nahi thay.</Alert>
-    <Autocomplete freeSolo options={names} onInputChange={(e, x) => { v.part = x; }} renderInput={x => <TextField {...x} label="Part" placeholder="example: Mouse" />} />
-    <SerialField v={v} k="serial" label="Serial No. (ke product nu naam lakho)" search />
-    <Stack direction="row" gap={1.5}><TextField fullWidth label="Brand" onChange={e => { v.brand = e.target.value; }} /><TextField fullWidth label="Spec / inch" onChange={e => { v.spec = e.target.value; }} /></Stack>
+  const Body = () => { const [, tk] = useState(0); return <Stack gap={1.5} sx={{ pt: 1 }}>
+    <Alert severity="info">Navo part add thase. Juna parts ne kai nahi thay. Serial lakho to part, brand ane naam jate aavi jashe.</Alert>
+    <Autocomplete freeSolo options={names} inputValue={v.part} onInputChange={(e, x) => { v.part = x; tk(n => n + 1); }} renderInput={x => <TextField {...x} label="Part" placeholder="example: Mouse" />} />
+    <SerialField v={v} k="serial" label="Serial No. (ke product nu naam lakho)" search onHit={() => tk(n => n + 1)} />
+    <Stack direction="row" gap={1.5}><TextField fullWidth label="Brand" value={v.brand} onChange={e => { v.brand = e.target.value; tk(n => n + 1); }} /><TextField fullWidth label="Spec / inch" value={v.spec} onChange={e => { v.spec = e.target.value; tk(n => n + 1); }} /></Stack>
     <Box><Typography variant="subtitle2">Photo (jo serial na hoy)</Typography><PhotoPick v={v} /></Box>
-  </Stack>, {
+  </Stack>; };
+  openDialog('Part add: ' + b.recId, () => <Body />, {
     maxWidth: 'sm', sticky: true, actions: close => <Button variant="contained" onClick={() => {
       const part = v.part.trim(), serial = v.serial.trim();
       if (!part) return toast('Part nu naam lakho.', 'bad');
