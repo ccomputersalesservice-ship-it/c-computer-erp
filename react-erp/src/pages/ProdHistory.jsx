@@ -25,10 +25,10 @@ function Body({ id }) {
     </Paper>
     <Typography fontWeight={800} sx={{ fontSize: 17 }}>📒 Stock movement (stock kyare, kone vadharyo / ghatadyo) — {(d.moves || []).length}</Typography>
     {!(d.moves || []).length && <Alert severity="info">Aa product no koi stock movement nathi. Stock junu opening stock chhe, sidho sheet ma lakhelo.</Alert>}
-    {(d.moves || []).slice(0, 40).map((m, i) => <Paper key={i} variant="outlined" sx={{ p: 1 }}>
-      <Stack direction="row" justifyContent="space-between" gap={1}><b>{m.type}</b><b style={{ color: m.qty >= 0 ? '#047857' : '#b91c1c' }}>{m.qty > 0 ? '+' : ''}{m.qty}{m.from !== '' && m.from !== undefined && m.to !== '' && m.to !== undefined ? ' (' + m.from + ' → ' + m.to + ')' : ''}</b></Stack>
+    {(d.moves || []).slice(0, 40).map((m, i) => { const fn = m.from !== '' && m.from != null && m.to !== '' && m.to != null && isFinite(+m.from) && isFinite(+m.to); const dl = fn ? (+m.to) - (+m.from) : m.qty; return <Paper key={i} variant="outlined" sx={{ p: 1 }}>
+      <Stack direction="row" justifyContent="space-between" gap={1}><b>{m.type}</b><b style={{ color: dl >= 0 ? '#047857' : '#b91c1c' }}>{dl > 0 ? '+' : ''}{dl}{fn ? ' (' + m.from + ' → ' + m.to + ')' : ''}</b></Stack>
       <small>{m.at} {m.by ? '· ' + m.by : ''} {m.ref ? '· ' + m.ref : ''} {m.serial ? '· Serial ' + m.serial : ''} {m.note ? '· ' + m.note : ''}</small>
-    </Paper>)}
+    </Paper>; })}
     <Typography fontWeight={800} sx={{ fontSize: 17 }}>📥 Kya thi aavyo (Purchase) — {d.buys.length}</Typography>
     {!d.buys.length && <Alert severity="info">Haju koi purchase nathi.</Alert>}
     {d.buys.map((b, i) => <Paper key={i} variant="outlined" onClick={() => viewBill(b.id)} sx={{ p: 1, cursor: 'pointer', '&:hover': { bgcolor: '#f1f5f9' } }}>
