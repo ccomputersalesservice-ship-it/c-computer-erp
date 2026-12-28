@@ -43,7 +43,7 @@ const exportSvcCustomers = () => work(async () => {
   toast('✅ ' + rows.length + ' customer ni file download thay chhe (Excel ma khulse)', 'ok');
 });
 /* scan the barcode on the job sticker -> open that job */
-const scanJob = () => openScanner(code => work(async () => {
+export const scanJob = () => openScanner(code => work(async () => {
   const c = String(code || '').trim().toUpperCase();
   const r = await api('crm.jobs', { q: c, status: '', page: 1, size: 10 }, { loader: false });
   const hit = ((r && r.rows) || []).find(j => String(j.sid || '').toUpperCase() === c) || (((r && r.rows) || []).length === 1 ? r.rows[0] : null);
@@ -113,7 +113,7 @@ function jobSticker(j) {
     }}>Print</Button></>
   });
 }
-async function openJob(id) {
+export async function openJob(id) {
   let j; try { j = await api('crm.job', { id }, { loader: true }); } catch (e) { return toast(e.message, 'bad'); }
   const adm = isAdmin(), due = adm ? Math.max(0, (j.total || 0) - (j.paid || 0)) : 0;
   const v = { status: svNext(j.status), rd: '', w: '', say: '', est: '', bill: '', pay: '', mode: '', dto: j.name }, _rid = rid();
