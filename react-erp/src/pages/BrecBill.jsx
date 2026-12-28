@@ -8,6 +8,9 @@ import { openDialog, barcodeFromImage } from '../lib/ui.jsx';
 import { printInvoice } from '../docs/invoice.jsx';
 
 const SKIP = /^(challan|hisab bill)$/i;
+/* brand guessed from the part / model words (used when the photo is missing or AI gave no brand) */
+const BRANDS = [[/\bevm\b/i, 'EVM'], [/zebr\w*/i, 'Zebronics'], [/\bintel\b/i, 'Intel'], [/\bamd\b|\bryzen\b/i, 'AMD'], [/gigabyte/i, 'Gigabyte'], [/\basus\b/i, 'Asus'], [/\bmsi\b/i, 'MSI'], [/asrock/i, 'ASRock'], [/biostar/i, 'Biostar'], [/crucial/i, 'Crucial'], [/kingston/i, 'Kingston'], [/adata/i, 'Adata'], [/corsair/i, 'Corsair'], [/samsung/i, 'Samsung'], [/hynix/i, 'Hynix'], [/transcend/i, 'Transcend'], [/\bwd\b|western ?digital/i, 'WD'], [/seagate/i, 'Seagate'], [/toshiba/i, 'Toshiba'], [/cooler ?master/i, 'Cooler Master'], [/ant ?esports/i, 'Ant Esports'], [/\bcircle\b/i, 'Circle'], [/frontech/i, 'Frontech'], [/foxin/i, 'Foxin'], [/logitech/i, 'Logitech'], [/\bhp\b/i, 'HP'], [/\bdell\b/i, 'Dell'], [/lenovo/i, 'Lenovo'], [/\bacer\b/i, 'Acer'], [/\blg\b/i, 'LG'], [/benq/i, 'BenQ'], [/philips/i, 'Philips'], [/apple/i, 'Apple'], [/u-?port|ultraport/i, 'UPORT'], [/lapcare/i, 'Lapcare'], [/irvine/i, 'IRVINE']];
+const guessBrand = (...t) => { const x = t.filter(Boolean).join(' '); for (const [re, n] of BRANDS) if (re.test(x)) return n; return ''; };
 const wait = ms => new Promise(z => setTimeout(z, ms));
 async function aiRead(partId) {
   for (let t = 0; t < 3; t++) {
@@ -34,7 +37,7 @@ export function openBrecBill(b) {
   /* one line per active part; if a part has no photo, use the photo of its old (replaced) part with the same name */
   const rows = b.parts.filter(x => !SKIP.test(String(x.part || '').trim())).map(x => {
     const old = !x.thumb ? (b.history || []).filter(h => h.part === x.part && h.thumb).pop() : null;
-    return { part: x.part, brand: x.brand || '', model: x.spec || '', serial: String(x.serial || '').toUpperCase(), price: '', photoId: x.thumb ? x.partId : old ? old.partId : '', thumb: x.thumb || (old && old.thumb) || '', state: 'wait', msg: '' };
+    return { part: x.part, brand: x.brand || guessBrand(x.part, x.spec), model: x.spec || '', serial: String(x.serial || '').toUpperCase(), price: '', photoId: x.thumb ? x.partId : old ? old.partId : '', thumb: x.thumb || (old && old.thumb) || '', state: 'wait', msg: '' };
   });
   let rerender = () => { }, total = '';
   const Body = () => {
@@ -58,6 +61,7 @@ export function openBrecBill(b) {
             r.state = 'read'; r.msg = ''; rerender();
             try { const full = await api('brec.photo', { partId: r.photoId }, { loader: false }); const code = await barcodeFromImage(full); if (code) { r.serial = code.toUpperCase(); r.msg = ''; } else r.msg = 'Serial na vanchayo - check karo'; } catch (e) { r.msg = 'Serial na vanchayo - check karo'; }
           }
+          if (!r.brand) r.brand = guessBrand(r.part, r.model);
           r.state = 'done'; rerender();
         }
       };
