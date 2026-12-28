@@ -80,6 +80,17 @@ function useStockLocal(f) {
   useEffect(() => { const t = setInterval(() => { if (!document.hidden && STK.rows && Date.now() - STK.at >= 180000) stkLoad().then(() => setN(x => x + 1)).catch(() => { }); }, 60000); return () => clearInterval(t); }, []);
   return [STK.rows && STK.w === lastWriteAt() ? stkFilter(STK.rows, f) : null];
 }
+function StockValueCard() {
+  const [c, setC] = useState(S.dash && S.dash.cards ? S.dash.cards : null), [show, setShow] = useState(false);
+  useEffect(() => { let on = true; api('dash', { period: 'month' }, { loader: false }).then(x => { if (on && x && x.cards) { S.dash = x; setC(x.cards); } }).catch(() => { }); return () => { on = false; }; }, []);
+  const inr = v => '₹' + Math.round(+v || 0).toLocaleString('en-IN');
+  return <Box sx={{ mb: 2, p: 2, bgcolor: '#fff', borderRadius: 3, border: '1px solid #e5e7eb', display: 'flex', alignItems: 'center', gap: 2, flexWrap: 'wrap' }}>
+    <Box sx={{ flex: 1, minWidth: 200 }}><Typography variant="caption" color="text.secondary">💰 Total Stock Value (kharid bhav pramane)</Typography>
+      <Typography variant="h4" fontWeight={800}>{!c ? '…' : show ? inr(c.stockValue) : '₹ ••••••'}</Typography></Box>
+    {c && <Box><Typography variant="caption">{nf(c.stockUnits)} nang · {nf(c.products)} product</Typography>{c.noCost ? <Typography variant="caption" display="block" sx={{ color: '#b45309' }}>{nf(c.noCost)} product ma kharid bhav nathi (ginti ma nathi)</Typography> : null}</Box>}
+    <Button variant="contained" size="small" onClick={() => setShow(!show)}>{show ? 'Hide' : 'Show'}</Button>
+  </Box>;
+}
 function StockTab() {
   const [f, set] = useFilter(sf);
   const [r] = useStockLocal(f);
@@ -91,6 +102,7 @@ function StockTab() {
       <Select value={f.category} displayEmpty onChange={e => set('category', e.target.value)} sx={{ minWidth: 150, bgcolor: '#fff' }}>{catItems(true)}</Select>
       <FormControlLabel control={<Checkbox checked={f.low} onChange={e => set('low', e.target.checked)} />} label={LT('lowstock')} />
     </Stack>
+    {isAdmin() && <StockValueCard />}
     {!r ? <Skel /> : <>
       <Grid cols={4} sx={{ mb: 2 }}>{[['physical', r.totals.physical], ['available', r.totals.available], ['reserved', r.totals.reserved], ['damaged', r.totals.damaged]].map(x => <Stat key={x[0]} label={LI(x[0])} value={nf(x[1])} />)}</Grid>
       <DataTable rows={r.rows} onRow={x => stockDetail(x.ProductID)} cols={[
