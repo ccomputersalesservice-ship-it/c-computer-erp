@@ -22,10 +22,10 @@ function invHsn(pid) {
 /* ask first: GST invoice or Without GST. openWin=true opens the print tab right inside the click (so the browser does not block it) */
 export function askGst(openWin, noPay) {
   return new Promise(res => {
-    const pm = { Cash: false, UPI: false };
+    const pm = { Cash: false, UPI: false }; let gstOn = true; try { gstOn = localStorage.getItem('ccBillGst') !== '0'; } catch (e) {}
     const pick = g => { const win = openWin ? (() => { try { return window.open('', '_blank'); } catch (e) { return null; } })() : null; d.close(); res({ g, win, pay: Object.keys(pm).filter(k => pm[k]).join(' + ') }); };
-    const Body = () => { const [, f] = React.useState(0); return <div style={{ margin: '8px 0' }}>{!noPay && <><b>Payment kevi rite?</b><div style={{ margin: '8px 0 14px' }}>{Object.keys(pm).map(k => <label key={k} style={{ marginRight: 22, fontSize: 18, cursor: 'pointer' }}><input type="checkbox" checked={pm[k]} onChange={() => { pm[k] = !pm[k]; f(x => x + 1); }} style={{ width: 20, height: 20, marginRight: 6 }} />{k}</label>)}</div></>}<b>Bill kevu joiye?</b></div>; };
-    const d = openDialog('Bill banavo', () => <Body />, { maxWidth: 'xs', sticky: true, actions: () => <><Button color="inherit" onClick={() => { d.close(); res(null); }}>Cancel</Button><Button variant="outlined" onClick={() => pick(0)}>Without GST</Button><Button variant="contained" onClick={() => pick(1)}>GST Invoice</Button></> });
+    const Body = () => { const [, f] = React.useState(0); return <div style={{ margin: '8px 0' }}>{!noPay && <><b>Payment kevi rite?</b><div style={{ margin: '8px 0 14px' }}>{Object.keys(pm).map(k => <label key={k} style={{ marginRight: 22, fontSize: 18, cursor: 'pointer' }}><input type="checkbox" checked={pm[k]} onChange={() => { pm[k] = !pm[k]; f(x => x + 1); }} style={{ width: 20, height: 20, marginRight: 6 }} />{k}</label>)}</div></>}<label style={{ fontSize: 18, cursor: 'pointer' }}><input type="checkbox" checked={gstOn} onChange={() => { gstOn = !gstOn; f(x => x + 1); }} style={{ width: 20, height: 20, marginRight: 6 }} />GST Invoice (tick na hoy to Without GST)</label></div>; };
+    const d = openDialog('Bill banavo', () => <Body />, { maxWidth: 'xs', sticky: true, actions: () => <><Button color="inherit" onClick={() => { d.close(); res(null); }}>Cancel</Button><Button variant="contained" size="large" onClick={() => { try { localStorage.setItem('ccBillGst', gstOn ? '1' : '0'); } catch (e) {} pick(gstOn ? 1 : 0); }}>✅ Bill banavo</Button></> });
   });
 }
 export function invoiceHtml(o, g, payOv) {
