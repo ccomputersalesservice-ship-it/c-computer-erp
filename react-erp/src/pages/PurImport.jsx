@@ -186,6 +186,7 @@ function LineCard({ l, red, re }) {
       <Button size="small" onClick={async () => phSave(await pickFile(true))}>📷 Camera</Button><Button size="small" onClick={async () => phSave(await pickFile(false))}>🖼 Gallery</Button>
       <Button size="small" href={`https://www.google.com/search?tbm=isch&q=${encodeURIComponent(l.desc)}`} target="ccgimg" rel="noopener">🔍 Google</Button><Button size="small" onClick={() => paste(phSave)}>📋 Paste</Button>
       <Box data-pz="1" tabIndex={0} contentEditable suppressContentEditableWarning onInput={e => { e.currentTarget.innerText = ''; }} sx={{ flexBasis: '100%', border: '2px dashed #f59e0b', borderRadius: 1, p: 1, textAlign: 'center', fontSize: 13, color: '#92400e', cursor: 'text', outline: 'none', '&:focus': { bgcolor: '#fef3c7', borderColor: '#d97706' } }}>📋 Ahi click karo, pachi Ctrl+V (mobile: lamba dabavi Paste) dabavo - photo aapo-aap aavi jase</Box></Stack>
+    {l.serHit && <Alert severity="warning" sx={{ mt: 1 }}><b>Aa serial ERP ma pehla thi chhe</b> (Purchase ma duplicate na karo): {l.serHit}</Alert>}
     <Button size="small" sx={{ mt: 1, mr: 1 }} onClick={() => { const have = piSplit(l._ser), need = Math.max(0, Math.floor(+l.qty || 0) - have.length); if (!need) return toast('Serial pehla thi puri chhe.', 'ok'); set('_ser', have.concat(makeOwnSerials(need, have)).join('\n')); toast(need + ' serial banavya. Save pachhi sticker print karo.', 'ok'); }}>🔢 Serial banavo (potana)</Button>
     <Button size="small" sx={{ mt: 1 }} onClick={() => openScanner(c => { const cur = String(l._ser || '').trim(); set('_ser', (cur ? cur + '\n' : '') + c); toast('Serial umeryo: ' + c, 'ok'); }, 'Scan serial / barcode')}>📷 Serial scan karo</Button>
     <TextField fullWidth multiline minRows={2} color="warning" focused sx={{ mt: 1, '& textarea': { fontFamily: 'monospace', fontWeight: 700, fontSize: 16, letterSpacing: 1 }, bgcolor: '#fffbeb' }} helperText={`Serial: ${serList(l).length} / Qty ${l.qty}  ·  bill sathe akshar-akshar match karo (0 ane O, 1 ane I dhyan thi)`} label={<>🔑 SERIAL NUMBERS (one per line){l.serialCand && l.serialCand.length ? <span style={{ color: '#b45309' }}> ⚠ read from bill - please confirm</span> : null}</>} value={l._ser} onChange={e => set('_ser', e.target.value.toUpperCase())} inputProps={{ style: { textTransform: 'uppercase' } }} />
@@ -209,6 +210,18 @@ function piMapGet() { try { return JSON.parse(localStorage.getItem(PMK) || '{}')
 function piMapSave(d) { try { const m = piMapGet(); d.lines.forEach(l => { if (l.productId && l.desc) m[pmKey(d, l.desc)] = { id: l.productId, n: String(l.pname || l.productId).replace(/ \((suggested - confirm|chhelle bill mujab)\)$/, ''), c: l.pcat || '' }; }); localStorage.setItem(PMK, JSON.stringify(m)); } catch (e) { } }
 async function piSuggest(d, i, re) {   // suggestion only - owner must confirm
   const l = d.lines[i], mm = piMapGet()[pmKey(d, l.desc)];
+  /* serial already in ERP -> that serial's product wins, whatever the bill calls it */
+  try {
+    const codes = String(l._ser || '').toUpperCase().split(/[\s,;]+/).filter(x => x.length >= 6).slice(0, 6), hit = {};
+    await Promise.all(codes.map(async c => { try { const r = await api('scan', { code: c }, { loader: false }); if (r && r.kind === 'ITEM' && r.item && r.item.productId) hit[c] = r.item; } catch (e) { } }));
+    const its = Object.keys(hit).map(c => ({ c, it: hit[c] }));
+    if (its.length) {
+      const cnt = {}; its.forEach(x => { cnt[x.it.productId] = (cnt[x.it.productId] || 0) + 1; });
+      const pid = Object.keys(cnt).sort((a, b) => cnt[b] - cnt[a])[0], first = its.find(x => x.it.productId === pid).it;
+      l.productId = pid; l.pname = (first.productName || pid) + ' (serial thi malyu)'; l.pcat = l.pcat || ''; l.serHit = its.map(x => x.c + ' → ' + (x.it.purchaseId ? x.it.purchaseId + ', ' : '') + (x.it.status || 'ERP ma pehla thi')).join(' | ');
+      re(); return;
+    }
+  } catch (e) { }
   if (mm && mm.id) { l.productId = mm.id; l.pname = mm.n + ' (chhelle bill mujab)'; l.pcat = mm.c; re(); return; }
   const tok = l.desc.replace(/[^A-Za-z0-9 ]/g, ' ').split(/\s+/).filter(t => t.length > 1 && !/^(nos|pcs|ssd|hdd)$/i.test(t));
   for (const q of [tok.slice(0, 4).join(' '), tok.slice(1, 4).join(' '), tok.slice(0, 2).join(' ')]) {
