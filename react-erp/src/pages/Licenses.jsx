@@ -1,7 +1,7 @@
-/* ===== License Keys (admin only): customer-wise software licenses, keys, expiry, PC details ===== */
+/* ===== License Keys (29 Dec: logged-in staff can see; add/edit/delete admin only): customer-wise software licenses, keys, expiry, PC details ===== */
 import React, { useEffect, useMemo, useState } from 'react';
 import { Box, Button, Checkbox, FormControlLabel, IconButton, MenuItem, Paper, Stack, Tab, Tabs, TextField, Typography } from '@mui/material';
-import { api, apiFast, rid, toast, work, esc, csvDownload, shrinkImage, pickFile } from '../lib/core.js';
+import { api, apiFast, rid, toast, work, esc, csvDownload, shrinkImage, pickFile, isAdmin } from '../lib/core.js';
 import { openDialog, confirmBox } from '../lib/ui.jsx';
 
 const NAVY = '#0a2a6b', PER = 10, LPK = ['PC Photo', 'Activation Photo'];
@@ -117,7 +117,7 @@ export default function Licenses() {
   return <Box>
     <Stack direction="row" alignItems="center" sx={{ mb: 1.5, px: 2, py: 1.3, borderRadius: 3, color: '#fff', background: 'linear-gradient(100deg,#050f2a,#0a2a6b)' }}>
       <Box sx={{ flex: 1 }}><Typography variant="h6" fontWeight={800}>🔑 License Keys</Typography><Typography variant="caption">Customer Wise License • PC Details • Activation Proof</Typography></Box>
-      <Button variant="contained" sx={{ bgcolor: '#1d6bf3', fontWeight: 800 }} onClick={() => openForm()} disabled={!rows}>+ Add License Key</Button>
+      {isAdmin() && <Button variant="contained" sx={{ bgcolor: '#1d6bf3', fontWeight: 800 }} onClick={() => openForm()} disabled={!rows}>+ Add License Key</Button>}
     </Stack>
     <Box sx={{ display: 'grid', gap: 1.2, gridTemplateColumns: { xs: 'repeat(2,1fr)', md: 'repeat(5,1fr)' }, mb: 1.5 }}>
       {cards.map(([t, v, bg, fg, f]) => <Paper key={t} onClick={() => { setSt(f); setPg(1); }} sx={{ p: 1.5, textAlign: 'center', cursor: 'pointer', bgcolor: bg, borderRadius: 3, border: st === f && f ? '2px solid ' + fg : '2px solid transparent' }}><Typography variant="body2" fontWeight={700} sx={{ color: '#334155' }}>{t}</Typography><Typography variant="h4" fontWeight={900} sx={{ color: fg }}>{v}</Typography></Paper>)}
@@ -134,7 +134,7 @@ export default function Licenses() {
             <thead><tr><th>#</th><th>Customer</th><th>Mobile</th><th>Software</th><th>License Key</th><th>Expiry</th><th>Status</th><th>Action</th></tr></thead>
             <tbody>{page.map((r, i) => <tr key={r.id} onClick={() => { setSel(r.id); setTab(0); }} style={cur1 && cur1.id === r.id ? { background: '#eaf1ff' } : undefined}>
               <td>{(cur - 1) * PER + i + 1}</td><td><b style={{ color: '#1d4ed8' }}>{r.customer}</b></td><td><b>{r.mobile}</b></td><td><b>{r.software}</b></td><td style={{ fontFamily: 'monospace', fontSize: 12.5 }}>{short(r.key)}</td><td>{r.noExpiry ? 'Lifetime' : dmy(r.expiry)}</td><td><Pill s={stOf(r)} /></td>
-              <td style={{ whiteSpace: 'nowrap' }} onClick={e => e.stopPropagation()}><IconButton size="small" onClick={() => openView(r)}>👁</IconButton><IconButton size="small" onClick={() => openForm(r)}>✏️</IconButton><IconButton size="small" onClick={() => del(r)}>🗑</IconButton></td></tr>)}</tbody></Box></Box>}
+              <td style={{ whiteSpace: 'nowrap' }} onClick={e => e.stopPropagation()}><IconButton size="small" onClick={() => openView(r)}>👁</IconButton>{isAdmin() && <><IconButton size="small" onClick={() => openForm(r)}>✏️</IconButton><IconButton size="small" onClick={() => del(r)}>🗑</IconButton></>}</td></tr>)}</tbody></Box></Box>}
         <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ mt: 1.5 }}><Typography variant="body2">Showing {list.length ? (cur - 1) * PER + 1 : 0} to {Math.min(cur * PER, list.length)} of {list.length} records</Typography>
           <Stack direction="row" gap={.5}><Button size="small" disabled={cur <= 1} onClick={() => setPg(cur - 1)}>«</Button><Typography sx={{ alignSelf: 'center', fontWeight: 800 }}>{cur} / {pages}</Typography><Button size="small" disabled={cur >= pages} onClick={() => setPg(cur + 1)}>»</Button></Stack></Stack>
       </Paper>
@@ -144,7 +144,7 @@ export default function Licenses() {
           <Stack direction="row" gap={2} sx={{ mb: 1 }}><Box sx={{ flex: 1 }}><Typography variant="caption" color="text.secondary">Customer Name</Typography><Typography fontWeight={800}>{cur1.customer}</Typography></Box><Box><Typography variant="caption" color="text.secondary">Mobile No.</Typography><Typography fontWeight={800}>{cur1.mobile}</Typography></Box></Stack>
           <Stack direction="row" gap={2} flexWrap="wrap" sx={{ mb: 1 }}>{[['PC / Device', cur1.pc], ['Serial Number', cur1.serial], ['System Type', cur1.sys]].map(([a, b]) => <Box key={a} sx={{ flex: '1 1 90px' }}><Typography variant="caption" color="text.secondary">{a}</Typography><Typography fontWeight={700} sx={{ fontSize: 13.5 }}>{b || '—'}</Typography></Box>)}</Stack>
           <Tabs value={tab} onChange={(e, x) => setTab(x)} variant="fullWidth" sx={{ mb: 1 }}><Tab label={'License Keys (' + custRows.length + ')'} sx={{ fontWeight: 800, fontSize: 12.5 }} /><Tab label="PC Details" sx={{ fontWeight: 800, fontSize: 12.5 }} /><Tab label="Photos" sx={{ fontWeight: 800, fontSize: 12.5 }} /></Tabs>
-          {tab === 0 && <Box><Stack direction="row" alignItems="center" sx={{ mb: .5 }}><Typography fontWeight={800} sx={{ flex: 1 }}>License Key Records ({custRows.length})</Typography><Button size="small" variant="contained" onClick={() => openForm(null, { customer: cur1.customer, mobile: cur1.mobile, pc: cur1.pc, serial: cur1.serial, sys: cur1.sys })}>+ Add Key</Button></Stack>
+          {tab === 0 && <Box><Stack direction="row" alignItems="center" sx={{ mb: .5 }}><Typography fontWeight={800} sx={{ flex: 1 }}>License Key Records ({custRows.length})</Typography>{isAdmin() && <Button size="small" variant="contained" onClick={() => openForm(null, { customer: cur1.customer, mobile: cur1.mobile, pc: cur1.pc, serial: cur1.serial, sys: cur1.sys })}>+ Add Key</Button>}</Stack>
             {custRows.map((r, i) => <Stack key={r.id} direction="row" gap={1} alignItems="center" onClick={() => openView(r)} sx={{ py: .8, borderBottom: '1px solid #e5eaf5', cursor: 'pointer' }}><Typography sx={{ width: 18 }}>{i + 1}</Typography><Box sx={{ flex: 1, minWidth: 0 }}><Typography fontWeight={700} sx={{ fontSize: 13.5 }}>{r.software}</Typography><Typography sx={{ fontFamily: 'monospace', fontSize: 12, wordBreak: 'break-all' }}>{r.key || '—'}</Typography></Box><Box sx={{ textAlign: 'right' }}><Typography sx={{ fontSize: 12 }}>{r.noExpiry ? 'Lifetime' : dmy(r.expiry)}</Typography><Pill s={stOf(r)} /></Box></Stack>)}</Box>}
           {tab === 1 && <Stack gap={.5}>{[['PC / Device', cur1.pc], ['Serial', cur1.serial], ['System', cur1.sys], ['Notes', cur1.notes]].map(([a, b]) => <Typography key={a} sx={{ fontSize: 13.5 }}><b>{a}:</b> {b || '—'}</Typography>)}</Stack>}
           {tab === 2 && <LicPhotos id={cur1.id} />}
