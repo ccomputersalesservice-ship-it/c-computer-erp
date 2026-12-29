@@ -11,6 +11,7 @@ import { go, refresh } from '../lib/nav.js';
 import { pickFiles } from './Purchase.jsx';
 import { hisabParse } from '../lib/hisab.js';
 import { piPdfPages } from '../docs/pdfparse.js';
+import { openBrec } from './BuildRec.jsx';
 import { printInvoice, invoiceHtml, docPdfWa, askGst, driveBill, markBill } from '../docs/invoice.jsx';
 
 export const of_ = { q: '', status: '', page: 1 };
@@ -35,6 +36,22 @@ async function delOrder(o) {
     toast(o.orderId + ' delete thayo', 'ok'); S.thumbs = {}; refresh();
   });
 }
+/* search found no bill: show matching Build Records (read only) */
+function BrecHits({ q }) {
+  const [h, setH] = useState([]);
+  useEffect(() => {
+    let on = true; setH([]); const v = String(q || '').trim();
+    if (v.replace(/\s+/g, '').length < 3) return;
+    api('brec.find', { q: v }, { loader: false }).then(b => {
+      if (!on || !Array.isArray(b)) return;
+      const seen = {}; setH(b.filter(x => x.recId && !seen[x.recId] && (seen[x.recId] = 1)).slice(0, 10));
+    }, () => { });
+    return () => { on = false; };
+  }, [q]);
+  if (!h.length) return null;
+  return <Alert severity="warning" sx={{ mb: 2 }}><b>Aa shodh thi Sales bill malyu nathi. Build Record ma chhe:</b>
+    <Stack gap={.8} sx={{ mt: 1 }} alignItems="flex-start">{h.map(x => <Button key={x.recId} size="small" variant="outlined" color="inherit" onClick={() => work(() => openBrec(x.recId))}>{x.recId} · {x.customer || '-'}{x.mobile ? ' · ' + x.mobile : ''}{x.date ? ' · ' + String(x.date).slice(0, 10) : ''}{x.status === 'Cancelled' ? ' · Cancelled' : ''}</Button>)}</Stack></Alert>;
+}
 function SalesList() {
   const [f, set] = useFilter(of_);
   const [r] = useList('ord.list', f);
@@ -50,6 +67,7 @@ function SalesList() {
       <TextField placeholder={`${LT('name')} / ${LT('mobile')} / Order / Serial`} defaultValue={f.q} onChange={e => q(e.target.value)} onKeyDown={e => { if (e.key !== 'Enter') return; e.preventDefault(); const v = e.target.value.trim(); goOne.current = true; if (v === String(f.q || '').trim()) { if (r && r.rows.length === 1) openOrder(r.rows[0].orderId); } else set('q', v); e.target.select(); }} sx={{ flex: 1, minWidth: 200, bgcolor: '#fff' }} />
       <Select value={f.status} displayEmpty onChange={e => set('status', e.target.value)} sx={{ minWidth: 150, bgcolor: '#fff' }}><MenuItem value="">{LT('all')}</MenuItem>{ORD_ST.map(s => <MenuItem key={s} value={s}>{s}</MenuItem>)}</Select>
     </Stack>
+    {r && !r.rows.length && !f.status && <BrecHits q={f.q} />}
     {!r ? <Skel /> : <><DataTable rows={r.rows} empty="No orders found" onRow={o => openOrder(o.orderId)} cols={[
       { h: '', k: o => <Thumb id={o.productIds[0]} /> }, { h: 'Order ID', k: o => <><b>{o.orderId}</b><br /><small>{dtm(o.date, o.at)}</small></> },
       { h: LT('customers'), k: o => <>{o.customer}<br /><small>{o.mobile}</small></> }, { h: LT('products'), k: o => <>{o.first}{o.items > 1 && <Chip size="small" clickable label={'+' + (o.items - 1) + ' badha jovo'} onClick={e => allNames(e, o)} sx={{ ml: .8, fontWeight: 700 }} />}</> },
