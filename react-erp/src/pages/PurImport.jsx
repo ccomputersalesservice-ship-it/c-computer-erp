@@ -80,7 +80,7 @@ export function openImport() {
 /* ---------- review one invoice ---------- */
 function piReview(PI) {
   const d = PI.drafts[PI.i];
-  d.lines.forEach(l => { l._ser = String(l._ser !== undefined ? l._ser : (l.serial || '')).toUpperCase(); });
+  d.lines.forEach(l => { l._ser = String(l._ser !== undefined ? l._ser : (l.serial || '')).toUpperCase(); if (l.productId && / \((suggested - confirm|chhelle bill mujab)\)$/.test(String(l.pname || ''))) l.sugg = 1; });
   const st = { recv: true, red: false, redraw: () => { }, save: null };
   const saveDraft = async quiet => {
     /* 29 Dec: wait for a save still running (so the first save's new id is used), then send a NEW request id each time. The old code reused one id for 10 min, so the server answered from memory and later changes were not saved. */
@@ -96,11 +96,12 @@ function piReview(PI) {
       <Button color="error" variant="contained" onClick={() => work(async () => { const r = await promptBox('Reason for rejecting?', 'Reason'); if (!r) return; await saveDraft(true); await api('purimp.reject', { id: PI.id, reason: r }); toast('Rejected', 'ok'); try { localStorage.removeItem('ccPiOpen'); } catch (e) { } close(); if (S.route === 'purchase') refresh(); })}>Reject</Button>
       <Button onClick={() => work(async () => { await saveDraft(false); try { localStorage.removeItem('ccPiOpen'); } catch (e) { } close(); piBadge(); })}>Save for later</Button>
       <Button variant="contained" color="success" onClick={() => work(async () => {
-        const need = d.lines.filter(l => !l.productId);
+        const need = d.lines.filter(l => !l.productId), unsure = d.lines.filter(l => l.productId && l.sugg);
         const si = serIssues(d);
         if (si.length) { st.red = true; st.redraw(); throw new Error('Serial ma bhul: ' + si.slice(0, 3).join(' | ') + (si.length > 3 ? ' ...' : '')); }
         if (d.lines.some(l => serList(l).length) && !st.serOk) throw new Error('Pehla niche "Serial bill sathe match karyu" ma tick karo.');
         if (need.length) { st.red = true; st.redraw(); throw new Error('Choose a product (Choose or + New) for the red lines (' + need.length + ' left).'); }
+        if (unsure.length) { st.red = true; st.redraw(); throw new Error('Laal line ma product andaj thi aavyu che. "✓ Haa, aa j product" ke "Change" dabavo (' + unsure.length + ' baki).'); }
         { const dd = await findDupBill(d.vendor, d.invoiceNo); if (dd) throw new Error(dupText(dd)); }
         { const gt = +d.grandTotal || 0, sub = +d.subtotal || 0, tx = (+d.sgst || 0) + (+d.cgst || 0) + (+d.igst || 0), sum = d.lines.reduce((x, l) => x + (+l.qty || 0) * (+l.rate || 0), 0), tol = Math.max(5, gt * 0.005);
           if (gt > 0 && ![Math.abs(sum - gt), Math.abs(sum - sub), Math.abs(sum + tx - gt), Math.abs(sum * 1.18 - gt)].some(x => x <= tol)) {
@@ -147,7 +148,7 @@ function Review({ d, st, PI }) {
     {d.warnings.map((w, i) => <Alert key={i} severity={/^(Photo bill|Aa bill no format)/.test(w) ? "warning" : "error"}>⚠ {w}</Alert>)}
     <Stack direction={{ xs: 'column', sm: 'row' }} gap={2}><TextField fullWidth label="Vendor *" value={d.vendor} onChange={e => H('vendor', e.target.value)} /><TextField fullWidth label="Invoice No *" value={d.invoiceNo} onChange={e => H('invoiceNo', e.target.value)} /><TextField fullWidth type="date" label="Date *" InputLabelProps={{ shrink: true }} value={d.invoiceDate} onChange={e => H('invoiceDate', e.target.value)} /></Stack>
     <Chip sx={{ height: 'auto', '& .MuiChip-label': { whiteSpace: 'normal', py: .5 } }} label={<>Vendor GSTIN: {d.gstin || '-'} · Terms: {d.terms || '-'} · Order: {d.orderNo || '-'} · Grand Total: {d.grandTotal ? inr(d.grandTotal) : '-'} <i>(Previous Balance is NOT counted)</i></>} />
-    {d.lines.map((l, i) => <LineCard key={i} l={l} red={st.red && !l.productId} re={re} />)}
+    {d.lines.map((l, i) => <LineCard key={i} l={l} red={st.red && (!l.productId || l.sugg)} re={re} />)}
     {serIssues(d).map((w, i) => <Alert key={'s' + i} severity="error" sx={{ fontWeight: 700 }}>🔑 {w}</Alert>)}
     <FormControlLabel sx={{ bgcolor: '#fef3c7', borderRadius: 2, pr: 1 }} control={<Checkbox color="warning" onChange={e => { st.serOk = e.target.checked; }} />} label={<b>Me badha serial number bill sathe akshar-akshar match karya chhe</b>} />
     <FormControlLabel control={<Checkbox defaultChecked onChange={e => { st.recv = e.target.checked; }} />} label="Goods are in my shop now (add to stock)" />
@@ -181,9 +182,9 @@ function LineCard({ l, red, re }) {
     <b>{l.productId ? String(l.pname || l.desc).replace(/ \((suggested - confirm|chhelle bill mujab)\)$/, '') : l.desc}</b>{l.productId && l.pcat && <Chip size="small" color="primary" variant="outlined" label={l.pcat} sx={{ ml: 1 }} />}{l.productId && <small style={{ color: '#6b7280' }}> &nbsp;(bill ma: {l.desc})</small>}<br /><Chip size="small" label={`HSN ${l.hsn || '-'} · GST ${l.gst ? l.gst + '%' : '-'}`} />
     {lp && Math.abs(diff) >= 0.1 && <Alert severity="warning" sx={{ mt: 1, fontWeight: 700 }}>⚠ Bhav ma moto farak: chhelli vaar {inr(lp.price)} ma lidhu hatu ({lp.id}), aa bill ma {inr(+l.rate)} - {Math.round(Math.abs(diff) * 100)}% {diff > 0 ? 'vadhare' : 'ochhu'}. Bill barabar chhe ke nahi jovo.</Alert>}
     <Stack direction={{ xs: 'column', sm: 'row' }} gap={1.5} sx={{ mt: 1 }}><TextField type="number" label="Qty" value={l.qty} onChange={e => set('qty', +e.target.value || 0)} /><TextField type="number" label="Price each (without GST)" inputProps={{ step: 0.01 }} value={l.rate} onChange={e => set('rate', +e.target.value || 0)} /></Stack>
-    <Stack direction="row" alignItems="center" gap={1} sx={{ mt: 1 }}><Typography sx={{ flex: 1 }}>Product in my stock *: {l.productId ? <>✓ <b>{l.pname || l.productId}</b></> : <i>not chosen</i>}</Typography>
+    <Stack direction="row" alignItems="center" gap={1} sx={{ mt: 1 }}><Typography sx={{ flex: 1 }}>Product in my stock *: {l.productId ? (l.sugg ? <span style={{ color: '#b45309' }}>⚠ <b>{String(l.pname || l.productId).replace(/ \((suggested - confirm|chhelle bill mujab)\)$/, '')}</b> (andaj che, tapaso)</span> : <>✓ <b>{l.pname || l.productId}</b></>) : <i>not chosen</i>}</Typography>
       {l.productId && (isAdmin() || isAcct() || /nakul/i.test((S.user && S.user.name) || '')) && <Button size="small" variant="outlined" onClick={async () => { const cur = String(l.pname || '').replace(/ \(suggested - confirm\)$/, ''); const nm = await promptBox('Product nu navu naam', 'Name', cur); if (!nm || nm.trim() === cur) return; work(async () => { const r = await api('prod.rename', { productId: l.productId, name: nm }, { rid: rid() }); l.pname = r.name; toast('Naam badlayu', 'ok'); re(); }); }}>✏️ Name</Button>}
-      <Button size="small" variant="contained" onClick={() => piPick(l, re)}>{l.productId ? 'Change' : 'Choose'}</Button><Button size="small" variant="outlined" onClick={() => piNew(l, re)}>+ New</Button></Stack>
+      {l.productId && l.sugg ? <Button size="small" variant="contained" color="success" onClick={() => { l.sugg = 0; l.pname = String(l.pname || '').replace(/ \((suggested - confirm|chhelle bill mujab)\)$/, ''); re(); }}>✓ Haa, aa j product</Button> : null}<Button size="small" variant="contained" onClick={() => piPick(l, re)}>{l.productId ? 'Change' : 'Choose'}</Button><Button size="small" variant="outlined" onClick={() => piNew(l, re)}>+ New</Button></Stack>
     <Stack direction="row" gap={1} alignItems="center" flexWrap="wrap" sx={{ my: 1, p: noPh || !l.productId ? 1 : 0, borderRadius: 1, bgcolor: noPh || !l.productId ? '#fffbeb' : undefined }}><small style={{ flex: 1, fontWeight: noPh ? 700 : 400 }}>{l._ph ? (l._old ? '✅ Aa product ma photo chhe' : '✅ Photo umeryo') : l._pend ? '✅ Photo taiyar (product choose karo etle save)' : '📷 Photo nathi - photo umero:'}{(l._pendU || l._upU || (l.productId && S.thumbs[l.productId])) && <img src={l._pendU || l._upU || S.thumbs[l.productId]} alt="" onClick={ev => window.open(ev.currentTarget.src, '_blank')} style={{ height: 72, width: 72, objectFit: 'contain', marginLeft: 8, borderRadius: 8, border: '1px solid #e5e7eb', background: '#fff', verticalAlign: 'middle', cursor: 'zoom-in' }} />}</small>
       <Button size="small" onClick={async () => phSave(await pickFile(true))}>📷 Camera</Button><Button size="small" onClick={async () => phSave(await pickFile(false))}>🖼 Gallery</Button>
       <Button size="small" href={`https://www.google.com/search?tbm=isch&q=${encodeURIComponent(l.desc)}`} target="ccgimg" rel="noopener">🔍 Google</Button><Button size="small" onClick={() => paste(phSave)}>📋 Paste</Button>
@@ -224,10 +225,10 @@ async function piSuggest(d, i, re) {   // suggestion only - owner must confirm
       re(); return;
     }
   } catch (e) { }
-  if (mm && mm.id) { l.productId = mm.id; l.pname = mm.n + ' (chhelle bill mujab)'; l.pcat = mm.c; re(); return; }
+  if (mm && mm.id) { l.productId = mm.id; l.pname = mm.n + ' (chhelle bill mujab)'; l.pcat = mm.c; l.sugg = 1; re(); return; }
   const tok = l.desc.replace(/[^A-Za-z0-9 ]/g, ' ').split(/\s+/).filter(t => t.length > 1 && !/^(nos|pcs|ssd|hdd)$/i.test(t));
   for (const q of [tok.slice(0, 4).join(' '), tok.slice(1, 4).join(' '), tok.slice(0, 2).join(' ')]) {
-    if (!q) continue; try { const r = await api('prod.quick', { q }, { loader: false }); if (r.length === 1 && piModelOk(l.desc, r[0])) { l.productId = r[0].ProductID; l.pname = r[0].Name + ' (suggested - confirm)'; l.pcat = r[0].Category || ''; re(); return; } } catch (e) { }
+    if (!q) continue; try { const r = await api('prod.quick', { q }, { loader: false }); if (r.length === 1 && piModelOk(l.desc, r[0])) { l.productId = r[0].ProductID; l.pname = r[0].Name + ' (suggested - confirm)'; l.pcat = r[0].Category || ''; l.sugg = 1; re(); return; } } catch (e) { }
   }
 }
 function PickBody({ l, onPick }) {
@@ -245,7 +246,7 @@ function PickBody({ l, onPick }) {
     {r === null ? <Skel /> : r.length ? r.map(p => <Paper key={p.ProductID} variant="outlined" sx={{ p: 1.2, cursor: 'pointer' }} onClick={() => onPick(p)}><b>{p.Name}</b>{p.Model && <b style={{ color: '#4b5563' }}> · {p.Model}</b>}<br /><Chip size="small" label={`${p.Brand || ''} ${p.Category} · ${p.TrackingType}`} /></Paper>) : <i>Product nathi malyu. Search ma ek j shabd lakho (jem ke Speaker) athva "+ New" vapro.</i>}</Stack>;
 }
 function piPick(l, re) {
-  const dl = openDialog('Choose product', () => <PickBody l={l} onPick={p => { l.productId = p.ProductID; l.pname = p.Name; l.pcat = p.Category || ''; dl.close(); re(); }} />, { maxWidth: 'sm' });
+  const dl = openDialog('Choose product', () => <PickBody l={l} onPick={p => { l.productId = p.ProductID; l.pname = p.Name; l.pcat = p.Category || ''; l.sugg = 0; dl.close(); re(); }} />, { maxWidth: 'sm' });
 }
 const BR = ['HP', 'Dell', 'Lenovo', 'Acer', 'ASUS', 'Apple', 'MSI', 'LG', 'Samsung', 'Zebronics', 'Logitech', 'Intel', 'AMD', 'Gigabyte', 'Crucial', 'Kingston', 'WD', 'Seagate', 'Consistent', 'EVM', 'TP-Link', 'D-Link', 'Epson', 'Canon', 'Brother', 'Frontech', 'Ant Esports', 'Cosmic Byte', 'iBall', 'Portronics', 'Lapcare', 'Hikvision', 'CP Plus', 'Quantum'];
 function NewBody({ v }) {
@@ -270,7 +271,7 @@ function piNew(l, re) {
     maxWidth: 'sm', actions: close => <><Button color="inherit" onClick={close}>Cancel</Button><Button variant="contained" onClick={() => work(async () => {
       const r = await api('prod.save', { name: v.n, brand: v.b, model: v.m, category: v.c, trackingType: v.t, reorderLevel: 0, sellPrice: 0, costPrice: l.rate });
       if (v.phf === l._pend) { l._pend = null; l._pendU = ''; }
-      l.productId = r.id; l.pname = v.n; l.pcat = v.c || '';
+      l.productId = r.id; l.pname = v.n; l.pcat = v.c || ''; l.sugg = 0;
       if (v.phf) { try { await uploadPhoto(r.id, v.phf); l._ph = 1; } catch (er) { toast('Product banyo, pan photo na chadyo: ' + er.message, 'bad'); } }
       close(); re();
     })}>Create</Button></>
@@ -343,6 +344,6 @@ async function piReread(id, inv) {
 export async function piOpenPending(id) {
   const x = await api('purimp.get', { id }, { loader: true });
   const d = { vendor: x.vendor, gstin: x.gstin, invoiceNo: x.invoiceNo, invoiceDate: x.date, terms: x.terms, orderNo: '', subtotal: x.subtotal, sgst: x.tax, cgst: 0, igst: 0, grandTotal: x.grandTotal, copies: x.copies || 1, warnings: x.note ? [x.note] : [],
-    lines: x.lines.map(l => ({ desc: l.desc, hsn: l.hsn, gst: l.gst, qty: l.qty, rate: l.rate, amount: l.amount, _ser: l.serial, serialCand: [], productId: l.productId, pname: l.productId, _tried: !!l.productId })) };
+    lines: x.lines.map(l => ({ desc: l.desc, hsn: l.hsn, gst: l.gst, qty: l.qty, rate: l.rate, amount: l.amount, _ser: l.serial, serialCand: [], productId: l.productId, pname: l.productId, _tried: !!l.productId, sugg: l.productId ? 1 : 0 })) };
   piReview({ drafts: [d], i: 0, id, firstId: id, hash: '' });
 }

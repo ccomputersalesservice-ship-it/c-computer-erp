@@ -25,22 +25,36 @@ async function hisabPrepBill(bill) {
   if (!bill || !bill.lines || !bill.lines.length) throw new Error('Aa PDF mathi item vanchaya nahi. Hisab no bill PDF j nakho.');
   const { matchLines } = await import('./AiAgents.jsx');
   const rows = await matchLines(bill.lines);
+  /* 29 Dec safe rules: only an exact serial fills a line; a nearly-same serial or a product guessed from the name is shown, never filled in */
   const out = [], miss = [], used = {}, approx = [];
   for (const r of rows) {
     const x = r.m.find(y => y.id === r.pick);
-    if (!x) { miss.push(r.name + ' → ERP ma aa product malyu nahi'); continue; }
+    const qtyProd = x && (x.track === 'QTY' || x.tr === 'QTY');
+    if (!x || (r.byName && !qtyProd) || (r.byName && qtyProd && !r.sure)) {
+      const g = x ? ' (kadach: ' + x.name + ')' : '';
+      (r.near || []).forEach(z => approx.push('Bill: ' + z.code + ' → ERP ma najik nu: ' + (z.item.serial || z.item.itemId) + ' (' + (z.item.productName || '') + ') - alag piece hoy shake, jate tapaso'));
+      miss.push(r.name + ' → ' + (r.serial ? 'bill na serial ' + r.serial + ' ERP stock ma nathi' : 'ERP ma pakku product malyu nahi') + g + ', jate pasand karo');
+      continue;
+    }
     const price = r.rate > 0 ? Math.round(r.rate * 100) / 100 : (x.price || '');
     const all = (r.items || []).filter(z => z.item && z.item.productId === x.id);
     all.filter(z => z.item.status && z.item.status !== 'Available' && z.item.orderId).forEach(z => { used[z.item.orderId] = (used[z.item.orderId] || 0) + 1; });
     const its = all.filter(z => !z.no && z.item.status === 'Available' && !out.some(l => l.itemId === z.item.itemId));
-    if (x.track === 'QTY' || x.tr === 'QTY') { if ((x.avail || 0) < (r.qty || 1)) miss.push(x.name + ' → stock ma ' + (x.avail || 0) + ' j che'); out.push({ productId: x.id, name: x.name, tr: 'QTY', qty: r.qty || 1, price, itemId: '' }); continue; }
-    its.forEach(z => out.push({ productId: x.id, name: x.name, tr: x.track || x.tr || 'SERIAL', qty: 1, price, itemId: z.item.itemId, near: z.approx ? z.code : '' }));
-    (r.items || []).filter(z => z.approx && z.item && z.item.productId === x.id).forEach(z => approx.push('Bill: ' + z.code + ' → ERP: ' + (z.item.serial || z.item.itemId)));
+    if (qtyProd) { if ((x.avail || 0) < (r.qty || 1)) miss.push(x.name + ' → stock ma ' + (x.avail || 0) + ' j che'); out.push({ productId: x.id, name: x.name, tr: 'QTY', qty: r.qty || 1, price, itemId: '', guess: r.byName ? r.name : '' }); if (r.byName) approx.push('Naam thi lidhu: bill ma "' + r.name + '" → ERP ma ' + x.name + ' - jhadpi joi lejo'); continue; }
+    its.forEach(z => out.push({ productId: x.id, name: x.name, tr: x.track || x.tr || 'SERIAL', qty: 1, price, itemId: z.item.itemId, near: '' }));
+    (r.near || []).forEach(z => approx.push('Bill: ' + z.code + ' → ERP ma najik nu: ' + (z.item.serial || z.item.itemId) + ' - alag piece hoy shake, bharyu nathi'));
+    const other = (r.items || []).filter(z => z.item && z.item.productId !== x.id);
+    other.forEach(z => miss.push('Serial ' + z.code + ' ERP ma bija product (' + (z.item.productName || z.item.productId) + ') ma che, jate tapaso'));
     const left = (r.qty || 1) - its.length;
-    if (left > 0) { const u = all.filter(z => z.item.status && z.item.status !== 'Available'); miss.push(x.name + ' → ' + (u.length ? 'serial ' + (u[0].item.serial || u[0].item.itemId) + ' pehla thi ' + u[0].item.status + ' che (vechai/reserve thai gayo)' : (r.serial ? 'serial ' + r.serial + ' stock ma nathi' : 'serial malyo nahi, jate pasand karo'))); }
+    if (left > 0) { const u = all.filter(z => z.item.status && z.item.status !== 'Available'); miss.push(x.name + ' → ' + (u.length ? 'serial ' + (u[0].item.serial || u[0].item.itemId) + ' pehla thi ' + u[0].item.status + ' che (vechai/reserve thai gayo)' : (r.serial ? left + ' serial ERP stock ma nathi' : 'serial malyo nahi, jate pasand karo'))); }
   }
-  const bc = bill.customer || {};
-  return { bill, lines: out, miss, cust: { id: null, name: bc.name || '', mobile: String(bc.mobile || ''), address: bc.address || '' }, approx, note: 'Hisab bill ' + (bill.invoiceNo || '') + (bill.date ? ' · ' + bill.date : ''), usedBy: Object.keys(used) };
+  /* customer: only the exact 10-digit mobile picks an ERP customer, and then the ERP's own name/address are kept (bill text never overwrites them) */
+  const bc = bill.customer || {}, mob = String(bc.mobile || '').replace(/\D/g, '').slice(-10);
+  let cust = { id: null, name: (bc.name || '').trim(), mobile: mob, address: (bc.address || '').replace(/(^|,\s*)(Mo(b(ile)?)?|Ph(one)?|Item)\s*[:.]?\s*(?=,|$)/gi, '').replace(/^[,\s]+|[,\s]+$/g, '') }, custNew = false;
+  if (/^[6-9]\d{9}$/.test(mob)) {
+    try { const r = await api('cust.search', { q: mob }, { loader: false }); const one = (r || []).filter(y => String(y.mobile || '').replace(/\D/g, '').slice(-10) === mob); if (one.length >= 1) cust = { id: one[0].id, name: one[0].name, mobile: one[0].mobile, address: one[0].address || '' }; else custNew = true; } catch (e) { }
+  }
+  return { bill, lines: out, miss, cust, custNew, billName: (bc.name || '').trim(), approx, note: 'Hisab bill ' + (bill.invoiceNo || '') + (bill.date ? ' · ' + bill.date : ''), usedBy: Object.keys(used) };
 }
 
 /* many Hisab PDFs at once: kept here while the page is open (Sales list <-> New Order) */
@@ -69,9 +83,7 @@ async function hbLoad(files, re) {
       /* already in the ERP? 1) saved from here before 2) its serial pieces already sit in an order 3) same customer with the same amount */
       let dup = saved[b.inv] || b.usedBy[0] || '';
       if (!dup && b.cust.name) { try { const r = await api('ord.list', { q: b.cust.mobile && b.cust.mobile.length >= 10 ? b.cust.mobile.slice(-10) : b.cust.name, page: 1, size: 30 }, { loader: false }); const t = hbBasic(b); const hit = (r.rows || []).find(o => o.status !== 'Cancelled' && t > 0 && Math.abs((+o.total || 0) - t) < 2); if (hit) dup = hit.orderId; } catch (e) { } }
-      if (b.cust.mobile && String(b.cust.mobile).replace(/\D/g, '').length >= 10) { try { const d = String(b.cust.mobile).replace(/\D/g, '').slice(-10), r = await api('cust.search', { q: d }, { loader: false }); const one = (r || []).filter(x => String(x.mobile || '').replace(/\D/g, '').slice(-10) === d); if (one.length === 1) b.cust = { id: one[0].id, name: one[0].name, mobile: one[0].mobile, address: one[0].address || b.cust.address }; } catch (e) { } }
-      if (!b.cust.id && b.cust.name && String(b.cust.mobile || '').replace(/\D/g, '').length < 10) { try { const r = await api('cust.search', { q: b.cust.name }, { loader: false }); const one = (r || []).filter(x => String(x.name || '').trim().toLowerCase() === b.cust.name.trim().toLowerCase()); if (one.length === 1) b.cust = { id: one[0].id, name: one[0].name, mobile: one[0].mobile || '', address: one[0].address || b.cust.address }; } catch (e) { } }
-      b.status = dup ? 'dup' : (b.miss.length || !b.lines.length) ? 'miss' : b.lines.some(l => l.near) ? 'near' : (String(b.cust.mobile || '').replace(/\D/g, '').length < 10 ? 'nomob' : 'ready');
+      b.status = dup ? 'dup' : (b.miss.length || !b.lines.length) ? 'miss' : (b.approx.length || b.lines.some(l => l.near || l.guess)) ? 'near' : (String(b.cust.mobile || '').replace(/\D/g, '').length < 10 ? 'nomob' : 'ready');
       b.dup = dup;
     } catch (e) { b.status = 'err'; b.why = e.message || 'Error'; }
     re();
@@ -88,7 +100,7 @@ async function hbSaveOne(b) {
   }
   b.status = 'saved'; b.orderId = r.orderId; hbMark(b.inv, r.orderId); return r.orderId;
 }
-const HB_ST = { wait: ['Vanchu chhu…', 'default'], ready: ['✅ Taiyar', 'success'], miss: ['⚠ Kaik khute che, kholi ne juo', 'warning'], near: ['⚠ Serial thodo alag, kholi ne juo', 'warning'], nomob: ['⚠ Mobile nathi, kholi ne nakho', 'warning'], dup: ['🔁 Pehla thi ERP ma lage che', 'info'], same: ['🔁 Be vaar', 'info'], err: ['❌ Vanchayu nahi', 'error'], saved: ['✔ Save thayu', 'success'] };
+const HB_ST = { wait: ['Vanchu chhu…', 'default'], ready: ['✅ Taiyar', 'success'], miss: ['⚠ Kaik khute che, kholi ne juo', 'warning'], near: ['⚠ Shanka che, kholi ne juo', 'warning'], nomob: ['⚠ Mobile nathi, kholi ne nakho', 'warning'], dup: ['🔁 Pehla thi ERP ma lage che', 'info'], same: ['🔁 Be vaar', 'info'], err: ['❌ Vanchayu nahi', 'error'], saved: ['✔ Save thayu', 'success'] };
 function HisabBatch({ re }) {
   if (!HB.bills.length) return null;
   const ready = HB.bills.filter(b => b.status === 'ready'), sp = seesPrice();
@@ -106,12 +118,14 @@ function HisabBatch({ re }) {
         <Button color="inherit" disabled={HB.busy} onClick={() => { HB.bills = []; re(); }}>Yaadi band karo</Button>
       </Stack>
     </Stack>
-    <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1 }}>✅ Taiyar bill ma badha item ane serial ERP stock sathe malya che. ⚠ vala bill "Kholo" dabavi ne check kari ne Save karo. Kai pan Save dabavya vagar ERP ma jatu nathi. Payment (Cash / UPI / Baki) pachhi order ma nakhi shakay.</Typography>
+    <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1 }}>✅ Taiyar bill ma badha item serial thi akshar-akshar ERP stock sathe malya che ane customer mobile thi malyo che. ⚠ vala bill ma kaik shanka che: "Kholo" dabavi ne check kari ne Save karo. Najik nu serial ke naam thi andaj kyarey aapo aap bharatu nathi. Kai pan Save dabavya vagar ERP ma jatu nathi. Payment (Cash / UPI / Baki) pachhi order ma nakhi shakay.</Typography>
     <Stack gap={.8}>{HB.bills.map((b, i) => { const t = HB_ST[b.status] || HB_ST.err; return <Paper key={i} variant="outlined" sx={{ p: 1, display: 'flex', gap: 1, alignItems: 'center', flexWrap: 'wrap' }}>
       <Box sx={{ flex: 1, minWidth: 200 }}>
         <b>{b.inv || b.file}</b>{b.bill && b.bill.date ? ' · ' + b.bill.date : ''}{b.cust && b.cust.name ? ' · ' + b.cust.name : ''}{b.cust && b.cust.mobile ? ' · ' + b.cust.mobile : ''}
         {b.lines && <Typography variant="caption" sx={{ display: 'block' }}>{b.lines.length} line ERP ma malya / {b.bill.lines.length} bill ma{sp ? ' · ' + inr(hbBasic(b)) + ' (GST vagar)' : ''}{b.lines.some(l => l.near) ? ' · ⚠ ' + b.lines.filter(l => l.near).length + ' serial thoda alag hata, kholi ne juo' : ''}</Typography>}
         {b.miss && b.miss.length > 0 && <Typography variant="caption" color="warning.main" sx={{ display: 'block' }}>{b.miss.join(' · ')}</Typography>}
+        {b.approx && b.approx.length > 0 && <Typography variant="caption" color="warning.main" sx={{ display: 'block' }}>{b.approx.join(' · ')}</Typography>}
+        {b.cust && b.lines && <Typography variant="caption" sx={{ display: 'block', color: b.cust.id ? '#15803d' : '#b45309' }}>{b.cust.id ? '✓ ERP no customer: ' + b.cust.name + (b.billName && b.billName.toLowerCase() !== String(b.cust.name || '').toLowerCase() ? ' (bill ma naam: ' + b.billName + ', ERP nu naam j rehse)' : '') : b.custNew ? '🆕 Navo customer banse: ' + b.cust.name + ' · ' + b.cust.mobile : '⚠ Bill ma mobile nathi, customer jate pasand karo'}</Typography>}
         {b.dup && b.status !== 'saved' && <Typography variant="caption" color="info.main" sx={{ display: 'block' }}>Aa bill kadach pehla thi {b.dup} ma nakhelu che. Bev vaar Save na karta.</Typography>}
         {b.why && <Typography variant="caption" color="error" sx={{ display: 'block' }}>{b.why}</Typography>}
       </Box>
@@ -328,7 +342,7 @@ function OrderForm({ params }) {
   const tot = (isAdmin() || isAcct()) ? LT('total') + ': ' + inr(lines.reduce((a, l) => a + (+l.qty || 0) * (+l.price || 0), 0)) : 'Products: ' + lines.length + ' · Accounts will add the price';
   return <Box>
     <PageHead title={LI('neworder')}>{(isAdmin() || isAcct()) && <Button variant="contained" color="success" onClick={hisabBill} sx={{ mr: 1 }}>📄 Hisab bill upload (PDF)</Button>}<Button variant="outlined" onClick={() => go('sales')}>{LT('cancel')}</Button></PageHead>
-    {hb && <Alert severity={hb.miss.length ? 'warning' : 'success'} sx={{ mb: 2 }} onClose={() => setHb(null)}><b>Hisab bill {hb.inv}: {hb.total} item vanchya, {hb.got} ERP ma malya.</b>{hb.miss.length > 0 && <><br /><b>Aa ERP ma nathi malya / serial nathi, jate umero ya Purchase ma nakho:</b><ul style={{ margin: '4px 0 0', paddingLeft: 18 }}>{hb.miss.map((m, i) => <li key={i}>{m}</li>)}</ul></>}{hb.approx && hb.approx.length > 0 && <><br /><b>Serial najik nu malyu (naam alag hoy to pan serial thi lidhu), jhadpi joi lejo:</b><ul style={{ margin: '4px 0 0', paddingLeft: 18 }}>{hb.approx.map((m, i) => <li key={i}>{m}</li>)}</ul></>}</Alert>}
+    {hb && <Alert severity={hb.miss.length ? 'warning' : 'success'} sx={{ mb: 2 }} onClose={() => setHb(null)}><b>Hisab bill {hb.inv}: {hb.total} item vanchya, {hb.got} ERP ma malya.</b>{hb.miss.length > 0 && <><br /><b>Aa ERP ma nathi malya / serial nathi, jate umero ya Purchase ma nakho:</b><ul style={{ margin: '4px 0 0', paddingLeft: 18 }}>{hb.miss.map((m, i) => <li key={i}>{m}</li>)}</ul></>}{hb.approx && hb.approx.length > 0 && <><br /><b>Shanka vala (najik nu serial bharyu nathi; naam thi lidhelu jate tapaso):</b><ul style={{ margin: '4px 0 0', paddingLeft: 18 }}>{hb.approx.map((m, i) => <li key={i}>{m}</li>)}</ul></>}</Alert>}
     <Card><CardContent>
       <Typography variant="h6" fontWeight={800} sx={{ mb: 1 }}>{LI('customers')}</Typography>
       <Stack direction={{ xs: 'column', sm: 'row' }} gap={2}>

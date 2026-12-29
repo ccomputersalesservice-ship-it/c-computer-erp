@@ -109,30 +109,39 @@ export function serialFinder(serials) {
 /* product by name: model numbers count most */
 const toks = s => String(s || '').toUpperCase().replace(/[^A-Z0-9]+/g, ' ').trim().split(' ').filter(Boolean);
 const SKIP = new Set('CPU PCI MBD SMPS LED INCH THE AND WITH FOR GB TB DDR4 DDR5 PRO 1 2 3'.split(' '));
-export function nameMatch(name, prods) {
+export function nameMatch(name, prods, info) {
   const t = Array.from(new Set(toks(name))).filter(x => !SKIP.has(x)), dig = t.filter(x => /\d/.test(x) && /[A-Z]/.test(x) || x.length >= 4 && /^\d+$/.test(x));
   const sc = prods.map(p => {
     const hayT = new Set(toks([p.name, p.brand, p.model].join(' '))), hayC = toks([p.name, p.model].join(' ')).join('');
     let s = 0, dg = 0;
     t.forEach(x => { const d = dig.indexOf(x) >= 0, hit = hayT.has(x) || (x.length >= 4 && hayC.indexOf(x) >= 0); if (hit) { s += d ? 3 : 1; if (d) dg++; } });
-    return { p, s, dg };
+    return { p, s, dg, all: t.length > 0 && t.every(x => hayT.has(x) || (x.length >= 4 && hayC.indexOf(x) >= 0)) };
   }).filter(x => x.s >= 2 && (!dig.length || x.dg > 0));
   sc.sort((a, b) => b.s - a.s || (b.p.avail > 0) - (a.p.avail > 0) || b.p.avail - a.p.avail);
-  return sc.slice(0, 5).map(x => x.p);
+  const list = sc.slice(0, 5).map(x => x.p);
+  if (!info) return list;
+  /* sure = one product clearly fits: all model codes (or, with no code, every word of the bill name) and nobody ties with it */
+  const full = sc.filter(x => dig.length ? x.dg === dig.length : x.all);
+  return { list, sure: full.length === 1 && sc[0] === full[0] && (sc.length < 2 || sc[1].s < sc[0].s) };
 }
-/** lines from hisabParse (or the AI reader) -> rows: {name, qty, rate, serial, items:[{code, item, approx}], miss:[], m:[prods], pick} */
+/** lines from hisabParse (or the AI reader) -> rows: {name, qty, rate, serial, items:[{code, item, approx:false}], miss:[], near:[{code, item}], m:[prods], pick, byName, sure}
+   29 Dec: only an EXACT serial is taken (same letters; only "/" = "I", spaces and dashes ignored). Shop serials of one box differ by the last 1-3 letters,
+   so a "nearly same" serial is a DIFFERENT piece: it is only shown as near (for a person to check) and never filled in.
+   Product: from the exact serials. With no exact serial, the name is only a guess (byName) and sure=false. */
 export function billMatch(lines, prods, serials) {
   const find = serialFinder(serials || []), used = {};
   return lines.map(l => {
     const codes = l.serials || (l.serial ? String(l.serial).split(/[,;]\s*/) : []);
-    const items = [], miss = [];
-    const got = {};
-    codes.forEach((c, i) => { const f = find(c, true); if (f && !used[f.item.itemId]) { used[f.item.itemId] = 1; got[i] = { code: c, item: f.item, approx: false }; } });
-    codes.forEach((c, i) => { if (got[i]) return; const f = find(c); if (f && !used[f.item.itemId]) { used[f.item.itemId] = 1; got[i] = { code: c, item: f.item, approx: true }; } });
-    codes.forEach((c, i) => { if (got[i]) items.push(got[i]); else miss.push(c); });
+    const items = [], miss = [], near = [];
+    codes.forEach(c => { const f = find(c, true); if (f && !used[f.item.itemId]) { used[f.item.itemId] = 1; items.push({ code: c, item: f.item, approx: false }); } else miss.push(c); });
+    miss.forEach(c => { const f = find(c); if (f && f.approx) near.push({ code: c, item: f.item }); });
     const cnt = {}; items.forEach(x => { cnt[x.item.productId] = (cnt[x.item.productId] || 0) + 1; });
     const bySer = Object.keys(cnt).sort((a, b) => cnt[b] - cnt[a]).map(id => prods.find(p => p.id === id)).filter(Boolean);
-    const m = bySer.concat(nameMatch(l.name, prods).filter(p => !bySer.some(q => q.id === p.id))).slice(0, 6);
-    return { name: l.name, qty: Math.max(1, +l.qty || 1), rate: +l.rate || 0, serial: codes.join(', '), items, miss, m, pick: m[0] ? m[0].id : '' };
+    const byNm = nameMatch(l.name, prods, true);
+    const m = bySer.concat(byNm.list.filter(p => !bySer.some(q => q.id === p.id))).slice(0, 6);
+    const byName = !bySer.length;
+    /* name alone is "sure" only when every model code of the bill name is in exactly one product */
+    const sure = !byName || (!codes.length && byNm.sure);
+    return { name: l.name, qty: Math.max(1, +l.qty || 1), rate: +l.rate || 0, serial: codes.join(', '), items, miss, near, m, pick: m[0] ? m[0].id : '', byName, sure };
   });
 }
