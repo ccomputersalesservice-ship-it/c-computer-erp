@@ -228,6 +228,10 @@ function PurchaseForm({ params }) {
           await api('stock.trkitem', { productId: l.productId }, { rid: rid() });
           setLines(ls => ls.map((x, j) => j === i ? { ...x, tr: 'ITEMID', ser: makeOwnSerials(+x.qr || 1, []).join('\n') } : x)); toast('Have darek piece ne potano serial malse.', 'ok');
         })}>🔢 Darek piece ne serial apo</Button>}
+        {l.tr === 'QTY' && <TextField fullWidth multiline minRows={2} sx={{ mt: 1.5 }} label="Serial numbers (darek piece no alag, one per line)" placeholder="Serial lakho ane bahar click karo. Product darek piece ne serial vadu thai jashe." helperText="Serial lakhi ne bahar click karso etle ERP aa product ne 'darek piece serial' vadu kari dese." value={l.ser || ''} onChange={e => updLine(i, 'ser', e.target.value.toUpperCase())} onBlur={() => { if (splitSerials(l.ser).length) work(async () => {
+          await api('stock.trkitem', { productId: l.productId }, { rid: rid() });
+          setLines(ls => ls.map((x, j) => j === i ? { ...x, tr: 'ITEMID', qr: Math.max(+x.qr || 0, splitSerials(x.ser).length), qo: Math.max(+x.qo || 0, splitSerials(x.ser).length) } : x)); toast('Have darek piece ne potano serial malse.', 'ok');
+        }); }} />}
         {l.tr !== 'QTY' && <Box sx={{ mt: 1.5 }}>
           <TextField fullWidth multiline minRows={2} label={<>{l.tr === 'SERIAL' ? 'Serial numbers (one per line)' : 'Manufacturer serials (optional, one per line)'} — {splitSerials(l.ser).length} / {l.qr}</>} placeholder="Scan or type one serial per line" value={l.ser} onChange={e => updLine(i, 'ser', e.target.value)} />
           <Button size="small" variant="outlined" sx={{ mt: .5, mr: 1 }} onClick={() => { const have = splitSerials(l.ser), need = Math.max(0, (+l.qr || 0) - have.length); if (!need) return toast('Serial pehla thi puri chhe.', 'ok'); updLine(i, 'ser', have.concat(makeOwnSerials(need, have)).join('\n')); toast(need + ' serial banavya. Save pachhi sticker print karo.', 'ok'); }}>🔢 Serial banavo</Button>
