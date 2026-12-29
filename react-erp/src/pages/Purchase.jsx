@@ -105,6 +105,30 @@ function PurchaseForm({ params }) {
   useEffect(() => () => { window.ccDirty = false; }, []);
   useEffect(() => { let on = true; const t = setTimeout(async () => { const d = await findDupBill(head.vendor, head.billNo); if (on) setDup(d); }, 500); return () => { on = false; clearTimeout(t); }; }, [head.billNo, head.vendor]);
   const linesRef = useRef(lines); linesRef.current = lines;
+  /* vendor mobile auto-fill: remembers the last mobile used with this vendor (read-only lookup, nothing is changed) */
+  const vmobRef = useRef(head.vmob); vmobRef.current = head.vmob;
+  useEffect(() => {
+    const v = String(head.vendor || '').trim().toUpperCase();
+    if (v.length < 3 || head.vmob) return;
+    let on = true;
+    const t = setTimeout(async () => {
+      try {
+        let m = {}; try { m = JSON.parse(localStorage.getItem('ccVendMob') || '{}'); } catch (e) { }
+        let n = m[v] || '';
+        if (!n) {
+          const r = await api('pur.list', { q: v, page: 1, size: 8 }, { loader: false });
+          const hit = (r.rows || []).filter(x => String(x.vendor || '').trim().toUpperCase() === v);
+          for (let i = 0; i < hit.length && !n; i++) {
+            const d = await api('pur.get', { id: hit[i].purchaseId }, { loader: false });
+            n = ((String((d && d.note) || (d && d.purchase && d.purchase.note) || '').match(/\[VMOB:\s*(\d+)\]/)) || [])[1] || '';
+          }
+          if (n) { m[v] = n; try { localStorage.setItem('ccVendMob', JSON.stringify(m)); } catch (e) { } }
+        }
+        if (on && n && !vmobRef.current) { setHead(h => (h.vmob ? h : { ...h, vmob: n })); toast('Vendor no mobile number bharayo: ' + n, 'ok'); }
+      } catch (e) { }
+    }, 700);
+    return () => { on = false; clearTimeout(t); };
+  }, [head.vendor]);
   const addLine = (p, item, ex0) => {
     const ex = linesRef.current.find(l => l.productId === p.ProductID);
     if (ex && p.TrackingType === 'SERIAL' && item) return toast('Scan the NEW serial number, not an item already in stock', 'bad');
@@ -186,6 +210,7 @@ function PurchaseForm({ params }) {
     const body = { vendor: head.vendor, billNo: head.billNo, date: head.date, note: [head.note, head.gst ? '[GST: price ma ' + head.gst + ']' : '', +head.bt > 0 ? '[BILLTOTAL: ' + (+head.bt) + ']' : '', String(head.vmob || '').replace(/\D/g, '').length >= 10 ? '[VMOB: ' + String(head.vmob).replace(/\D/g, '').slice(-10) + ']' : '', head.pay ? '[PAY: ' + head.pay + (head.pay !== 'Baki' && +head.paid > 0 ? ' ' + (+head.paid) : '') + ']' : ''].filter(Boolean).join(' '), bills: bills.map(b => ({ dataUrl: b.dataUrl })), lines: lines.map(l => ({ productId: l.productId, qtyOrdered: +l.qo, qtyReceived: +l.qr, price: +l.price, serials: splitSerials(l.ser) })) };
     const r = await api('pur.create', body, { rid: PF.current.rid, offq: true });
     PF.current.rid = rid();
+    try { const vm = String(head.vmob || '').replace(/\D/g, '').slice(-10), vk = String(head.vendor || '').trim().toUpperCase(); if (vm.length === 10 && vk) { const m = JSON.parse(localStorage.getItem('ccVendMob') || '{}'); m[vk] = vm; localStorage.setItem('ccVendMob', JSON.stringify(m)); } } catch (e) { }
     if (r.offline) { toast('📴 Internet nathi. Purchase aa PC par save thayu (' + r.purchaseId + '). Internet aave tyare ERP ma chadhse. Tya sudhi stock ma nahi dekhay, ane Item ID/sticker pachhi male.', 'ok'); go('purchase'); return; }
     openDialog('✓ ' + LT('newpurchase') + ' ' + r.purchaseId, () => <><Alert severity="info">Status: <Pill s={r.status} /> · {r.items.length} item(s) registered</Alert>{r.items.length > 0 && <DataTable rows={r.items} cols={[{ h: LT('itemid'), k: i => i.itemId }, { h: LT('serialno'), k: i => i.serial || '-' }, { h: LT('products'), k: i => i.productName }]} />}</>, {
       maxWidth: 'sm', sticky: true, onClose: () => go('purchase'), actions: close => <>{r.items.length > 0 && <Button variant="contained" startIcon={<PrintIcon />} onClick={() => { close(); setTimeout(() => work(() => printItemsNow(r.items.map(i => i.itemId))), 0); }}>{LT('printsticker')}</Button>}<Button onClick={close}>OK</Button></>
