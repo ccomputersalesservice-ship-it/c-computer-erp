@@ -83,10 +83,12 @@ function piReview(PI) {
   d.lines.forEach(l => { l._ser = String(l._ser !== undefined ? l._ser : (l.serial || '')).toUpperCase(); });
   const st = { recv: true, red: false, redraw: () => { }, save: null };
   const saveDraft = async quiet => {
+    /* 29 Dec: wait for a save still running (so the first save's new id is used), then send a NEW request id each time. The old code reused one id for 10 min, so the server answered from memory and later changes were not saved. */
+    if (PI._sv) { try { await PI._sv; } catch (e) { } }
     piVendorSave(d.gstin, d.vendor);
     const body = { id: PI.id, vendor: d.vendor, gstin: d.gstin, invoiceNo: d.invoiceNo, invoiceDate: d.invoiceDate, terms: d.terms, subtotal: d.subtotal, tax: d.sgst + d.cgst + d.igst, grandTotal: d.grandTotal, copies: d.copies, fileHash: PI.hash || undefined, warnings: d.warnings, lines: d.lines.map(l => ({ desc: l.desc, hsn: l.hsn, gst: l.gst, qty: l.qty, rate: l.rate, amount: l.amount, serial: l._ser, productId: l.productId })) };
     if (!PI.id) { if (PI.i > 0 && PI.firstId) body.sameFileAs = PI.firstId; else if (PI.mailId) body.mailId = PI.mailId; else { body.pdf = PI.url; body.fileName = PI.name; } }
-    const r = await api('purimp.save', body, { rid: PI['rid0' + PI.i] || (PI['rid0' + PI.i] = rid()), loader: false }); PI.id = r.id; try { localStorage.setItem('ccPiOpen', PI.id + '|' + Date.now()); } catch (e) { } if (PI.i === 0) PI.firstId = r.id; if (!quiet) toast('Saved for later', 'ok'); return r.id;
+    const sv = api('purimp.save', body, { rid: rid(), loader: false }); PI._sv = sv; let r; try { r = await sv; } finally { if (PI._sv === sv) PI._sv = null; } PI.id = r.id; try { localStorage.setItem('ccPiOpen', PI.id + '|' + Date.now()); } catch (e) { } if (PI.i === 0) PI.firstId = r.id; if (!quiet) toast('Saved for later', 'ok'); return r.id;
   };
   st.save = saveDraft;
   openDialog('Check bill before saving' + (PI.drafts.length > 1 ? ` (${PI.i + 1}/${PI.drafts.length})` : ''), () => <Review d={d} st={st} PI={PI} />, {
