@@ -40,7 +40,11 @@ export default function Replace() {
     try { const r = await api('cust.search', { q: mo }, { loader: false }); const c = (r || []).find(x => String(x.mobile || x.Mobile || '').replace(/\D/g, '').slice(-10) === mo); if (c) { setV(o => o.name.trim() ? o : { ...o, name: c.name || c.Name }); toast('Customer: ' + (c.name || c.Name), 'ok'); } } catch (e) { }
   }, 300)).current;
   const add = async files => { const l = imgs.slice(); for (const x of files) { if (l.length >= 4) { toast('Vadhu ma vadhu 4 photo', 'bad'); break; } try { l.push(await shrinkImage(x, 1600, 0.8)); } catch (e) { toast(e.message, 'bad'); } } setImgs(l);
-    if (!String(v.oldSerial || '').trim() && l.length) { for (const im of l) { try { const c = String(await barcodeFromImage(im) || '').trim().toUpperCase().replace(/\s+/g, ''); if (c && c.length >= 4 && !/^HTTPS?:/.test(c)) { setV(o => String(o.oldSerial || '').trim() ? o : { ...o, oldSerial: c }); toast('📖 Photo mathi juno serial vanchyo: ' + c + ' (check karo)', 'ok'); break; } } catch (e) { } } } };
+    const emptySer = x => { const t = String(x || '').trim(); return !t || /^(nathi|na|no|none|-+)$/i.test(t); };
+    if (emptySer(v.oldSerial) && l.length) { for (const im of l) { try { const c = String(await barcodeFromImage(im) || '').trim().toUpperCase().replace(/\s+/g, ''); if (c && c.length >= 4 && !/^HTTPS?:/.test(c)) { setV(o => !emptySer(o.oldSerial) ? o : { ...o, oldSerial: c }); toast('📖 Photo mathi juno serial vanchyo: ' + c + ' (check karo)', 'ok'); return; } } catch (e) { } }
+      /* barcode not readable: ask AI to read the printed serial from the photo (nothing saved, owner checks the number) */
+      for (const im of l) { try { const r = await api('rpl.ai', { dataUrl: im }, { loader: false }); const c = String(r && r.serial || '').trim().toUpperCase(); if (c.length >= 4) { setV(o => !emptySer(o.oldSerial) ? o : { ...o, oldSerial: c }); toast('🤖 Photo mathi serial vanchyo: ' + c + ' (check karo)', 'ok'); return; } } catch (e) { } }
+      toast('Photo ma serial vanchay tevo nathi. Hath thi lakho.', 'bad'); } };
   const save = () => work(async () => {
     const t = s => String(s || '').trim();
     if (t(v.name).length < 2) return toast('Customer naam lakho', 'bad');
