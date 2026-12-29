@@ -9,21 +9,24 @@ import { POS } from './POS.jsx';
 import { freeItems } from './Sales.jsx';
 
 const ptoks = x => [x.brand, x.spec].join(' ').split(/\s+/).filter(t => t.length >= 2).slice(0, 2).join(' ');
-const CAT = { ssd: /\bssd\b/i, ram: /\bram\b|\bddr\d?\b|memory/i, 'hard disk': /\bhdd\b|hard ?disk(?!.*case)/i, hdd: /\bhdd\b|hard ?disk/i, 'cpu fan': /fan|cooler/i, fan: /fan|cooler/i, 'power supply': /smps|power ?supply|\bpsu\b/i, smps: /smps|power ?supply|\bpsu\b/i, processor: /processor|\bcpu\b|intel|ryzen/i, cabinet: /cabinet|\bcase\b/i, motherboard: /mother ?board/i, 'mother board': /mother ?board/i, keyboard: /keyboard/i, mouse: /mouse/i, monitor: /monitor|\blcd\b|\bled\b/i, graphics: /graphic|gpu|\bgt\b|rtx/i };
+const CAT = { 'power cable': /power ?(cable|cord)|\bcable\b/i, ssd: /\bssd\b/i, ram: /\bram\b|\bddr\d?\b|memory/i, 'hard disk': /\bhdd\b|hard ?disk(?!.*case)/i, hdd: /\bhdd\b|hard ?disk/i, 'cpu fan': /fan|cooler/i, fan: /fan|cooler/i, 'power supply': /smps|power ?supply|\bpsu\b/i, smps: /smps|power ?supply|\bpsu\b/i, processor: /processor|\bcpu\b|intel|ryzen/i, cabinet: /cabinet|\bcase\b/i, motherboard: /mother ?board/i, 'mother board': /mother ?board/i, keyboard: /keyboard/i, mouse: /mouse/i, monitor: /monitor|\blcd\b|\bled\b/i, graphics: /graphic|gpu|\bgt\b|rtx/i };
+const LOOSE = /fan|cooler|power|smps|psu|cable/i;
 const BAD = /mother ?board|cabinet|\bcase\b|enclosure|caddy|adapter|cable|cover|bag/i;
 function okFor(x, p) {
   const n = (p.Name || '') + ' ' + (p.Brand || '') + ' ' + (p.Model || '');
   const part = String(x.part || '').toLowerCase().replace(/\(.*?\)/g, '').trim();
   const rx = CAT[part] || Object.keys(CAT).filter(k => part.includes(k)).map(k => CAT[k])[0];
   if (!rx || !rx.test(n)) return false;
-  if (!(rx === CAT.cabinet || rx === CAT.motherboard) && BAD.test(n) && !new RegExp(part.split(/\s+/)[0], 'i').test(n.replace(BAD, ''))) return false;
-  if (!(rx === CAT.cabinet || rx === CAT.motherboard) && BAD.test(n)) return false;
+  if (rx !== CAT['power cable'] && !(rx === CAT.cabinet || rx === CAT.motherboard) && BAD.test(n) && !new RegExp(part.split(/\s+/)[0], 'i').test(n.replace(BAD, ''))) return false;
+  if (rx !== CAT['power cable'] && !(rx === CAT.cabinet || rx === CAT.motherboard) && BAD.test(n)) return false;
+  if (rx === CAT['power cable'] && /hdmi|vga|lan|usb|sata|display|dp\b|audio/i.test(n)) return false;
+  const wt = String(x.spec || '').match(/\b(\d{3,4})\s*w\b/i); if (wt && !new RegExp('\\b' + wt[1] + '\\s*w', 'i').test(n)) return false;
   const cap = String(x.spec || '').match(/\d+\s*(gb|tb)/i);
   if (cap && !new RegExp(cap[0].replace(/\s+/, '\\s*'), 'i').test(n)) return false;
   const ci = String(x.spec || '').match(/\bi([3579])\b/i); if (ci && !new RegExp('\\bi' + ci[1] + '\\b', 'i').test(n)) return false;
   if (rx === CAT.processor) { const mm = (String(x.spec || '').match(/\b\d{4,5}[A-Z]{0,2}\b/gi) || []).filter(t => !/^(19|20)\d\d$/.test(t)); if (mm.length && !mm.some(t => new RegExp('\\b' + t + '\\b', 'i').test(n))) return false; } /* CPU model number (8400 / 14400) must be in the product name too */
   const dd = String(x.spec || '').match(/ddr\s*(\d)/i); if (dd && /ddr\s*\d/i.test(n) && !new RegExp('ddr\\s*-?' + dd[1], 'i').test(n)) return false;
-  if (x.brand && !new RegExp(x.brand.split(/\s+/)[0].replace(/[^\w]/g, ''), 'i').test(n)) return false;
+  if (x.brand && !LOOSE.test(part) && !new RegExp(x.brand.split(/\s+/)[0].replace(/[^\w]/g, ''), 'i').test(n)) return false;
   return true;
 }
 const QC = {};
@@ -31,7 +34,8 @@ const quick = q => { const k = q.toLowerCase(); const c = QC[k]; if (c && Date.n
 async function suggest(x) {
   if (!String(x.brand || '').trim() && !String(x.spec || '').trim()) return null; // only photo, no text: ERP cannot read photos, so do not guess
   /* both searches go together (not one after the other) and same words are asked only once */
-  const qs = [...new Set([ptoks(x), [x.brand, x.part].join(' ').trim()].filter(Boolean))];
+  const pn = String(x.part || '').replace(/\(.*?\)/g, '').trim(), loose = /fan|cooler|power|smps|psu|cable/i.test(pn);
+  const qs = [...new Set([ptoks(x), [x.brand, x.part].join(' ').trim(), loose ? (/supply|smps|psu/i.test(pn) ? 'smps' : pn) : ''].filter(Boolean))];
   const res = await Promise.all(qs.map(q => quick(q)));
   for (const r of res) { const f = (r || []).filter(p => okFor(x, p)); if (f.length) return f[0]; }
   return null;
