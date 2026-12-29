@@ -268,9 +268,9 @@ export async function openBrec(id) {
   </>, { maxWidth: 'lg' });
   /* auto: parts that have a photo but no serial are read once per record per session; the owner still confirms before anything is saved */
   const todo = b.parts.filter(x => !x.serial && x.thumb);
-  if ((isAdmin() || isAcct()) && b.status !== 'Cancelled' && todo.length && !BR_AUTO.has(b.recId)) { BR_AUTO.add(b.recId); setTimeout(() => brReadSerials(b, todo, dl), 400); }
+  if ((isAdmin() || isAcct()) && b.status !== 'Cancelled' && todo.length && !BR_AUTO.has(b.recId)) { BR_AUTO.add(b.recId); try { localStorage.setItem('ccBrAuto', JSON.stringify([...BR_AUTO].slice(-400))); } catch (e) { } setTimeout(() => brReadSerials(b, todo, dl), 400); }
 }
-const BR_AUTO = new Set();
+const BR_AUTO = new Set((() => { try { return JSON.parse(localStorage.getItem('ccBrAuto') || '[]'); } catch (e) { return []; } })());
 /* add / change only the photo of a part (serial stays same). Old photo stays safe in Drive. */
 async function brSetPhoto(b, x, parent) {
   const f = await pickFile(true); if (!f) return;
