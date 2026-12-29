@@ -17,6 +17,9 @@ import { findDupBill, dupText } from '../lib/dupbill.js';
 import { PurImportButtons } from './PurImport.jsx';
 
 export const lineTrkNote = t => t === 'SERIAL' ? 'Serial number needed for each piece' : t === 'ITEMID' ? 'Each piece gets its own Item ID' : 'Quantity only';
+// line total shown under the discount boxes (GST 18% = SGST 9 + CGST 9)
+const lineSum = (l, gst) => { const amt = (+l.qr || +l.qo || 0) * (+l.price || 0); if (gst === 'extra') return 'Amount ' + inr2(amt) + ' + GST 18% ' + inr2(amt * 0.18) + ' = Net ' + inr2(amt * 1.18); if (gst === 'included') return 'Net ' + inr2(amt) + ' (GST sathe)'; return 'Amount ' + inr2(amt); };
+const inr2 = n => '₹' + (+n).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 export const splitSerials = v => String(v || '').split(/[\n,;]+/).map(s => s.trim().replace(/[.:]+$/, '')).filter(Boolean);
 /* Own serial numbers for pieces that have none: CC + date + 5 random letters/digits (no confusing 0/O/1/I) */
 const SER_CH = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -110,7 +113,9 @@ function PurchaseForm({ params }) {
     setLines(x => x.concat([l]));
   };
   useEffect(() => { if (params.productId) { const id = params.productId; params.productId = ''; api('prod.get', { id }).then(p => addLine({ ProductID: p.ProductID, Name: p.Name, TrackingType: p.TrackingType, Category: p.Category })).catch(() => { }); } }, []);
-  const updLine = (i, k, v) => setLines(ls => ls.map((l, j) => { if (j !== i) return l; const n = { ...l, [k]: v }; if (k === 'qo' && +n.qr > +n.qo) n.qr = n.qo; return n; }));
+  const updLine = (i, k, v) => setLines(ls => ls.map((l, j) => { if (j !== i) return l; const n = { ...l, [k]: v }; if (k === 'price') { n.rate = ''; n.disc = ''; } if (k === 'qo' && +n.qr > +n.qo) n.qr = n.qo; return n; }));
+  // discount: Rate - Disc% = price per piece (only the final price is saved)
+  const discLine = (i, k, v) => setLines(ls => ls.map((l, j) => { if (j !== i) return l; const n = { ...l, [k]: v }; const d = Math.min(100, Math.max(0, +n.disc || 0)); if (+n.rate > 0) n.price = String(Math.round(+n.rate * (100 - d) + Number.EPSILON) / 100); else if (k === 'rate') n.price = ''; return n; }));
   const scanBills = async files => {
     const room = 6 - bills.length; let bl = bills.slice();
     if (files.length > room) { toast('Maximum 6 bill files', 'bad'); files = files.slice(0, Math.max(room, 0)); }
@@ -213,6 +218,11 @@ function PurchaseForm({ params }) {
           <TextField fullWidth type="number" label="Qty ordered" inputProps={{ min: 1 }} value={l.qo} onChange={e => updLine(i, 'qo', e.target.value)} />
           <TextField fullWidth type="number" label="Qty received now" inputProps={{ min: 0 }} value={l.qr} onChange={e => updLine(i, 'qr', e.target.value)} />
           <TextField fullWidth type="number" label={LT('price') + ' ₹ (per piece) *'} inputProps={{ min: 0, step: 0.01, inputMode: 'decimal' }} value={l.price} onChange={e => updLine(i, 'price', e.target.value)} />
+        </Stack>
+        <Stack direction={{ xs: 'column', sm: 'row' }} gap={1.5} sx={{ mt: 1.5 }} alignItems={{ sm: 'center' }}>
+          <TextField fullWidth type="number" label="Rate ₹ (discount pehla)" inputProps={{ min: 0, step: 0.01, inputMode: 'decimal' }} value={l.rate || ''} onChange={e => discLine(i, 'rate', e.target.value)} />
+          <TextField fullWidth type="number" label="Discount %" inputProps={{ min: 0, max: 100, step: 0.01, inputMode: 'decimal' }} value={l.disc || ''} onChange={e => discLine(i, 'disc', e.target.value)} />
+          <Typography variant="body2" sx={{ width: '100%' }}>{+l.price > 0 ? lineSum(l, head.gst) : ''}</Typography>
         </Stack>
         {l.tr === 'QTY' && <Button size="small" variant="outlined" sx={{ mt: 1.5 }} onClick={() => work(async () => {
           await api('stock.trkitem', { productId: l.productId }, { rid: rid() });
