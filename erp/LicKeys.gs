@@ -7,8 +7,8 @@ function Lic_seed_() {
   if (prop_('LIC_SEEDED')) return;
   props_().setProperty('LIC_SEEDED', '1');
   if (all_('LICENSES').length) return;
-  [['bhargav lalita', '9737246574', 'coral', '2023', 'Lifetime', 'DE24R27-M4PHUV7-DFSLHHF-WHCH8NE', '2026-12-08', 'hp vali systeam che biji key che 2time nakhe ci che'],
-   ['ustav', '6355605095', 'coral', '2023', 'Lifetime', '', '2026-12-08', 'i5 8gen 33500 new akvelu che te']].forEach(function (x) {
+  [] // 29 Dec 2026: seed rows removed from public repo (live sheet already has them)
+  .forEach(function (x) {
     add_('LICENSES', { LID: nextId_('LIC'), Customer: x[0], Mobile: x[1], Software: x[2], Version: x[3], LicType: x[4], LicKey: x[5], PurchaseDate: x[6], ActivationDate: x[6], ExpiryDate: '', NoExpiry: 'Yes', PCName: '', PCSerial: '', SysType: '', Amount: 0, Notes: x[7], Status: 'Active', CreatedBy: 'Old License Manager', CreatedAt: now_(), UpdatedAt: now_() });
   });
 }
