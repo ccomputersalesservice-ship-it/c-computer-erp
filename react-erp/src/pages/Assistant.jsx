@@ -70,7 +70,7 @@ function aiNav(t) {
   for (const [route, re, lbl] of AI_NAV) if (re.test(t)) return allowed.includes(route) ? { route, lbl } : { no: lbl };
   return null;
 }
-const AI_DLV = '<br><small>ℹ Nafo ane target fakt "Delivered" bill parthi ganay chhe. Reserved bill ama nathi.</small>';
+const AI_DLV = '<br><small>ℹ Mahina no nafo ane target fakt "Delivered" bill parthi ganay chhe. Reserved bill ama nathi.</small>';
 /* where the exact answers come from (all read only) */
 const AI_MEM = {};
 const aiOnce = (k, fn) => { const m = AI_MEM[k]; if (m && Date.now() - m.t < 60000) return m.p; const p = fn(); AI_MEM[k] = { t: Date.now(), p }; p.catch(() => { delete AI_MEM[k]; }); return p; };
@@ -145,7 +145,7 @@ async function aiAnswer(qq) {
     
     if (W('profit')) parts.push(`Nafo <b>${inr(day.profit)}</b>`);
     if (W('purchase')) parts.push(`Kharidi <b>${inr(day.purchase)}</b>`);
-    return `📊 ${lbl}: ` + (parts.join(' · ') || '-') + (W('profit') ? AI_DLV : '');
+    return `📊 ${lbl}: ` + (parts.join(' · ') || '-') + (W('profit') ? '<br><small>ℹ Jena kharid bhav ERP ma nathi, te product no nafo ama ganayo nathi.</small>' : '');
   }
   if (W('low')) {
     const r = await api('stock.list', { low: 1, size: 30 }, { loader: false });
@@ -179,7 +179,7 @@ async function aiFacts() {   /* live ERP facts for the AI (money only for admin)
   const a = isAdmin(), o = [], safe = p => p.catch(() => null);
   const [d, dl, ops, low] = await Promise.all([safe(api('dash', { period: 'month' }, { loader: false })), a ? safe(api('rep.daily', {}, { loader: false })) : null, a ? safe(api('dash.ops', { full: 1 }, { loader: false })) : null, safe(api('stock.list', { low: 1, size: 12 }, { loader: false }))]);
   if (d && d.cards) o.push(`Catalogue: ${d.cards.totalProducts} products, total stock ${d.cards.totalStock} units.`);
-  if (a) { const os = await safe(AI_SRC.orders()); if (os) { const k = n => { const x = new Date(); x.setDate(x.getDate() + n); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); }, sum = f => { const l = os.filter(z => !/Cancelled|Deleted|Returned/.test(z.status) && String(z.date).startsWith(f)); return `Rs ${l.reduce((s, z) => s + (+z.total || 0), 0)} in ${l.length} bills`; }; o.push(`Sales bills made in ERP: today ${sum(k(0))}; yesterday ${sum(k(-1))}; this month ${sum(k(0).slice(0, 7))}. Unpaid (baki) on sales bills Rs ${os.reduce((s, z) => s + bakiOf(z), 0)}.`); } }
+  if (a) { const os = await safe(AI_SRC.orders()); if (os) { const k = n => { const x = new Date(); x.setDate(x.getDate() + n); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); }, sum = f => { const l = os.filter(z => /^(Reserved|Processing|Ready|Delivered)$/.test(z.status) && String(z.date).startsWith(f)); return `Rs ${l.reduce((s, z) => s + (+z.total || 0), 0)} in ${l.length} bills`; }; o.push(`Sales bills made in ERP: today ${sum(k(0))}; yesterday ${sum(k(-1))}; this month ${sum(k(0).slice(0, 7))}. Unpaid (baki) on sales bills Rs ${os.reduce((s, z) => s + bakiOf(z), 0)}.`); } }
   if (a && d && d.today) { const t = d.today.today || {}, y = d.today.yesterday || {}; o.push(`Purchase: today Rs ${t.purchase}, yesterday Rs ${y.purchase}` + (d.cards ? `, this month Rs ${d.cards.totalPurchase}` : '') + '.'); }
   if (dl && dl.month) o.push(`Month profit Rs ${dl.month.profit} (counts ONLY bills marked Delivered; most bills are still Reserved, so say this)` + (dl.month.target ? `, target Rs ${dl.month.target}, ${dl.month.pct}% done, Rs ${dl.month.remaining} remaining, ${dl.month.daysLeft} days left.` : '.'));
   if (ops && ops.receivables) o.push(`Customer udhar total Rs ${ops.receivables.total} (${ops.receivables.count} customers): ` + (ops.receivables.rows || []).slice(0, 8).map(x => `${x.name} Rs ${x.left}`).join(', '));

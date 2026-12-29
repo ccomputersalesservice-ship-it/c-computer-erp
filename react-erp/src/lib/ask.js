@@ -87,8 +87,9 @@ function stockAns(f) {
   if (!n) return `📦 ${esc(nm)}: hamna <b>vechva mate ek pan nang nathi</b> (${f.rows.length} product chhe, badha ma 0).` + (res ? ` ${res} nang bill ma Reserved chhe.` : '') + noteOf(f.unknown);
   return `📦 ${esc(nm)}: <b>${n} nang</b> vechva mate chhe (${inS.length} product)` + (res ? ` · ${res} Reserved` : '') + '<br>' + inS.slice(0, 20).map(x => `• ${link('prod', x.p.id, x.p.name)} – <b>${x.a}</b>`).join('<br>') + (inS.length > 20 ? `<br>… bija ${inS.length - 20} product` : '') + noteOf(f.unknown);
 }
-/* what is not Delivered is said openly: the Dashboard counts only Delivered bills */
-const undel = os => { const n = os.filter(o => o.status !== 'Delivered').length; return n ? `<br><small>ℹ Ama thi ${n} bill haju "Delivered" nathi, etle Dashboard na vechan ma nathi ganata.</small>` : ''; };
+/* sales = billed orders, the same rule as the Dashboard (Reserved / Processing / Ready / Delivered); not-yet-Delivered ones are said openly */
+const SOLD = { Reserved: 1, Processing: 1, Ready: 1, Delivered: 1 };
+const undel = os => { const n = os.filter(o => o.status !== 'Delivered').length; return n ? `<br><small>ℹ Ama thi ${n} bill nu status haju "Delivered" nathi.</small>` : ''; };
 
 async function custAns(toks, src, orders, onlyDue) {
   const mob = toks.find(t => /^\d{5,12}$/.test(t)), isMe = o => mob ? String(o.mobile || '').includes(mob.slice(-10)) : matchName(o.customer || o.name, toks);
@@ -131,7 +132,7 @@ export async function askErp(text, src, now) {
   if (!words.length) {
     if (has(LOW)) return null;
     if (has(SALE) || (per && !has(DUE) && !has(CUST))) {
-      const p = per || periodOf(['aaj'], '', now), os = (await needOrders()).filter(o => !DEAD[o.status] && String(o.date).slice(0, 10) >= p.from && String(o.date).slice(0, 10) <= p.to);
+      const p = per || periodOf(['aaj'], '', now), os = (await needOrders()).filter(o => SOLD[o.status] && String(o.date).slice(0, 10) >= p.from && String(o.date).slice(0, 10) <= p.to);
       const tot = os.reduce((s, o) => s + (+o.total || 0), 0), due = os.reduce((s, o) => s + bakiOf(o), 0), np = os.filter(o => !(+o.total)).length;
       if (!os.length) return { h: `📊 ${p.lbl}: ERP ma ek pan Sales bill banyu nathi.` };
       return { priv: true, h: `📊 ${p.lbl}: <b>${inr(tot)}</b> nu vechan · <b>${os.length}</b> bill` + (due ? ` · ama thi baki ${inr(due)}` : '') + (np ? `<br><small>⚠ ${np} bill ma bhav nakhyo nathi.</small>` : '') + undel(os) + '<br>' + os.slice(0, 12).map(o => `• ${link('ord', o.orderId, o.orderId)} · ${esc(o.customer)} · ${inr(o.total)}`).join('<br>') + (os.length > 12 ? `<br>… bija ${os.length - 12} bill` : '') };
@@ -161,7 +162,7 @@ export async function askErp(text, src, now) {
   if (f.rows.length && (full || f.near || (qty || has(SALE)) && f.known.some(t => t.length >= 3 && !/^\d/.test(t)))) {
     if (!has(SALE) || f.near) return { h: stockAns(f) };
     const ids = {}; f.rows.forEach(p => { ids[p.id] = p; });
-    const os = inPer(await needOrders()).filter(o => !DEAD[o.status]), lines = await src.lines(os), om = {}; os.forEach(o => { om[o.orderId] = o; });
+    const os = inPer(await needOrders()).filter(o => SOLD[o.status]), lines = await src.lines(os), om = {}; os.forEach(o => { om[o.orderId] = o; });
     const ls = lines.filter(l => om[l.orderId] && ids[l.productId]), by = {}; ls.forEach(l => { const r = by[l.productId] = by[l.productId] || { n: ids[l.productId].name, q: 0, a: 0 }; r.q += +l.qty || 0; r.a += (+l.qty || 0) * (+l.price || 0); });
     const r = Object.entries(by).sort((a, b) => b[1].q - a[1].q), q = r.reduce((s, x) => s + x[1].q, 0), a = r.reduce((s, x) => s + x[1].a, 0), used = [...new Set(ls.map(l => l.orderId))].map(id => om[id]), nm = f.known.join(' ').toUpperCase(), when = per ? per.lbl : 'Atyar sudhi';
     if (!q) return { h: `📊 ${when} ${esc(nm)} Sales bill ma vechayu nathi.` + noteOf(f.unknown) };
