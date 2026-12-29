@@ -174,6 +174,8 @@ function Brec_delete_(ctx, p) {
 }
 
 // Hisab sale bill checked by owner -> take the sold items out of ERP stock. Only once per record.
+// serials fitted in a Build Record (used by stock minus)
+function brParts_(rid) { return all_('BREC_PARTS').filter(function (x) { return x.RecID === rid && str_(x.Serial); }).map(function (x) { return str_(x.Serial); }); }
 function Brec_stockout_(ctx, p) {
   var r = idx_('BREC_MAIN', 'RecID')[str_(p.id)];
   must_(r && r.Status !== 'Deleted' && r.Status !== 'Cancelled', 'Record not found.');
@@ -194,7 +196,12 @@ function Brec_stockout_(ctx, p) {
     must_(s.Available >= q, 'Stock ochu chhe: ' + prod.Name + ' (stock ' + s.Available + ', joiye ' + q + ').');
     if (prod.TrackingType === 'QTY') { plan.push({ pid: pid, qty: q, items: null, name: prod.Name }); return; }
     var items = [], used = {};
-    (ser[pid] || []).forEach(function (sn) { var it = findItem_(sn); if (it && it.ProductID === pid && it.Status === 'Available' && !used[it.ItemID] && items.length < q) { items.push(it); used[it.ItemID] = 1; } });
+    var bad = [];
+    (ser[pid] || []).forEach(function (sn) { var it = findItem_(sn); if (it && it.ProductID === pid && it.Status === 'Available' && !used[it.ItemID] && items.length < q) { items.push(it); used[it.ItemID] = 1; } else if (!(it && it.ProductID === pid && it.Status === 'Available')) bad.push(sn); });
+    // 29 Dec: a bill serial that is not an Available piece of this product stops the stock minus (before: another random piece was marked Sold)
+    must_(!bad.length, 'Aa serial stock ma Available nathi: ' + bad.slice(0, 5).join(', ') + ' (' + prod.Name + '). Serial sacho karo, pachhi stock minus karo.');
+    // no serial on the bill: first the pieces fitted in this Build Record, then any Available piece
+    if (items.length < q) brParts_(r.RecID).forEach(function (sn) { var it = findItem_(sn); if (it && items.length < q && it.ProductID === pid && it.Status === 'Available' && !used[it.ItemID]) { items.push(it); used[it.ItemID] = 1; } });
     all_('SERIAL_REGISTER').forEach(function (it) { if (items.length < q && it.ProductID === pid && it.Status === 'Available' && !used[it.ItemID]) { items.push(it); used[it.ItemID] = 1; } });
     must_(items.length >= q, 'Serial item pura nathi: ' + prod.Name);
     plan.push({ pid: pid, qty: q, items: items, name: prod.Name });
