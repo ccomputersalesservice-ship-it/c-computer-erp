@@ -269,7 +269,7 @@ function OrderForm({ params }) {
 
 /* ---------- open order: prices, invoice, status ---------- */
 export async function openOrder(id) {
-  let o; try { o = await addNotes(await api('ord.get', { id }, { loader: true })); } catch (e) { return toast(e.message, 'bad'); }
+  let o; try { const [o1, m] = await Promise.all([api('ord.get', { id }, { loader: true }), api('ord.notes', { id }, { loader: false }).catch(() => null)]); o = o1; (o.lines || []).forEach(l => { l.note = (m && m[l.lineId]) || ''; }); } catch (e) { return toast(e.message, 'bad'); }
   const needAssign = o.status === 'Pending' && o.lines.some(l => l.tracking !== 'QTY' && !l.itemId);
   const free = {};
   if (needAssign) { for (const l of o.lines) if (l.tracking !== 'QTY' && !l.itemId) { try { free[l.productId] = await freeItems(l.productId); } catch (e) { free[l.productId] = []; } } }
