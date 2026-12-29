@@ -16,6 +16,7 @@ import { useList, useFilter, useDebounced } from '../lib/hooks.js';
 import { go, refresh } from '../lib/nav.js';
 import { findDupBill, dupText } from '../lib/dupbill.js';
 import { PurImportButtons } from './PurImport.jsx';
+import { supaSelect } from '../lib/supa.js';
 
 export const lineTrkNote = t => t === 'SERIAL' ? 'Serial number needed for each piece' : t === 'ITEMID' ? 'Each piece gets its own Item ID' : 'Quantity only';
 // line total shown under the discount boxes (GST 18% = SGST 9 + CGST 9)
@@ -209,6 +210,9 @@ function PurchaseForm({ params }) {
         if (!isAdmin()) throw new Error(msg);
         if (!(await confirmBox(msg + ' Chhata save karvu che?'))) return;
       } }
+    /* 29 Dec: price per piece much higher than this product's last purchase (e.g. bill total typed as piece price: B250G 11,250 instead of 3,750) -> ask */
+    { const big = []; for (const l of lines) { const pr = +l.price || 0, q = +l.qr || +l.qo || 0; if (!l.productId || pr <= 0) continue; let last = null; try { const r = await supaSelect('erp_purchase_items', { select: 'purchaseprice', filter: { productid: 'eq.' + l.productId, purchaseprice: 'gt.1' }, order: '_row.desc', limit: 1 }); last = r.rows[0] ? +r.rows[0].purchaseprice : null; } catch (e) { } if (last && pr >= last * 2) big.push((l.name || l.name0 || 'Product') + ': ₹' + Math.round(pr) + ' dar piece, chhelli kharidi ₹' + Math.round(last) + (q > 1 && Math.abs(pr / q - last) <= last * 0.25 ? ' (aa ' + q + ' nang nu total laage chhe)' : '')); }
+      if (big.length && !(await confirmBox('Bhav ma moto farak: ' + big.join(' | ') + '. Piece ni kimmat barabar chhe? Total lakhyu hoy to pachha jai ne dar piece ni kimmat lakho.'))) return; }
     const body = { vendor: head.vendor, billNo: head.billNo, date: head.date, note: [head.note, head.gst ? '[GST: price ma ' + head.gst + ']' : '', +head.bt > 0 ? '[BILLTOTAL: ' + (+head.bt) + ']' : '', String(head.vmob || '').replace(/\D/g, '').length >= 10 ? '[VMOB: ' + String(head.vmob).replace(/\D/g, '').slice(-10) + ']' : '', head.pay ? '[PAY: ' + head.pay + (head.pay !== 'Baki' && +head.paid > 0 ? ' ' + (+head.paid) : '') + ']' : ''].filter(Boolean).join(' '), bills: bills.map(b => ({ dataUrl: b.dataUrl })), lines: lines.map(l => ({ productId: l.productId, qtyOrdered: +l.qo, qtyReceived: +l.qr, price: +l.price, serials: splitSerials(l.ser) })) };
     const r = await api('pur.create', body, { rid: PF.current.rid, offq: true });
     PF.current.rid = rid();
