@@ -4,7 +4,7 @@ import AddIcon from '@mui/icons-material/Add';
 import CloseIcon from '@mui/icons-material/Close';
 import QrCodeScannerIcon from '@mui/icons-material/QrCodeScanner';
 import SaveIcon from '@mui/icons-material/SaveAlt';
-import { api, S, inr, nf, isAdmin, isAcct, seesPrice, LI, LT, rid, toast, work, dtm, shrinkImage, busy, TRK, STAT_KEY } from '../lib/core.js';
+import { api, S, inr, nf, isAdmin, isAcct, seesPrice, LI, LT, rid, toast, work, dtm, shrinkImage, busy, TRK, STAT_KEY, mob10 } from '../lib/core.js';
 import { PageHead, Skel, Pager, Thumb, DataTable, Stat, Grid, Pill, openDialog, openScanner, ProductPicker, Empty, confirmBox, Note } from '../lib/ui.jsx';
 import { useList, useFilter, useDebounced } from '../lib/hooks.js';
 import { go, refresh } from '../lib/nav.js';
@@ -238,7 +238,7 @@ function OrderForm({ params }) {
     <Card><CardContent>
       <Typography variant="h6" fontWeight={800} sx={{ mb: 1 }}>{LI('customers')}</Typography>
       <Stack direction={{ xs: 'column', sm: 'row' }} gap={2}>
-        <TextField fullWidth label={LT('mobile') + ' *'} placeholder="10 digit mobile" inputProps={{ inputMode: 'numeric', maxLength: 13 }} value={c.mobile} onChange={e => { setC({ ...c, mobile: e.target.value }); mobSearch(e.target.value); }} />
+        <TextField fullWidth label={LT('mobile') + ' *'} placeholder="10 digit mobile" inputProps={{ inputMode: 'numeric', maxLength: 16 }} value={c.mobile} onChange={e => { setC({ ...c, mobile: mob10(e.target.value) }); mobSearch(e.target.value); }} />
         <TextField fullWidth label={LT('name') + ' *'} value={c.name} onChange={e => { setC({ ...c, name: e.target.value }); if (!c.id) mobSearch(e.target.value); }} />
         <TextField fullWidth label={LT('address')} value={c.address} onChange={e => setC({ ...c, address: e.target.value })} />
       </Stack>
@@ -337,7 +337,7 @@ async function editBill(o, done) {
       <Alert severity="info" sx={{ py: 0 }}>Bill badli shako chho. Stock <b>aapo aap</b> barobar thai jase (kadhelo maal pacho aavse, umerelo maal reserve thase).</Alert>
       <Stack direction={{ xs: 'column', sm: 'row' }} gap={1.2}>
         <TextField size="small" fullWidth label="Customer name" value={st.cust.name} onChange={e => { st.cust.name = e.target.value; re(); }} />
-        <TextField size="small" fullWidth label="Mobile" inputProps={{ inputMode: 'numeric', maxLength: 13 }} value={st.cust.mobile} onChange={e => { st.cust.mobile = e.target.value; re(); }} />
+        <TextField size="small" fullWidth label="Mobile" inputProps={{ inputMode: 'numeric', maxLength: 16 }} value={st.cust.mobile} onChange={e => { st.cust.mobile = mob10(e.target.value); re(); }} />
         <TextField size="small" fullWidth label="Address" value={st.cust.address} onChange={e => { st.cust.address = e.target.value; re(); }} />
       </Stack>
       {st.lines.map((l, i) => <Paper key={l.lineId || 'n' + i} variant="outlined" sx={{ p: 1.2 }}>

@@ -1,7 +1,7 @@
 /* ===== Team Orders / PC Build Orders: orders given to staff (assigned, target date, status, PC build parts with serials) ===== */
 import React, { useEffect, useMemo, useState } from 'react';
 import { Box, Button, Chip, MenuItem, Paper, Select, Stack, TextField, Typography, IconButton } from '@mui/material';
-import { api, apiFast, rid, toast, work, S, isAdmin, esc, shrinkImage, pickFile } from '../lib/core.js';
+import { api, apiFast, rid, toast, work, S, isAdmin, esc, shrinkImage, pickFile, mob10 } from '../lib/core.js';
 import { openDialog, confirmBox } from '../lib/ui.jsx';
 import { piOcrLines } from '../docs/pdfparse.js';
 
@@ -35,7 +35,7 @@ function OrderForm({ v, meta }) {
   return <Stack gap={1.5} sx={{ pt: .5 }}>
     <Stack direction={{ xs: 'column', sm: 'row' }} gap={1.5}>
       <TextField fullWidth label="Customer naam *" value={v.customer} onChange={e => set('customer', e.target.value)} />
-      <TextField fullWidth label="Mobile *" inputProps={{ inputMode: 'numeric', maxLength: 10 }} value={v.mobile} onChange={e => set('mobile', e.target.value.replace(/\D/g, ''))} />
+      <TextField fullWidth label="Mobile *" inputProps={{ inputMode: 'numeric', maxLength: 16 }} value={v.mobile} onChange={e => set('mobile', mob10(e.target.value).replace(/\D/g, ''))} />
     </Stack>
     <Stack direction={{ xs: 'column', sm: 'row' }} gap={1.5}>
       <TextField select fullWidth label="Order type *" value={v.type} onChange={e => set('type', e.target.value)}>{meta.types.map(t => <MenuItem key={t} value={t}>{t}</MenuItem>)}</TextField>

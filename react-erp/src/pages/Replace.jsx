@@ -2,7 +2,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Autocomplete, Box, Button, MenuItem, Paper, Stack, TextField, Typography, Chip, IconButton, Card, CardContent } from '@mui/material';
 import CloseIcon from '@mui/icons-material/Close';
-import { api, rid, toast, work, shrinkImage, pickFile, debounce, todayStr, isAdmin } from '../lib/core.js';
+import { api, rid, toast, work, shrinkImage, pickFile, debounce, todayStr, isAdmin, mob10 } from '../lib/core.js';
 import { PageHead, Skel, openDialog, Loading, confirmBox, barcodeFromImage } from '../lib/ui.jsx';
 import { rpTime, rpHtml, REP_GU } from '../docs/replace.js';
 import { docPdfWa } from '../docs/invoice.jsx';
@@ -65,7 +65,7 @@ export default function Replace() {
     <Stack direction="row" gap={1} sx={{ mb: 2 }}><Button fullWidth size="large" variant={tab === 'old' ? 'contained' : 'outlined'} onClick={() => { RP.tab = 'old'; setTab('old'); }} sx={{ fontWeight: 800 }}>📋 Old Entry</Button><Button fullWidth size="large" variant={tab === 'new' ? 'contained' : 'outlined'} color="success" onClick={() => { RP.tab = 'new'; setTab('new'); }} sx={{ fontWeight: 800 }}>➕ New Entry</Button></Stack>
     {tab === 'new' && <Card><CardContent><Stack gap={1.5}>
       <Typography variant="h6" fontWeight={800}>➕ Navi Replacement entry</Typography>
-      <Stack direction={{ xs: 'column', sm: 'row' }} gap={1.5}><TextField fullWidth label="Customer mobile" placeholder="10 ank" inputProps={{ inputMode: 'numeric', maxLength: 10 }} value={v.mobile} onChange={e => { const m = e.target.value.replace(/\D/g, '').slice(0, 10); S_('mobile', m); mob(m); }} /><TextField fullWidth label="Customer naam *" value={v.name} onChange={e => S_('name', e.target.value)} /></Stack>
+      <Stack direction={{ xs: 'column', sm: 'row' }} gap={1.5}><TextField fullWidth label="Customer mobile" placeholder="10 ank" inputProps={{ inputMode: 'numeric', maxLength: 16 }} value={v.mobile} onChange={e => { const m = mob10(e.target.value).replace(/\D/g, '').slice(0, 10); S_('mobile', m); mob(m); }} /><TextField fullWidth label="Customer naam *" value={v.name} onChange={e => S_('name', e.target.value)} /></Stack>
       <Stack direction={{ xs: 'column', sm: 'row' }} gap={1.5}><TextField fullWidth type="date" label="Tarikh *" InputLabelProps={{ shrink: true }} value={v.date} onChange={e => S_('date', e.target.value)} /><Autocomplete fullWidth freeSolo options={PRODS} inputValue={v.product} onInputChange={(e, x) => S_('product', x)} renderInput={p => <TextField {...p} label="Product" />} /></Stack>
       <Box><Typography variant="subtitle2" sx={{ mb: .5 }}>Ketla GB</Typography><Stack direction="row" gap={.8} flexWrap="wrap" sx={{ mb: 1 }}>{SIZES.map(s => <Chip key={s} label={s} color={v.size === s ? 'primary' : 'default'} onClick={() => S_('size', s)} />)}</Stack><TextField fullWidth placeholder="Jem ke 256 GB" value={v.size} onChange={e => S_('size', e.target.value)} /></Box>
       <Stack direction={{ xs: 'column', sm: 'row' }} gap={1.5}><TextField fullWidth label="Brand / Model" placeholder="Jem ke EVM, Crucial" value={v.brand} onChange={e => S_('brand', e.target.value)} /><TextField fullWidth label="Bill no." value={v.billNo} onChange={e => S_('billNo', e.target.value)} /></Stack>

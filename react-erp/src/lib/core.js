@@ -16,6 +16,8 @@ export const inr = n => '₹' + Number(n || 0).toLocaleString('en-IN', { maximum
 export const nf = n => Number(n || 0).toLocaleString('en-IN');
 export const todayStr = () => { const d = new Date(Date.now() + 330 * 60000); return d.toISOString().slice(0, 10); };
 export const debounce = (f, ms) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => f(...a), ms); }; };
+/* 29 Dec: mobile typed or pasted as "+91 98250 12345" / "098250..." -> "9825012345" */
+export const mob10 = v => { let d = String(v || '').replace(/\D/g, ''); while (d.length > 10 && (d[0] === '0' || d.slice(0, 2) === '91')) d = d[0] === '0' ? d.slice(1) : d.slice(2); return d.slice(0, 10); };
 export const rid = () => 'r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
 export const sleep = ms => new Promise(r => setTimeout(r, ms));
 

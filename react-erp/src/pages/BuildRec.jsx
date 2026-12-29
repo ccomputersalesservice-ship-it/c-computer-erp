@@ -12,7 +12,7 @@ import { pdfToImageBlob } from '../docs/pdfparse.js';
 import CameraAltIcon from '@mui/icons-material/CameraAlt';
 import CloseIcon from '@mui/icons-material/Close';
 import QrCodeScannerIcon from '@mui/icons-material/QrCodeScanner';
-import { api, S, isAdmin, isAcct, rid, toast, work, dtm, shrinkImage, shrinkPair, pickFile, debounce } from '../lib/core.js';
+import { api, S, isAdmin, isAcct, rid, toast, work, dtm, shrinkImage, shrinkPair, pickFile, debounce, mob10 } from '../lib/core.js';
 import { PageHead, Skel, DataTable, openDialog, openScanner, promptBox, Loading, barcodeFromImage } from '../lib/ui.jsx';
 import { refresh } from '../lib/nav.js';
 
@@ -202,7 +202,7 @@ function NewRec({ st }) {
   const H = (k, v) => { st[k] = v; re(); };
   return <Stack gap={1.5}>
     <Alert severity="info"><b>{kindName(st.kind)}</b> &nbsp; <Button size="small" onClick={() => { st.kind = ''; re(); }}>badlo</Button></Alert>
-    <Stack direction={{ xs: 'column', sm: 'row' }} gap={1.5}><TextField fullWidth label="Customer nu naam *" value={st.cn} onChange={e => H('cn', e.target.value)} autoComplete="off" /><TextField fullWidth label="Mobile" inputProps={{ inputMode: 'numeric', maxLength: 10 }} value={st.cm} onChange={e => H('cm', e.target.value)} autoComplete="off" /></Stack>
+    <Stack direction={{ xs: 'column', sm: 'row' }} gap={1.5}><TextField fullWidth label="Customer nu naam *" value={st.cn} onChange={e => H('cn', e.target.value)} autoComplete="off" /><TextField fullWidth label="Mobile" inputProps={{ inputMode: 'numeric', maxLength: 16 }} value={st.cm} onChange={e => H('cm', mob10(e.target.value))} autoComplete="off" /></Stack>
     <Stack direction={{ xs: 'column', sm: 'row' }} gap={1.5}><Autocomplete fullWidth freeSolo autoHighlight options={brTitles()} inputValue={st.ti || ''} onInputChange={(e, x) => H('ti', x)} onBlur={() => brRemember(st.ti)} renderInput={p => <TextField {...p} label="Brand / Title (example: Dell, i5 PC)" />} /><TextField fullWidth label="Note" value={st.no} onChange={e => H('no', e.target.value)} /></Stack>
     {st.kind !== 'OTHER' && <Box sx={{ p: 1.5, borderRadius: 2, border: '2px solid ' + (st.ch ? '#16a34a' : '#dc2626'), bgcolor: st.ch ? '#f0fdf4' : '#fef2f2' }}>
       <Stack direction="row" gap={1.5} alignItems="center" flexWrap="wrap">

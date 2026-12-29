@@ -26,7 +26,7 @@ function Form({ v }) {
   useEffect(() => { if (v.id) api('lic.photos', { id: v.id }, { fresh: true }).then(r => setOld(r.rows || []), () => setOld([])); }, []);
   const T = (k, label, extra) => <TextField fullWidth size="small" label={label} value={v[k]} onChange={e => set(k, e.target.value)} {...extra} />;
   return <Stack gap={1.5} sx={{ pt: .5 }}>
-    <Stack direction={{ xs: 'column', sm: 'row' }} gap={1.5}>{T('customer', 'Customer naam *')}{T('mobile', 'Mobile *', { inputProps: { inputMode: 'numeric', maxLength: 10 }, onChange: e => set('mobile', e.target.value.replace(/\D/g, '')) })}</Stack>
+    <Stack direction={{ xs: 'column', sm: 'row' }} gap={1.5}>{T('customer', 'Customer naam *')}{T('mobile', 'Mobile *', { inputProps: { inputMode: 'numeric', maxLength: 16 }, onChange: e => set('mobile', mob10(e.target.value).replace(/\D/g, '')) })}</Stack>
     <Stack direction={{ xs: 'column', sm: 'row' }} gap={1.5}>{T('software', 'Software *', { placeholder: 'Windows 11 Pro, MS Office 2021…' })}{T('version', 'Version')}{T('ltype', 'License type', { placeholder: 'Retail / OEM / Lifetime' })}</Stack>
     {T('key', 'License key')}
     <Stack direction={{ xs: 'column', sm: 'row' }} gap={1.5}>{T('purchase', 'Purchase date', { type: 'date', InputLabelProps: { shrink: true } })}{T('activation', 'Activation date', { type: 'date', InputLabelProps: { shrink: true } })}{!v.noExpiry && T('expiry', 'Expiry date', { type: 'date', InputLabelProps: { shrink: true } })}</Stack>

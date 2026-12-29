@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Box, Button, Stack, TextField, Typography } from '@mui/material';
 import AddIcon from '@mui/icons-material/Add';
-import { api, S, inr, nf, LI, LT, rid, toast, work, isAdmin, csvDownload } from '../lib/core.js';
+import { api, S, inr, nf, LI, LT, rid, toast, work, isAdmin, csvDownload, mob10 } from '../lib/core.js';
 import { PageHead, Skel, Pager, DataTable, Pill, openDialog } from '../lib/ui.jsx';
 import { useList, useFilter, useDebounced } from '../lib/hooks.js';
 import { refresh } from '../lib/nav.js';
@@ -35,7 +35,7 @@ export async function openCustomer(id) {
 function CustForm({ v, id, orders }) {
   const [, setN] = useState(0); const set = (k, x) => { v[k] = x; setN(n => n + 1); };
   return <Stack gap={2} sx={{ pt: 1 }}>
-    <Stack direction={{ xs: 'column', sm: 'row' }} gap={2}><TextField fullWidth label={LT('name') + ' *'} value={v.name} onChange={e => set('name', e.target.value)} /><TextField fullWidth label={LT('mobile') + ' *'} value={v.mobile} disabled={!!id} inputProps={{ inputMode: 'numeric', maxLength: 13 }} onChange={e => set('mobile', e.target.value)} /></Stack>
+    <Stack direction={{ xs: 'column', sm: 'row' }} gap={2}><TextField fullWidth label={LT('name') + ' *'} value={v.name} onChange={e => set('name', e.target.value)} /><TextField fullWidth label={LT('mobile') + ' *'} value={v.mobile} disabled={!!id} inputProps={{ inputMode: 'numeric', maxLength: 16 }} onChange={e => set('mobile', mob10(e.target.value))} /></Stack>
     <TextField label={LT('address')} value={v.address} onChange={e => set('address', e.target.value)} />
     {orders && <><Typography variant="h6" fontWeight={800}>{LI('orders')}</Typography><DataTable rows={orders.rows} empty="No orders" onRow={o => openOrder(o.orderId)} cols={[{ h: 'ID', k: o => o.orderId }, { h: LT('date'), k: o => o.date }, { h: LT('total'), k: o => inr(o.total), align: 'right' }, { h: LT('status'), k: o => <Pill s={o.status} /> }]} /></>}
   </Stack>;
