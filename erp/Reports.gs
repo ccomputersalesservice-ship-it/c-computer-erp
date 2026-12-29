@@ -50,7 +50,7 @@ function Rep_dashboard_(ctx, p) {
     if (o.Status === 'Pending' || HOLDING[o.Status]) cnt.pending++;
     if (!inP(o.OrderDate)) return;
     cnt.total++;
-    if (o.Status === 'Delivered') { cnt.delivered++; sales += o.Total; }
+    if (o.Status === 'Delivered') cnt.delivered++; if (SOLD_ST_[o.Status]) sales += o.Total;
   });
   var moves = tail_('STOCK_MOVEMENTS', 4000), months = lastMonths_(6), mv = {};
   months.forEach(function (k) { mv[k] = { in: 0, out: 0 }; });
@@ -75,8 +75,8 @@ function Rep_dashboard_(ctx, p) {
     var purch = 0, pm = {}, sm2 = {}, hdrs = all_('PURCHASES');
     months.forEach(function (k) { pm[k] = 0; sm2[k] = 0; });
     var amountOf = function (id) { var a = 0; (by[id] || []).forEach(function (l) { a += l.QtyReceived * l.PurchasePrice; }); return a; };
-    hdrs.forEach(function (h) { var a = amountOf(h.PurchaseID); if (inP(h.PurchaseDate)) purch += a; var k = ym_(h.PurchaseDate); if (pm[k] !== undefined) pm[k] += a; });
-    orders.forEach(function (o) { var k = ym_(o.OrderDate); if (o.Status === 'Delivered' && sm2[k] !== undefined) sm2[k] += o.Total; });
+    hdrs.forEach(function (h) { if (PUR_GONE_(h)) return; var a = amountOf(h.PurchaseID); if (inP(h.PurchaseDate)) purch += a; var k = ym_(h.PurchaseDate); if (pm[k] !== undefined) pm[k] += a; });
+    orders.forEach(function (o) { var k = ym_(o.OrderDate); if (SOLD_ST_[o.Status] && sm2[k] !== undefined) sm2[k] += o.Total; });
     out.cards.totalPurchase = purch; out.cards.totalSales = sales;
     var sv = 0, nc = 0;
     all_('PRODUCT_MASTER').forEach(function (x) {
@@ -100,18 +100,21 @@ function Rep_dashboard_(ctx, p) {
 }
 
 var SALES_TARGET = 1500000;
+// 29 Dec: sales = billed orders (Reserved/Processing/Ready/Delivered); deleted/cancelled purchases are not counted
+var SOLD_ST_ = { Delivered: 1, Reserved: 1, Processing: 1, Ready: 1 };
+function PUR_GONE_(h) { return /delet|cancel/i.test(String(h.Status || '')); }
 function dayStr_(offsetDays) { return Utilities.formatDate(new Date(Date.now() + offsetDays * 86400000), tz_(), 'yyyy-MM-dd'); }
 // money for one calendar day: delivered-order sales, profit on priced lines, purchases received
 function dashDay_(d, ctxData) {
   var sales = 0, profit = 0, orders = 0, purch = 0;
   var ok = {};
-  ctxData.orders.forEach(function (o) { if (o.Status === 'Delivered' && o.OrderDate === d) { ok[o.OrderID] = 1; sales += o.Total; orders++; } });
+  ctxData.orders.forEach(function (o) { if (SOLD_ST_[o.Status] && o.OrderDate === d) { ok[o.OrderID] = 1; sales += o.Total; orders++; } });
   ctxData.items.forEach(function (l) {
     if (!ok[l.OrderID]) return;
     var c = ctxData.cost[l.ProductID] || 0;
     if (l.UnitPrice > 0 && c > 0) profit += (l.UnitPrice - c) * l.Qty;
   });
-  ctxData.pur.forEach(function (h) { if (h.PurchaseDate === d) (ctxData.pitems[h.PurchaseID] || []).forEach(function (l) { purch += l.QtyReceived * l.PurchasePrice; }); });
+  ctxData.pur.forEach(function (h) { if (!PUR_GONE_(h) && h.PurchaseDate === d) (ctxData.pitems[h.PurchaseID] || []).forEach(function (l) { purch += l.QtyReceived * l.PurchasePrice; }); });
   return { sales: Math.round(sales), profit: Math.round(profit), purchase: Math.round(purch), orders: orders };
 }
 function dashData_() {
