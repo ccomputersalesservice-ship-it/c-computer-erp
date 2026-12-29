@@ -87,7 +87,7 @@ export async function purListDb(p) {
   const q = String(p.q || '').trim().toLowerCase(), st = String(p.status || '');
   const size = Math.min(Math.max(+p.size || 20, 5), 50), page = Math.max(+p.page || 1, 1);
   const [ph, pi, im] = await Promise.all([
-    allRows('erp_purchases', 'purchaseid,vendor,billno,purchasedate,createdat,status,createdby,billfileid'),
+    allRows('erp_purchases', 'purchaseid,vendor,billno,purchasedate,createdat,status,createdby,billfileid,note'),
     allRows('erp_purchase_items', 'purchaseid,qtyordered,qtyreceived,purchaseprice'),
     allRows('erp_purimp', 'purchaseid,grandtotal').catch(() => [])
   ]);
@@ -106,7 +106,10 @@ export async function purListDb(p) {
     rows: rows.slice((page - 1) * size, page * size).map(h => {
       const ls = by[h.purchaseid] || []; let o = 0, r = 0, amt = 0;
       ls.forEach(l => { o += nn(l.qtyordered); r += nn(l.qtyreceived); amt += nn(l.qtyreceived) * nn(l.purchaseprice); });
-      return { purchaseId: h.purchaseid, vendor: h.vendor, billNo: h.billno, date: h.purchasedate, at: h.createdat || '', status: h.status, lines: ls.length, qtyOrdered: o, qtyReceived: r, by: h.createdby, hasBill: !!h.billfileid, amount: gt[h.purchaseid] || amt };
+      /* same rule as the server pur.list: typed bill total first, else GST-extra bills show price + 18% (estimate) */
+      const nt = String(h.note || ''), bm = nt.match(/\[BILLTOTAL:\s*([0-9.]+)\]/), billTotal = bm ? parseFloat(bm[1]) : undefined;
+      const gstAuto = /\[GST:[^\]]*(extra|alag)/i.test(nt) && !gt[h.purchaseid] && !billTotal ? Math.round(amt * 1.18) : undefined;
+      return { purchaseId: h.purchaseid, vendor: h.vendor, billNo: h.billno, date: h.purchasedate, at: h.createdat || '', status: h.status, lines: ls.length, qtyOrdered: o, qtyReceived: r, by: h.createdby, hasBill: !!h.billfileid, amount: gt[h.purchaseid] || amt, billTotal, gstAuto };
     })
   };
 }
