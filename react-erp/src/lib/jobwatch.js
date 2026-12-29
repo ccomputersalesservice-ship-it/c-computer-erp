@@ -25,5 +25,5 @@ export function startJobWatch() {
   if (started) return; started = true;
   const ask = () => { try { if (window.Notification && Notification.permission === 'default') Notification.requestPermission(); } catch (e) { } document.removeEventListener('click', ask); };
   document.addEventListener('click', ask);
-  setTimeout(check, 30000); setInterval(() => { if (!document.hidden) check(); }, 90000); document.addEventListener('visibilitychange', () => { if (!document.hidden) check(); });
+  setTimeout(check, 30000); setInterval(() => { if (!document.hidden) check(); }, 180000);   /* 29 Dec: every 3 min (was 90 s) */ document.addEventListener('visibilitychange', () => { if (!document.hidden) check(); });
 }

@@ -67,11 +67,12 @@ export function NotifBell() {
       } else try { sessionStorage.setItem('ccWtLogin', '1'); } catch (e) { }
     }, () => { }), 25000);   /* wait so the first screen loads first */
     /* every minute: new task / Serial Pending -> sound + phone/PC system notification (works while the ERP is open, also in the background) */
-    let prevU = null, prevP = null;
+    let prevU = null, prevP = null, lastP = 0;
     const watch = async () => {
+      if (document.hidden) return;   /* 29 Dec: no background checks while the ERP window is not in front, so open screens load faster */
       try {
         const r = await api('wt.notes', {}, { fresh: true, loader: false }); setD(r);
-        let pc = null; try { const q = await api('part.pending', {}, { fresh: true, loader: false }); pc = q && typeof q.count === 'number' ? q.count : null; } catch (e) { }
+        let pc = null; if (Date.now() - lastP >= 5 * 60000) { lastP = Date.now(); try { const q = await api('part.pending', {}, { fresh: true, loader: false }); pc = q && typeof q.count === 'number' ? q.count : null; } catch (e) { } }   /* 29 Dec: Serial Pending count every 5 min (it is a heavy server call) */
         const msgs = [];
         if (prevU !== null && r.unread > prevU) { const x = (r.rows || []).find(y => !y.read); msgs.push(x ? x.text : 'Navi notification'); }
         if (prevP !== null && pc !== null && pc > prevP) msgs.push('Navo Serial Pending: ' + (pc - prevP));
@@ -79,7 +80,7 @@ export function NotifBell() {
         if (msgs.length) ccNotify('C COMPUTER', msgs.join(' · '));
       } catch (e) { }
     };
-    const t = setInterval(watch, 60000); watch();
+    const t = setInterval(watch, 3 * 60000); watch();   /* 29 Dec: every 3 min (was every minute) */
     document.addEventListener('visibilitychange', () => { if (!document.hidden) watch(); });
     return () => { clearTimeout(first); clearInterval(t); };
   }, []);
