@@ -30,6 +30,7 @@ function session_(token) {
   if (!v) return null;
   var s = JSON.parse(v), u = usersMap_()[s.uid];
   if (!u || !u.active) { CacheService.getScriptCache().remove('S_' + token); return null; }
+  if (!s.t || Date.now() - s.t > 1800000) { s.t = Date.now(); try { CacheService.getScriptCache().put('S_' + token, JSON.stringify(s), SESSION_SEC); } catch (e) { } }   // 29 Dec: login stays while the ERP is in use (6 h from last use)
   return { uid: u.uid, name: u.name, role: u.role, loginId: u.loginId };
 }
 
@@ -49,7 +50,7 @@ function loginFail_(u, bad, dk) {
 function Auth_login_(ctx, p) {
   var loginId = str_(p.loginId).toLowerCase(), pin = str_(p.pin);
   must_(loginId && pin, 'Enter Login ID and PIN.');
-  var cache = CacheService.getScriptCache(), dk = devKey_(p) ? 'DF_' + devKey_(p) : 'DF_none';   // no device id (old app copy) = shared harmless bucket is avoided below
+  var cache = CacheService.getScriptCache(), dk = devKey_(p) ? 'DF_' + devKey_(p) + '_' + loginId : 'DF_none';   // 29 Dec: wrong PIN blocks only that staff on this device   // no device id (old app copy) = shared harmless bucket is avoided below
   must_(rlOk_('RLG', +prop_('RL_GLOBAL') || 60, 60), 'Bahu vadhare login try thai che. 1 minute ruki ne try karo.');
   must_(rlOk_('RLU_' + loginId, +prop_('RL_USER') || 10, 60), 'Bahu vadhare try thai. 1 minute ruki ne try karo.');
   must_(dk === 'DF_none' || +(cache.get(dk) || 0) < MAX_FAILS, 'Aa device par ghani galat try thai. 15 minute pachhi try karo.');
