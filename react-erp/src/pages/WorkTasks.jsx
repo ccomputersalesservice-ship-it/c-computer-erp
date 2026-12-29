@@ -184,6 +184,8 @@ export default function WorkTasks() {
   const adm = isAdmin();
   const [d, setD] = useState(null), [n, setN] = useState(0), [f, setF] = useState('Pending'), [q, setQ] = useState(''), [tab, setTab] = useState(0), [rep, setRep] = useState(null), [sf, setSf] = useState('');
   RELOAD = () => setN(x => x + 1);
+  /* Purchase Pending tasks finish by themselves once the serial is in stock: the server checks this when the pending list is read */
+  useEffect(() => { let on = true; api('part.pending', {}, { loader: false, fresh: true }).then(() => { if (on) apiFast('wt.list', {}, setD, { fresh: true, loader: false }).catch(() => { }); }, () => { }); return () => { on = false; }; }, []);
   useEffect(() => { apiFast('wt.list', {}, setD, { fresh: true, loader: !d }).then(() => { }, e => { setD({ rows: [], cats: [], prios: [], staff: [] }); toast(e.message, 'bad'); }); }, [n]);
   useEffect(() => { if (adm && tab === 1) api('wt.report', {}, { fresh: true }).then(r => setRep(r.rows), e => toast(e.message, 'bad')); }, [tab, n]);
   const rows = (d && d.rows) || [], today = ymd(new Date());
