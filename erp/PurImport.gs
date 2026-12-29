@@ -108,7 +108,7 @@ function PurImp_mailFetch_() {
   var rows = all_('PURIMP_MAIL'), seen = {}, hashes = {}, got = [], first = !rows.length;
   rows.forEach(function (x) { seen[x.MsgID + '|' + x.FileName] = 1; if (x.FileHash) hashes[x.FileHash] = 1; });
   all_('PURIMP').forEach(function (x) { if (x.FileHash) hashes[x.FileHash] = 1; });
-  var q = 'has:attachment filename:pdf newer_than:' + (first ? '7d' : '3d');
+  var q = 'has:attachment filename:pdf -from:me -in:sent newer_than:' + (first ? '7d' : '3d');   // 29 Dec: skip mails the owner sent himself
   var list = mailApi_('messages?maxResults=25&q=' + encodeURIComponent(q)).messages || [], folder = null;
   for (var i = 0; i < list.length && got.length < 10; i++) {
     var msg = mailApi_('messages/' + list[i].id + '?format=full'), hd = {};
