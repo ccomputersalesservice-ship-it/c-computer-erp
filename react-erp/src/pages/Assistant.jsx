@@ -7,6 +7,14 @@ import { go, navItems } from '../lib/nav.js';
 import { newJob } from './Service.jsx';
 import { photoQuick } from './Products.jsx';
 import { mailBills, openImport } from './PurImport.jsx';
+import { askErp, bakiOf } from '../lib/ask.js';
+import { gujToRoman } from '../lib/guj.js';
+import { supaOn, supaSelect } from '../lib/supa.js';
+import { openProduct } from './Products.jsx';
+import { openOrder } from './Sales.jsx';
+import { openBrec } from './BuildRec.jsx';
+import { openCustomer } from './Customers.jsx';
+import { openItem } from './Serial.jsx';
 const AI = { close: null };
 const AI_ACT = { svnew: newJob, phquick: photoQuick, pimail: mailBills, piopen: openImport };
 const AI_W = {
@@ -55,11 +63,49 @@ const AI_DO = [
   [/pdf.{0,10}bill|bill.{0,10}import/i, 'purchase', 'piopen', 'PDF bill import']
 ];
 function aiNav(t) {
+  const left = t.toLowerCase().split(/[\s?.,!]+/).filter(w => w && !AI_STOPW.has(w) && !AI_OPEN.test(w) && !AI_NAV.some(n => n[1].test(w)) && !/^(page|menu|list|tab|screen|bhai|please|pls|karo|na|nu|ne|quick|order|record|book|no)$/.test(w));
   const allowed = navItems(), qa = /ketl|kitn|\bkul\b|total|ochho|\blow\b|aaj|aje|kale|mahin|how many|કેટલ|કુલ|આજ|કાલ|कितन|आज|कुल/i.test(t), short = !qa && t.trim().split(/\s+/).length <= 3, open = AI_OPEN.test(t);
   for (const [re, route, act, lbl] of AI_DO) if (re.test(t) && (open || short || /navo|new|નવો|नया/i.test(t)) && allowed.includes(route)) return { route, act, lbl };
-  if (!open && !short) return null;
+  if ((!open && !short) || left.length || (qa && !/khol|khul|open|ખોલ|ખુલ|खोल|kholo/i.test(t))) return null;   /* "RAM stock", "deep goti nu bill batavo" are questions, not page names */
   for (const [route, re, lbl] of AI_NAV) if (re.test(t)) return allowed.includes(route) ? { route, lbl } : { no: lbl };
   return null;
+}
+const AI_DLV = '<br><small>ℹ Nafo ane target fakt "Delivered" bill parthi ganay chhe. Reserved bill ama nathi.</small>';
+/* where the exact answers come from (all read only) */
+const AI_MEM = {};
+const aiOnce = (k, fn) => { const m = AI_MEM[k]; if (m && Date.now() - m.t < 60000) return m.p; const p = fn(); AI_MEM[k] = { t: Date.now(), p }; p.catch(() => { delete AI_MEM[k]; }); return p; };
+const L0 = { loader: false };
+async function aiPages(action, size) { const rows = []; for (let p = 1; p <= 40; p++) { const r = await api(action, { page: p, size }, L0); (r.rows || []).forEach(x => rows.push(x)); if (!r.rows || !r.rows.length || rows.length >= r.total) break; } return rows; }
+const AI_SRC = {
+  products: () => aiOnce('p', async () => {
+    let rows = null; try { const r = await api('prod.all', {}, L0); rows = r && r.rows; } catch (e) { }
+    if (!rows || !rows.length) rows = await aiPages('stock.list', 100);
+    return rows.map(x => { const s = x.stock || {}; return { id: x.ProductID, name: x.Name, cat: x.Category, brand: x.Brand, model: x.Model, available: s.available, physical: s.physical, reserved: s.reserved }; });
+  }),
+  orders: () => aiOnce('o', () => aiPages('ord.list', 50)),
+  customers: q => api('cust.search', { q }, L0).then(r => Array.isArray(r) ? r : (r && r.rows) || []),
+  builds: q => api('brec.find', { q }, L0).then(r => Array.isArray(r) ? r : []),
+  serials: q => api('search', { q }, L0).then(r => (r && r.items) || []),
+  ordersBy: q => api('ord.list', { q, page: 1, size: 10 }, L0).then(r => (r && r.rows) || []),
+  crmDue: () => api('dash.ops', { full: 1 }, L0).then(o => (o && o.receivables) || null),
+  /* bill lines: fast copy first; bills not copied yet are opened one by one */
+  lines: async os => {
+    let out = [];
+    if (supaOn()) try { for (let off = 0; ; off += 1000) { const r = await supaSelect('erp_sales_items', { select: 'orderid,productid,qty,unitprice', limit: 1000, offset: off, order: '_row' }); r.rows.forEach(l => out.push({ orderId: l.orderid, productId: l.productid, qty: +l.qty || 0, price: +l.unitprice || 0 })); if (r.rows.length < 1000) break; } } catch (e) { out = []; }
+    const got = new Set(out.map(l => l.orderId)), miss = os.filter(o => !got.has(o.orderId));
+    if (miss.length > 60) throw new Error('Ghana bill chhe. Thodi var pachhi farithi puchho.');
+    for (let i = 0; i < miss.length; i += 6) (await Promise.all(miss.slice(i, i + 6).map(o => api('ord.get', { id: o.orderId }, L0)))).forEach(d => (d.lines || []).forEach(l => out.push({ orderId: d.orderId, productId: l.productId, qty: +l.qty || 0, price: +l.unitPrice || 0 })));
+    return out;
+  }
+};
+const AI_GO = { prod: openProduct, ord: openOrder, brec: openBrec, cust: openCustomer, item: openItem };
+/* Gujarati / Hindi letters -> English letters, so voice typing in any script finds the same product or customer */
+const aiRoman = t => gujToRoman(String(t || '').replace(/[\u0901-\u0970]/g, c => c === '\u0964' ? ' ' : String.fromCharCode(c.charCodeAt(0) + 0x180)));
+async function aiExact(v) {
+  const t = aiRoman(v), pf = AI_W.profit.test(t), r = await askErp(pf ? t.replace(new RegExp(AI_W.profit.source, 'ig'), ' ') + ' vechan' : t, AI_SRC);
+  if (!pf) return r;
+  if (/\b(vendor|supplier)/i.test(t)) return null;
+  return { priv: true, h: (r ? r.h + '<br><br>' : '') + await aiAnswer(v.replace(/purchase|kharidi/ig, '')) };
 }
 async function aiAnswer(qq) {
   const t = String(qq || '').trim(), a = isAdmin(), W = k => AI_W[k].test(t);
@@ -89,16 +135,17 @@ async function aiAnswer(qq) {
     if (W('lastm') || (W('month') && !W('today'))) {
       const lm = W('lastm'), d = await api('dash', { period: lm ? 'lastmonth' : 'month' }, { loader: false });
       const dl = lm ? null : await api('rep.daily', {}, { loader: false }).catch(() => null);
-      let s = `📅 ${lm ? 'Gaya mahine' : 'Aa mahine'}: Vechan <b>${inr(d.cards.totalSales)}</b> · Kharidi <b>${inr(d.cards.totalPurchase)}</b>`;
-      if (dl && dl.month) s += `<br>Nafo: <b>${inr(dl.month.profit)}</b>` + (dl.month.target ? `<br>Target ${inr(dl.month.target)} – ${dl.month.pct}% puru, ${inr(dl.month.remaining)} baki (${dl.month.daysLeft} divas)` : '');
+      let s = `📅 ${lm ? 'Gaya mahine' : 'Aa mahine'}: Kharidi <b>${inr(d.cards.totalPurchase)}</b>`;
+      if (dl && dl.month) s += `<br>Nafo: <b>${inr(dl.month.profit)}</b>` + (dl.month.target ? `<br>Target ${inr(dl.month.target)} – ${dl.month.pct}% puru, ${inr(dl.month.remaining)} baki (${dl.month.daysLeft} divas)` : '') + AI_DLV;
+      else if (W('profit')) s += '<br>Gaya mahina no nafo ERP ma alag thi malto nathi.';
       return s;
     }
     const d = await api('dash', { period: 'month' }, { loader: false }), day = W('yest') ? d.today.yesterday : d.today.today, lbl = W('yest') ? 'Gaikale' : 'Aaje';
     const parts = [];
-    if (W('sales') || (!W('profit') && !W('purchase'))) parts.push(`Vechan <b>${inr(day.sales)}</b> (${day.orders} order)`);
+    
     if (W('profit')) parts.push(`Nafo <b>${inr(day.profit)}</b>`);
     if (W('purchase')) parts.push(`Kharidi <b>${inr(day.purchase)}</b>`);
-    return `📊 ${lbl}: ` + parts.join(' · ');
+    return `📊 ${lbl}: ` + (parts.join(' · ') || '-') + (W('profit') ? AI_DLV : '');
   }
   if (W('low')) {
     const r = await api('stock.list', { low: 1, size: 30 }, { loader: false });
@@ -112,7 +159,7 @@ async function aiAnswer(qq) {
     const r = await api('stock.list', Object.assign({ size: 100 }, cat ? { category: cat } : {}, rest && rest.length > 1 ? { q: rest } : {}), { loader: false });
     const avail = r.rows.filter(x => x.stock.available > 0);
     if (!cat && !rest) return `📦 Kul stock: <b>${r.totals.physical}</b> nang (${r.totals.available} vechva mate taiyar, ${r.total} product)`;
-    if (!r.rows.length) return `"${esc(rest || cat)}" nu koi product stock ma nathi.`;
+    if (!r.rows.length) return 'Mane samjanyu nahi';   /* a word was not understood: never say "stock is empty" because of that */
     const n = avail.reduce((s, x) => s + x.stock.available, 0);
     return `📦 ${esc(cat || rest)}: <b>${n}</b> nang available` + (avail.length ? '<br>' + avail.slice(0, 15).map(x => `• ${esc(x.Name)} – ${x.stock.available}`).join('<br>') : '') + (r.total > 100 ? '<br><small>(pehla 100 product joya)</small>' : '');
   }
@@ -132,9 +179,9 @@ async function aiFacts() {   /* live ERP facts for the AI (money only for admin)
   const a = isAdmin(), o = [], safe = p => p.catch(() => null);
   const [d, dl, ops, low] = await Promise.all([safe(api('dash', { period: 'month' }, { loader: false })), a ? safe(api('rep.daily', {}, { loader: false })) : null, a ? safe(api('dash.ops', { full: 1 }, { loader: false })) : null, safe(api('stock.list', { low: 1, size: 12 }, { loader: false }))]);
   if (d && d.cards) o.push(`Catalogue: ${d.cards.totalProducts} products, total stock ${d.cards.totalStock} units.`);
-  if (a && d && d.today) { const t = d.today.today || {}, y = d.today.yesterday || {}; o.push(`Today: sales Rs ${t.sales}, ${t.orders} orders, profit Rs ${t.profit}, purchase Rs ${t.purchase}. Yesterday: sales Rs ${y.sales}, orders ${y.orders}, profit Rs ${y.profit}, purchase Rs ${y.purchase}.`); }
-  if (a && d && d.cards) o.push(`This month: sales Rs ${d.cards.totalSales}, purchase Rs ${d.cards.totalPurchase}.`);
-  if (dl && dl.month) o.push(`Month profit Rs ${dl.month.profit}` + (dl.month.target ? `, target Rs ${dl.month.target}, ${dl.month.pct}% done, Rs ${dl.month.remaining} remaining, ${dl.month.daysLeft} days left.` : '.'));
+  if (a) { const os = await safe(AI_SRC.orders()); if (os) { const k = n => { const x = new Date(); x.setDate(x.getDate() + n); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); }, sum = f => { const l = os.filter(z => !/Cancelled|Deleted|Returned/.test(z.status) && String(z.date).startsWith(f)); return `Rs ${l.reduce((s, z) => s + (+z.total || 0), 0)} in ${l.length} bills`; }; o.push(`Sales bills made in ERP: today ${sum(k(0))}; yesterday ${sum(k(-1))}; this month ${sum(k(0).slice(0, 7))}. Unpaid (baki) on sales bills Rs ${os.reduce((s, z) => s + bakiOf(z), 0)}.`); } }
+  if (a && d && d.today) { const t = d.today.today || {}, y = d.today.yesterday || {}; o.push(`Purchase: today Rs ${t.purchase}, yesterday Rs ${y.purchase}` + (d.cards ? `, this month Rs ${d.cards.totalPurchase}` : '') + '.'); }
+  if (dl && dl.month) o.push(`Month profit Rs ${dl.month.profit} (counts ONLY bills marked Delivered; most bills are still Reserved, so say this)` + (dl.month.target ? `, target Rs ${dl.month.target}, ${dl.month.pct}% done, Rs ${dl.month.remaining} remaining, ${dl.month.daysLeft} days left.` : '.'));
   if (ops && ops.receivables) o.push(`Customer udhar total Rs ${ops.receivables.total} (${ops.receivables.count} customers): ` + (ops.receivables.rows || []).slice(0, 8).map(x => `${x.name} Rs ${x.left}`).join(', '));
   if (ops && ops.payables) o.push(`Vendor payable total Rs ${ops.payables.total} (${ops.payables.count} bills): ` + (ops.payables.rows || []).slice(0, 8).map(x => `${x.vendor} Rs ${x.left}`).join(', '));
   if (low && low.rows) o.push(`Low stock items (${low.total}): ` + low.rows.slice(0, 12).map(x => `${x.Name} ${x.stock.available}`).join(', '));
@@ -176,25 +223,30 @@ function Chat() {
   };
   const ask = async v => {
     v = String(v || '').trim(); if (!v) return;
-    stopSpeak(); const hist = AI_LOG.filter(x => x.t).slice(-8).map(x => ({ r: x.me ? 'user' : 'model', t: x.t }));
-    AI_LOG.push({ me: true, h: esc(v), t: v }); const row = { h: '…', t: '' }; AI_LOG.push(row); setBusy(true); bump(n => n + 1);
-    const fp = aiFacts().catch(() => ''); let rule = ''; try { rule = await aiAnswer(v); } catch (e) { rule = '⚠ ' + esc(e.message); }
-    const unknown = /^Mane samjanyu nahi/.test(rule), nav = /^(✅ .* kholu chhu|🔒)/.test(rule); let show = rule, say = '';
-    if (!nav) {
+    if (!isAdmin()) return;
+    stopSpeak(); const hist = AI_LOG.filter(x => x.t && x.ai).slice(-8).map(x => ({ r: x.me ? 'user' : 'model', t: x.t }));   /* only earlier AI talk goes to the AI, never ERP / customer answers */
+    const mine = { me: true, h: esc(v), t: v }, row = { h: '…', t: '' }; AI_LOG.push(mine, row); setBusy(true); bump(n => n + 1);
+    let show = '', say = '', nav = false, ex = null;
+    try {
+      const nv = aiNav(v), rule = nv ? await aiAnswer(v) : ''; nav = !!nv;
+      if (nav) show = rule; else if (AI_W.help.test(v)) show = aiHelp();
+      else if ((ex = await aiExact(v))) show = ex.h;                       /* exact ERP answer, shown as it is */
+      else { const r0 = await aiAnswer(v); if (!/^Mane samjanyu nahi/.test(r0)) show = r0; }
+    } catch (e) { show = '⚠ ERP mathi jawab na malyo: ' + esc(e.message); }
+    if (!show) {
       try {
-        const facts = (unknown ? '' : 'Answer found by the ERP for this question: ' + aiPlain(rule) + '\n') + await fp;
-        const body = { msgs: hist.concat([{ r: 'user', t: v }]), facts }; let r; try { r = await api('ai.chat', body, { loader: false }); } catch (e) { if (/Network/i.test(e.message)) r = await api('ai.chat', body, { loader: false }); else throw e; }
-        if (r.nokey) { if (alive.current) setNeedKey(true); if (unknown) show = 'AI chalu karva mate Gemini key nakho (niche).'; }
-        else { say = r.say; show = esc(r.show).replace(/\n/g, '<br>') + (!unknown && /<br>/.test(rule) ? '<details style="margin-top:6px"><summary style="cursor:pointer;opacity:.8">Vigat</summary>' + rule + '</details>' : ''); }
-      } catch (e) { if (unknown) show = '⚠ ' + esc(e.message); }
-    }
+        const body = { msgs: hist.concat([{ r: 'user', t: v }]), facts: await aiFacts().catch(() => '') }; let r; try { r = await api('ai.chat', body, { loader: false }); } catch (e) { if (/Network/i.test(e.message)) r = await api('ai.chat', body, { loader: false }); else throw e; }
+        if (r.nokey) { if (alive.current) setNeedKey(true); show = 'AI chalu karva mate Gemini key nakho (niche).'; }
+        else { say = r.say; show = esc(r.show).replace(/\n/g, '<br>'); mine.ai = row.ai = true; }
+      } catch (e) { show = '⚠ ' + esc(e.message); }
+    } else if (!nav) say = aiPlain(show).split('\n')[0].replace(/[^\w\s₹.,:%()-]/g, ' ').slice(0, 220);
     row.h = show; row.t = aiPlain(show).slice(0, 700); setBusy(false); if (alive.current) bump(n => n + 1);
     if (say && !nav) speak(say, afterAnswer); else afterAnswer();
   };
   const saveKey = async () => { try { await api('ai.key.save', { key: kv.trim() }, { rid: rid(), loader: true }); setKv(''); setNeedKey(false); toast('AI key save thai. Farithi puchho.'); } catch (e) { toast(e.message, 'bad'); } };
   const NV = '#07122b', NB = '#38bdf8';
   return <Box sx={{ bgcolor: NV, color: '#e6f0ff', borderRadius: 3, p: 1.5, '@keyframes ccw': { '0%,100%': { height: '6px' }, '50%': { height: '30px' } } }}>
-    <Box ref={box} sx={{ height: '42vh', overflow: 'auto', display: 'flex', flexDirection: 'column', gap: 1, pr: .5 }}>
+    <Box ref={box} onClick={e => { const k = e.target.closest && e.target.closest('[data-open]'); if (!k) return; const d = k.getAttribute('data-open'), i = d.indexOf(':'), f = AI_GO[d.slice(0, i)]; if (f) f(d.slice(i + 1)); }} sx={{ height: '42vh', overflow: 'auto', display: 'flex', flexDirection: 'column', gap: 1, pr: .5 }}>
       <Box sx={{ border: '1px solid #1e3a8a', borderRadius: 2, px: 1.5, py: 1, fontSize: 14, color: '#9ec5ff' }}>Namaste Yogesh! Gujarati, Hindi ke English ma puchho — lakhi ne ke 🎤 boli ne.</Box>
       {AI_LOG.map((x, i) => <Box key={i} sx={{ alignSelf: x.me ? 'flex-end' : 'flex-start', background: x.me ? 'linear-gradient(135deg,#0ea5e9,#2563eb)' : '#0f1f45', border: x.me ? 'none' : '1px solid #1e3a8a', color: '#fff', px: 1.5, py: 1, borderRadius: 3, maxWidth: '92%', lineHeight: 1.5, fontSize: 15 }} dangerouslySetInnerHTML={{ __html: x.h }} />)}
       {interim && <Box sx={{ alignSelf: 'flex-end', border: `1px dashed ${NB}`, color: NB, px: 1.5, py: .8, borderRadius: 3, maxWidth: '92%' }}>🎤 {interim}</Box>}
@@ -205,7 +257,7 @@ function Chat() {
     {noVoice && <Alert severity="warning" sx={{ my: 1 }} onClose={() => setNoVoice(false)}>Aa device ma Gujarati avaj nathi. Phone: Settings → Text-to-speech → Gujarati download karo. Tya sudhi jawab lakhelo dekhase.</Alert>}
     <Stack direction="row" flexWrap="wrap" gap={.8} sx={{ my: 1 }}>{AI_CHIPS.filter(c => isAdmin() || !/vechan|nafo|mahino|baki/.test(c[1])).map(c => <Button key={c[1]} size="small" variant="outlined" onClick={() => ask(c[1])} sx={{ color: '#9ec5ff', borderColor: '#1e3a8a' }}>{c[0]}</Button>)}</Stack>
     <Stack direction="row" gap={1} sx={{ mb: 1 }}>
-      <TextField fullWidth size="small" placeholder="Lakho: aaje ketlu sales thayu?" autoComplete="off" value={q} onChange={e => setQ(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') { ask(q); setQ(''); } }} sx={{ input: { color: '#fff' }, '& fieldset': { borderColor: '#1e3a8a' } }} />
+      <TextField fullWidth size="small" placeholder="Lakho: RAM ketli chhe? / Customer nu naam / aaj nu vechan" autoComplete="off" value={q} onChange={e => setQ(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') { ask(q); setQ(''); } }} sx={{ input: { color: '#fff' }, '& fieldset': { borderColor: '#1e3a8a' } }} />
       <Button variant="contained" onClick={() => { ask(q); setQ(''); }}>➤</Button>
     </Stack>
     <Stack direction="row" gap={1} alignItems="center" flexWrap="wrap">
@@ -221,4 +273,4 @@ function Chat() {
     </Stack>
   </Box>;
 }
-export function openAssistant() { const d = openDialog('🤖 C COMPUTER Assistant', () => <Chat />, { maxWidth: 'sm', onClose: () => { AI.close = null; } }); AI.close = d.close; }
+export function openAssistant() { if (!isAdmin()) return toast('🔒 Assistant fakt Admin mate chhe.', 'bad'); const d = openDialog('🤖 C COMPUTER Assistant', () => <Chat />, { maxWidth: 'sm', onClose: () => { AI.close = null; } }); AI.close = d.close; }

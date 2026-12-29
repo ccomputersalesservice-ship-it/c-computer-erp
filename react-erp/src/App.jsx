@@ -212,7 +212,7 @@ function Shell({ logout, rerender }) {
     </Box>
     <BrChip />
     {nav.route !== 'pos' && <MadadFab wide={wide} />}
-    {nav.route !== 'pos' && <Fab color="primary" title="AI Assistant" onClick={openAssistant} sx={{ position: 'fixed', right: 18, bottom: wide ? 18 : 74, fontSize: 24 }}>🤖</Fab>}
+    {isAdmin() && nav.route !== 'pos' && <Fab color="primary" title="AI Assistant" onClick={openAssistant} sx={{ position: 'fixed', right: 18, bottom: wide ? 18 : 74, fontSize: 24 }}>🤖</Fab>}
     {!wide && !userMenus() && <Paper elevation={8} sx={{ position: 'fixed', bottom: 0, left: 0, right: 0, zIndex: 1200 }}>
       <BottomNavigation showLabels value={nav.route === 'quote' ? 'quotes' : nav.route} onChange={(e, v) => v === 'more' ? moreSheet() : go(v)}>
         <BottomNavigationAction value="quotes" label="Quotation" icon={React.createElement(NAV_ICON.quotes)} />
