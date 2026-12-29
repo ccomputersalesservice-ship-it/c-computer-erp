@@ -260,7 +260,7 @@ export async function openBrec(id) {
     {b.status !== 'Cancelled' && b.parts.some(x => x.serial && x.thumb) && <Button variant="outlined" color="success" sx={{ mb: 1, ml: 1 }} onClick={() => brReadSerials(b, b.parts.filter(x => x.serial && x.thumb), dl)}>🔁 Jooni serial pharithi vancho ({b.parts.filter(x => x.serial && x.thumb).length})</Button>}
     <TableContainer component={Paper} variant="outlined"><Table size="small"><TableHead><TableRow><TableCell><b>Part</b></TableCell><TableCell><b>Serial</b></TableCell><TableCell><b>Photo</b></TableCell></TableRow></TableHead>
       <TableBody>{b.parts.map(x => <TableRow key={x.partId}><TableCell><b>{x.part}</b>{x.brand && <><br /><small>{x.brand}</small></>}{ppOf(x) && <><br /><Chip size="small" color="error" label="⏳ Purchase pending" sx={{ mt: .5, fontWeight: 700 }} /></>}{sp(x) && <><br /><small>{sp(x)}</small></>}{x.changedFrom && <><br /><small style={{ color: '#b45309' }}>Badlayu: {x.by} · {dtm('', x.at)}</small></>}
-        {b.status !== 'Cancelled' && <><br /><Button size="small" variant="outlined" sx={{ mt: .5 }} onClick={() => brChange(b, x, dl)}>Badlo</Button></>}</TableCell>
+        {b.status !== 'Cancelled' && <><br /><Button size="small" variant="outlined" sx={{ mt: .5 }} onClick={() => brChange(b, x, dl)}>Badlo</Button>{isAdmin() && <Button size="small" variant="outlined" color="error" sx={{ mt: .5, ml: .5 }} onClick={() => brPartDel(b, x, dl)}>🗑 Kadhi nakho</Button>}</>}</TableCell>
         <TableCell>{x.serial ? <><b>{x.serial}</b><br /><Button size="small" variant="outlined" sx={{ mt: .5 }} onClick={() => printOwnStickers([{ name: x.part + (x.brand ? ' ' + x.brand : ''), serial: x.serial }])}>🖨️ Sticker print</Button>{b.status !== 'Cancelled' && <><br /><Button size="small" variant="outlined" color="warning" sx={{ mt: .5 }} onClick={() => brSerialEdit(b, x, dl)}>✎ Serial sudharo</Button>{x.thumb && <><br /><Button size="small" variant="contained" color="success" sx={{ mt: .5 }} onClick={() => brReadSerials(b, [x], dl)}>🔍 Photo thi pharithi vancho</Button></>}</>}</> : <><small>Serial nathi</small>{b.status !== 'Cancelled' && x.thumb && <><br /><Button size="small" variant="contained" color="success" sx={{ mt: .5 }} onClick={() => brReadSerials(b, [x], dl)}>🔍 Photo thi serial vancho</Button></>}{b.status !== 'Cancelled' && <><br /><Button size="small" variant="contained" sx={{ mt: .5 }} onClick={() => work(async () => { const sn = makeOwnSerials(1, [])[0]; await api('brec.change', { partId: x.partId, serial: sn, brand: x.brand, spec: x.spec, note: 'Own serial' }, { rid: rid(), loader: true }); printOwnStickers([{ name: x.part + (x.brand ? ' ' + x.brand : ''), serial: sn }]); dl.close(); refresh(); openBrec(b.recId); })}>🔢 Serial banavo + print</Button></>}</>}</TableCell>
         <TableCell><Stack direction="row" gap={1} alignItems="center">{x.thumb ? <img src={x.thumb} alt="" style={{ width: 64, height: 64, objectFit: 'cover', borderRadius: 8, cursor: 'pointer' }} onClick={() => openDialog('Photo', () => <FullPhoto partId={x.partId} thumb={x.thumb} />, { maxWidth: 'lg' })} /> : <small>Photo nathi</small>}
           {b.status !== 'Cancelled' && <Button size="small" variant="outlined" startIcon={<CameraAltIcon />} onClick={() => brSetPhoto(b, x, dl)}>{x.thumb ? 'Photo badlo' : 'Photo umero'}</Button>}</Stack></TableCell></TableRow>)}</TableBody></Table></TableContainer>
@@ -420,5 +420,15 @@ function brDelete(b, parent) {
       await api('brec.delete', { id: b.recId, reason: reason.trim() }, { rid: rid(), loader: true });
       toast('Record delete thayo', 'ok'); close(); parent.close(); if (S.route === 'brec') refresh();
     })}>Haa, Delete karo</Button>
+  });
+}
+
+function brPartDel(b, part, parent) {
+  let reason = '';
+  openDialog('Part kadhi nakho: ' + part.part, () => <Stack gap={1.5} sx={{ pt: 1 }}><Alert severity="error"><b>{part.part}{part.serial ? ' (' + part.serial + ')' : ''}</b> list ma thi hati jashe ane serial free thai jashe. Sheet ma data surakshit rahese (Deleted lakhine).</Alert><TextField label="Karan (optional)" placeholder="example: bhul thi add thayu" onChange={e => { reason = e.target.value; }} /></Stack>, {
+    maxWidth: 'sm', sticky: true, actions: close => <Button variant="contained" color="error" onClick={() => work(async () => {
+      await api('brec.partdel', { partId: part.partId, reason: reason.trim() }, { rid: rid(), loader: true });
+      toast('Part kadhi nakhyo', 'ok'); close(); parent.close(); openBrec(b.recId);
+    })}>Haa, Kadhi nakho</Button>
   });
 }
