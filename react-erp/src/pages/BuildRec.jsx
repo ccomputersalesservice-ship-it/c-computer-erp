@@ -261,7 +261,7 @@ export async function openBrec(id) {
     <TableContainer component={Paper} variant="outlined"><Table size="small"><TableHead><TableRow><TableCell><b>Part</b></TableCell><TableCell><b>Serial</b></TableCell><TableCell><b>Photo</b></TableCell></TableRow></TableHead>
       <TableBody>{b.parts.map(x => <TableRow key={x.partId}><TableCell><b>{x.part}</b>{x.brand && <><br /><small>{x.brand}</small></>}{ppOf(x) && <><br /><Chip size="small" color="error" label="⏳ Purchase pending" sx={{ mt: .5, fontWeight: 700 }} /></>}{sp(x) && <><br /><small>{sp(x)}</small></>}{x.changedFrom && <><br /><small style={{ color: '#b45309' }}>Badlayu: {x.by} · {dtm('', x.at)}</small></>}
         {b.status !== 'Cancelled' && <><br /><Button size="small" variant="outlined" sx={{ mt: .5 }} onClick={() => brChange(b, x, dl)}>Badlo</Button>{isAdmin() && <Button size="small" variant="outlined" color="error" sx={{ mt: .5, ml: .5 }} onClick={() => brPartDel(b, x, dl)}>🗑 Kadhi nakho</Button>}</>}</TableCell>
-        <TableCell>{x.serial ? <><b>{x.serial}</b><br /><Button size="small" variant="outlined" sx={{ mt: .5 }} onClick={() => printOwnStickers([{ name: x.part + (x.brand ? ' ' + x.brand : ''), serial: x.serial }])}>🖨️ Sticker print</Button>{b.status !== 'Cancelled' && <><br /><Button size="small" variant="outlined" color="warning" sx={{ mt: .5 }} onClick={() => brSerialEdit(b, x, dl)}>✎ Serial sudharo</Button>{x.thumb && <><br /><Button size="small" variant="contained" color="success" sx={{ mt: .5 }} onClick={() => brReadSerials(b, [x], dl)}>🔍 Photo thi pharithi vancho</Button></>}</>}</> : <><small>Serial nathi</small>{b.status !== 'Cancelled' && x.thumb && <><br /><Button size="small" variant="contained" color="success" sx={{ mt: .5 }} onClick={() => brReadSerials(b, [x], dl)}>🔍 Photo thi serial vancho</Button></>}{b.status !== 'Cancelled' && <><br /><Button size="small" variant="contained" sx={{ mt: .5 }} onClick={() => work(async () => { const sn = makeOwnSerials(1, [])[0]; await api('brec.change', { partId: x.partId, serial: sn, brand: x.brand, spec: x.spec, note: 'Own serial' }, { rid: rid(), loader: true }); printOwnStickers([{ name: x.part + (x.brand ? ' ' + x.brand : ''), serial: sn }]); dl.close(); refresh(); openBrec(b.recId); })}>🔢 Serial banavo + print</Button></>}</>}</TableCell>
+        <TableCell>{x.serial ? <><b>{x.serial}</b><br /><Button size="small" variant="outlined" sx={{ mt: .5 }} onClick={() => printOwnStickers([{ name: x.part + (x.brand ? ' ' + x.brand : ''), serial: x.serial }])}>🖨️ Sticker print</Button>{b.status !== 'Cancelled' && <><br /><Button size="small" variant="outlined" color="warning" sx={{ mt: .5 }} onClick={() => brSerialEdit(b, x, dl)}>✎ Serial sudharo</Button>{b.status !== 'Cancelled' && (isAdmin() || isAcct()) && <><br /><Button size="small" variant="outlined" color="secondary" sx={{ mt: .5 }} onClick={() => brPaste(b, x, dl)}>📋 Screenshot paste karo</Button></>}{x.thumb && <><br /><Button size="small" variant="contained" color="success" sx={{ mt: .5 }} onClick={() => brReadSerials(b, [x], dl)}>🔍 Photo thi pharithi vancho</Button></>}</>}</> : <><small>Serial nathi</small>{b.status !== 'Cancelled' && (isAdmin() || isAcct()) && <><br /><Button size="small" variant="outlined" color="secondary" sx={{ mt: .5 }} onClick={() => brPaste(b, x, dl)}>📋 Screenshot paste karo</Button></>}{b.status !== 'Cancelled' && x.thumb && <><br /><Button size="small" variant="contained" color="success" sx={{ mt: .5 }} onClick={() => brReadSerials(b, [x], dl)}>🔍 Photo thi serial vancho</Button></>}{b.status !== 'Cancelled' && <><br /><Button size="small" variant="contained" sx={{ mt: .5 }} onClick={() => work(async () => { const sn = makeOwnSerials(1, [])[0]; await api('brec.change', { partId: x.partId, serial: sn, brand: x.brand, spec: x.spec, note: 'Own serial' }, { rid: rid(), loader: true }); printOwnStickers([{ name: x.part + (x.brand ? ' ' + x.brand : ''), serial: sn }]); dl.close(); refresh(); openBrec(b.recId); })}>🔢 Serial banavo + print</Button></>}</>}</TableCell>
         <TableCell><Stack direction="row" gap={1} alignItems="center">{x.thumb ? <img src={x.thumb} alt="" style={{ width: 64, height: 64, objectFit: 'cover', borderRadius: 8, cursor: 'pointer' }} onClick={() => openDialog('Photo', () => <FullPhoto partId={x.partId} thumb={x.thumb} />, { maxWidth: 'lg' })} /> : <small>Photo nathi</small>}
           {b.status !== 'Cancelled' && <Button size="small" variant="outlined" startIcon={<CameraAltIcon />} onClick={() => brSetPhoto(b, x, dl)}>{x.thumb ? 'Photo badlo' : 'Photo umero'}</Button>}</Stack></TableCell></TableRow>)}</TableBody></Table></TableContainer>
     {b.history.length > 0 && <><Typography fontWeight={800} sx={{ mt: 2, mb: 1 }}>Juna (badlayela) part</Typography><DataTable rows={b.history} cols={[{ h: 'Part', k: x => x.part }, { h: 'Serial', k: x => x.serial || '-' }, { h: 'Photo', k: x => x.thumb ? <img src={x.thumb} alt="" title="Juno photo - click karo" style={{ width: 64, height: 64, objectFit: 'cover', borderRadius: 8, cursor: 'pointer' }} onClick={() => openDialog('Juno photo: ' + x.part, () => <FullPhoto partId={x.partId} thumb={x.thumb} />, { maxWidth: 'lg' })} /> : '-' }, { h: 'When', k: x => <small>{dtm('', x.at)}<br />{x.by}</small> }]} /></>}
@@ -434,5 +434,29 @@ function brPartDel(b, part, parent) {
       await api('brec.partdel', { partId: part.partId, reason: reason.trim() }, { rid: rid(), loader: true });
       toast('Part kadhi nakhyo', 'ok'); close(); parent.close(); openBrec(b.recId);
     })}>Haa, Kadhi nakho</Button>
+  });
+}
+
+/* paste a screenshot / copied photo (Ctrl+C on any image) -> AI reads the serial -> owner checks the number -> saved as the part serial */
+async function brPaste(b, part, parent) {
+  let blob = null;
+  try { const items = await navigator.clipboard.read(); for (const it of items) { const t = it.types.find(x => x.startsWith('image/')); if (t) { blob = await it.getType(t); break; } } } catch (e) { return toast('Clipboard vanchay tevo nathi. Chrome ma Allow karo, pachhi pharithi try karo.', 'bad'); }
+  if (!blob) return toast('Clipboard ma photo nathi. Pehla screenshot / photo copy karo (Ctrl+C), pachhi aa button dabavo.', 'bad');
+  let serial = '';
+  await work(async () => {
+    const du = await shrinkImage(new File([blob], 'paste.jpg', { type: blob.type }), 1600, 0.8);
+    let code = ''; try { code = String(await barcodeFromImage(du, true) || '').trim().toUpperCase().replace(/\s+/g, ''); } catch (e) { }
+    if (!(code.length >= 4 && !/^HTTPS?:/.test(code))) { const r = await api('rpl.ai', { dataUrl: du }, { loader: true }); code = String(r && r.serial || '').trim().toUpperCase(); }
+    serial = code;
+  });
+  const n = await promptBox('Serial check karo · ' + part.part, serial ? 'Photo mathi malyo. Sacho hoy to OK' : 'Serial vanchay nahi. Hath thi lakho', serial);
+  if (n === null || n === undefined) return;
+  const sn = String(n).trim().toUpperCase().replace(/\s+/g, '');
+  if (!sn) return toast('Serial lakho', 'bad');
+  if (sn === String(part.serial || '').toUpperCase()) return toast('Serial same che', 'bad');
+  work(async () => {
+    let du, th; if (part.thumb) { try { du = await api('brec.photo', { partId: part.partId }, { loader: false }); th = part.thumb; } catch (e) { du = undefined; } }
+    await api('brec.change', { partId: part.partId, serial: sn, brand: part.brand, spec: part.spec, note: 'Screenshot thi serial', dataUrl: du || undefined, thumbUrl: du ? th : undefined }, { rid: rid(), loader: true });
+    toast('Serial save thayo: ' + sn, 'ok'); parent.close(); openBrec(b.recId);
   });
 }
