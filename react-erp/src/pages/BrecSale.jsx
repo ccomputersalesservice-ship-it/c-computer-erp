@@ -21,6 +21,7 @@ function okFor(x, p) {
   const cap = String(x.spec || '').match(/\d+\s*(gb|tb)/i);
   if (cap && !new RegExp(cap[0].replace(/\s+/, '\\s*'), 'i').test(n)) return false;
   const ci = String(x.spec || '').match(/\bi([3579])\b/i); if (ci && !new RegExp('\\bi' + ci[1] + '\\b', 'i').test(n)) return false;
+  if (rx === CAT.processor) { const mm = (String(x.spec || '').match(/\b\d{4,5}[A-Z]{0,2}\b/gi) || []).filter(t => !/^(19|20)\d\d$/.test(t)); if (mm.length && !mm.some(t => new RegExp('\\b' + t + '\\b', 'i').test(n))) return false; } /* CPU model number (8400 / 14400) must be in the product name too */
   const dd = String(x.spec || '').match(/ddr\s*(\d)/i); if (dd && /ddr\s*\d/i.test(n) && !new RegExp('ddr\\s*-?' + dd[1], 'i').test(n)) return false;
   if (x.brand && !new RegExp(x.brand.split(/\s+/)[0].replace(/[^\w]/g, ''), 'i').test(n)) return false;
   return true;
