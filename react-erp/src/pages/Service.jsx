@@ -113,10 +113,11 @@ function jobSticker(j) {
     }}>Print</Button></>
   });
 }
+/* 29 Dec: job opens with the next step selected, except Delivered: Delivered is chosen by hand only (no mistake Delivered) */
 export async function openJob(id) {
   let j; try { j = await api('crm.job', { id }, { loader: true }); } catch (e) { return toast(e.message, 'bad'); }
   const adm = isAdmin(), due = adm ? Math.max(0, (j.total || 0) - (j.paid || 0)) : 0;
-  const v = { status: svNext(j.status), rd: '', w: '', say: '', est: '', bill: '', pay: '', mode: '', dto: j.name }, _rid = rid();
+  const v = { status: svNext(j.status) === 'Delivered' ? j.status : svNext(j.status), rd: '', w: '', say: '', est: '', bill: '', pay: '', mode: '', dto: j.name }, _rid = rid();
   openDialog(j.sid + ' · ' + j.name, () => <JobView j={j} v={v} adm={adm} due={due} />, {
     maxWidth: 'sm', actions: close => <>
       <Button variant="outlined" href={svWa(j)} target="_blank" rel="noopener">💬 WhatsApp</Button><Button variant="outlined" onClick={() => jobSticker(j)}>🏷 Sticker</Button><Button color="inherit" onClick={close}>Close</Button>
