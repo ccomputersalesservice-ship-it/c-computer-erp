@@ -305,7 +305,7 @@ function payChange(o, cur, done) {
 }
 async function editBill(o, done) {
   const free = {};
-  for (const l of o.lines) if (l.tracking !== 'QTY') { try { free[l.productId] = await api('serial.free', { productId: l.productId }); } catch (e) { free[l.productId] = []; } }
+  await Promise.all([...new Set(o.lines.filter(l => l.tracking !== 'QTY').map(l => l.productId))].map(async pid => { try { free[pid] = await api('serial.free', { productId: pid }, { loader: false }); } catch (e) { free[pid] = []; } }));
   const st = {
     cust: { name: (o.customer || {}).name || '', mobile: (o.customer || {}).mobile || '', address: (o.customer || {}).address || '' },
     lines: o.lines.map(l => ({ lineId: l.lineId, productId: l.productId, name: l.name, tracking: l.tracking, qty: l.qty, itemId: l.itemId || '', serial: l.serial || '', price: l.unitPrice ? l.unitPrice : '' })),
