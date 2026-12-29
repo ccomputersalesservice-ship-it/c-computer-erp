@@ -1,3 +1,4 @@
+import { SerialHits } from './Serial.jsx';
 import React, { useEffect, useState } from 'react';
 import { Box, Button, Checkbox, FormControlLabel, MenuItem, Select, Stack, Tab, Tabs, TextField, Typography, Chip, Alert } from '@mui/material';
 import PrintIcon from '@mui/icons-material/PrintOutlined';
@@ -103,6 +104,7 @@ function StockTab() {
       <FormControlLabel control={<Checkbox checked={f.low} onChange={e => set('low', e.target.checked)} />} label={LT('lowstock')} />
       <Button variant="outlined" onClick={() => work(async () => { const sm = await serLoad(); const all = STK.rows ? stkFilter(STK.rows, { ...f, all: true, page: 1 }).rows : []; if (!all.length) return toast('Stock load thay che, thodi vaar pachhi try karo', 'bad'); csvDownload('stock-' + new Date().toISOString().slice(0, 10) + '.csv', ['Product', 'Category', 'Brand', 'Model', 'Physical', 'Available', 'Reserved', 'Sold', 'Returned', 'Damaged', 'Serial Numbers (Available)'], all.map(x => [x.Name, x.Category, x.Brand || '', x.Model || '', x.stock.physical, x.stock.available, x.stock.reserved, x.stock.sold, x.stock.returned, x.stock.damaged, ((sm || {})[x.ProductID] || []).join(', ')])); toast('Stock Excel download thay gayu (' + all.length + ' product, serial sathe)'); })}>📤 Stock Excel</Button>
     </Stack>
+    <SerialHits q={f.q} />
     {isAdmin() && <StockValueCard />}
     {!r ? <Skel /> : <>
       <Grid cols={4} sx={{ mb: 2 }}>{[['physical', r.totals.physical], ['available', r.totals.available], ['reserved', r.totals.reserved], ['damaged', r.totals.damaged]].map(x => <Stat key={x[0]} label={LI(x[0])} value={nf(x[1])} />)}</Grid>

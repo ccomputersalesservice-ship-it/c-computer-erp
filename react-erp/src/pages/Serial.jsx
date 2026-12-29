@@ -42,6 +42,18 @@ export default function Serial() {
     {!r ? <Skel /> : <><DataTable rows={r.rows} empty="No items found" onRow={i => openItem(i.itemId)} cols={[{ h: LT('itemid'), k: i => <b>{i.itemId}</b> }, { h: LT('serialno'), k: i => i.serial || '-' }, { h: LT('products'), k: i => i.productName }, { h: LT('status'), k: i => <Pill s={i.status} /> }, { h: 'Ref', k: i => i.orderId || i.buildId || i.purchaseId }]} /><Pager res={r} onPage={p => set('page', p)} /></>}
   </Box>;
 }
+/* serial typed in any list search: show the matching pieces under the box */
+export function SerialHits({ q }) {
+  const [hits, setHits] = useState([]);
+  const code = String(q || '').trim();
+  useEffect(() => {
+    if (code.length < 4) { setHits([]); return; }
+    let on = true;
+    api('serial.list', { q: code, status: '', page: 1, productId: '' }, { loader: false }).then(r => { if (on) setHits(((r && r.rows) || []).filter(i => (String(i.serial || '') + ' ' + i.itemId).toLowerCase().includes(code.toLowerCase())).slice(0, 5)); }, () => { if (on) setHits([]); });
+    return () => { on = false; };
+  }, [code]);
+  return hits.length ? <Stack gap={1} sx={{ mb: 2 }}>{hits.map(i => <Alert key={i.itemId} severity="info" action={<Button size="small" variant="contained" onClick={() => openItem(i.itemId)}>Juvo</Button>}><b>{i.serial || i.itemId}</b> · {i.productName} · {i.status}</Alert>)}</Stack> : null;
+}
 export async function openItem(code) {
   let i; try { i = await api('serial.item', { code }, { loader: true }); } catch (e) { return toast(e.message, 'bad'); }
   openDialog(i.serial || i.itemId, () => <>

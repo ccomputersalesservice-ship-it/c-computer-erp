@@ -1,3 +1,4 @@
+import { SerialHits } from './Serial.jsx';
 import React, { useEffect, useRef, useState } from 'react';
 import { supaOn, prodListDb } from '../lib/supa.js';
 import { Box, Button, Checkbox, FormControlLabel, MenuItem, Paper, Select, Stack, TextField, Typography, IconButton, Chip, Alert, Link } from '@mui/material';
@@ -34,6 +35,7 @@ export default function Products() {
       <FormControlLabel control={<Checkbox checked={f.low} onChange={e => upd('low', e.target.checked)} />} label={LT('lowstock')} />
       <IconButton onClick={() => go('scan')}><QrCodeScannerIcon /></IconButton>
     </Stack>
+    <SerialHits q={f.q} />
     {!r ? <Skel /> : <>
       {r.rows.length ? <Box sx={{ display: 'grid', gap: 1.5, gridTemplateColumns: { xs: 'repeat(2,1fr)', sm: 'repeat(3,1fr)', md: 'repeat(4,1fr)', lg: 'repeat(6,1fr)' } }}>
         {r.rows.map(x => { const low = x.ReorderLevel > 0 && x.stock.available <= x.ReorderLevel, sp = +x.SellPrice; return <Paper key={x.ProductID} onClick={() => openProduct(x.ProductID, null, () => setN(y => y + 1))} sx={{ p: 1.2, cursor: 'pointer', '&:hover': { boxShadow: 4 } }}>

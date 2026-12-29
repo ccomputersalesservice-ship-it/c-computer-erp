@@ -131,7 +131,16 @@ function GlobalSearch() {
   return <ClickAwayListener onClickAway={() => setR(null)}><Box ref={anchor} sx={{ flex: 1, maxWidth: 520 }}>
     <TextField size="small" fullWidth value={q} placeholder={LT('search')} autoComplete="off" sx={{ bgcolor: '#fff', borderRadius: 1 }}
       InputProps={{ startAdornment: <InputAdornment position="start"><SearchIcon /></InputAdornment> }}
-      onChange={e => { const v = e.target.value; setQ(v); last.current = v.trim(); run(v.trim()); }} onKeyDown={e => { if (e.key === 'Escape') close(); }} />
+      onChange={e => { const v = e.target.value; setQ(v); last.current = v.trim(); run(v.trim()); }} onKeyDown={async e => {
+        if (e.key === 'Escape') return close();
+        if (e.key !== 'Enter') return;
+        e.preventDefault();
+        const v = q.trim(); if (v.length < 4) return;
+        const x = await api('search', { q: v }).catch(() => null); if (!x) return;
+        const items = x.items || [], exact = items.find(i => String(i.name).toLowerCase() === v.toLowerCase() || String(i.id).toLowerCase() === v.toLowerCase());
+        const hit = exact || (items.length === 1 && !(x.products || []).length ? items[0] : null);
+        if (hit) { close(); last.current = ''; go('serial'); openItem(hit.id); }
+      }} />
     <Popper open={!!r} anchorEl={anchor.current} placement="bottom-start" style={{ zIndex: 1500, width: anchor.current ? anchor.current.offsetWidth : 320 }}>
       <Paper elevation={8} sx={{ maxHeight: 420, overflow: 'auto' }}><List dense>
         {r && [].concat(grp(LT('products'), r.products, id => { go('products'); openProduct(id); }), grp(LT('customers'), r.customers, id => { go('customers'); openCustomer(id); }), grp(LT('orders'), r.orders, id => { go('sales'); openOrder(id); }), grp('Purchase Bill', r.purs, id => { go('purchase'); import('./pages/Purchase.jsx').then(m => m.openPurchase(id)); }), grp('Serial / Item', r.items, id => { go('serial'); openItem(id); }), grp('Build Record (serial not in stock)', r.brec, id => { go('brec'); import('./pages/BuildRec.jsx').then(m => m.openBrec(id)); }))}
