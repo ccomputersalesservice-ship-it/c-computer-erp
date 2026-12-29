@@ -578,6 +578,9 @@ function posSave(k, A) {
   return (async () => {
   /* mistake checks first (the loading screen would cover this question) */
   if (k !== 'quote' && POS.cart.length && POS.cust && POS.cust.name && !(await posChecks(POS.cust, posTotals()))) return;
+  /* 29 Dec: urgent sale is never blocked. Typed serial not in stock, or Quantity item with no stock -> bill is saved as Pending + "Purchase Pending" task, sale goes ahead (asked here, before the loading screen) */
+  const shortL = (k === 'walkin' || k === 'invoice') ? POS.cart.filter(l => (l.track === 'SERIAL' && !l.item && l.typed) || (l.track === 'QTY' && (+l.av || 0) < (+l.qty || 0))) : [];
+  if (shortL.length && POS.cust && POS.cust.name && !(await confirmBox(shortL.map(l => l.name + (l.typed ? ' (serial ' + l.typed + ')' : ' x' + l.qty)).join(', ') + ' stock ma nathi.\n\nBill Pending ma save thashe ane "Purchase Pending" task banshe. Maal aave pachhi bill Delivered karjo.\n\nAagad vadhvu?'))) return;
   return work(async () => {
     if (!POS.cart.length) return toast('Cart is empty', 'bad'); const t = posTotals(), c = POS.cust;
     if (c && c._new && !c.name) { const n = document.getElementById('posnn'); if (n) n.focus(); return toast('Navo customer chhe – naam lakho', 'bad'); }
@@ -590,10 +593,12 @@ function posSave(k, A) {
     }
     if (!/^\d{10}$/.test(String(c.mobile || '').replace(/\D/g, '').slice(-10))) { posCustDialog(A); return toast('Mobile number (10 digits) is needed for an order', 'bad'); }
     const miss = POS.cart.filter(l => l.track === 'SERIAL' && !l.item);
-    if (miss.length && (k === 'walkin' || k === 'invoice')) throw new Error('"' + miss[0].name + '": ' + (miss[0].typed ? 'lakhelo serial stock ma nathi. Pehla Purchase ma aa serial thi maal chadavo, athva "Order" tab thi save karo.' : 'serial pasand karo athva lakho.'));
+    const missPick = miss.filter(l => !l.typed);
+    if (missPick.length && (k === 'walkin' || k === 'invoice')) throw new Error('"' + missPick[0].name + '": serial pasand karo athva lakho.');
+    const ppTxt = shortL.length ? 'Purchase Pending: ' + shortL.map(l => l.name + (l.typed ? ' serial ' + l.typed : ' x' + l.qty)).join(', ') : '';
     const sig = posSig(c, t);
     const payPd = POS.pay === 'Credit / Udhar' ? 0 : (POS.paid === undefined || POS.paid === '' ? t.total : Math.min(+POS.paid || 0, t.total)), payBk = Math.max(0, Math.round((t.total - payPd) * 100) / 100);
-    const allSer = POS.cart.every(l => l.track === 'QTY' || l.item);
+    const allSer = POS.cart.every(l => l.track === 'QTY' || l.item) && !shortL.length;
     const body = { status: allSer ? 'Reserved' : 'Pending', customerId: c.id || undefined, customer: { name: c.name, mobile: c.mobile, address: c.address || '' }, note: ('POS ' + (k === 'walkin' ? 'walk-in' : k) + ' · Pay: ' + POS.pay + (payBk > 0 ? ' · Aavya ' + payPd + ' · BAKI ' + payBk : '') + (t.od ? ' · Disc ' + t.od : '') + (POS.gst ? ' · GST 18%' : '') + (POS.cart.some(l => l.typed) ? ' · SN: ' + POS.cart.filter(l => l.typed).map(l => l.name.split(' ').slice(0, 3).join(' ') + ' ' + l.typed).join(', ') : '')).slice(0, 200), lines: POS.cart.map(l => ({ productId: l.id, qty: l.qty, unitPrice: l.price, itemId: l.item || undefined })), sheet: (k === 'walkin' || k === 'invoice') ? { bill: t.total, paid: payPd, pay: POS.pay } : undefined };
     const snap = { lines: POS.cart.map(l => ({ name: l.name, serial: l.serial || l.typed || '', qty: l.qty, price: l.price, disc: l.disc })), totals: t, cust: { name: c.name, mobile: c.mobile, address: c.address || '' }, pay: POS.pay, paid: payPd, baki: payBk };
     /* one id per bill: if the first Save is slow and Save is pressed again for the same bill, the server returns the first bill (no double bill) */
@@ -609,6 +614,7 @@ function posSave(k, A) {
       return;
     }
     try { localStorage.setItem('pos_last', JSON.stringify({ sig, at: Date.now(), id: r.orderId })); } catch (e) { }
+    if (ppTxt) { try { await api('tasks.save', { text: ppTxt + ' (bill ' + r.orderId + ')', customer: (c.name || '') + (c.mobile ? ' ' + c.mobile : ''), date: new Date().toISOString().slice(0, 10) }, { rid: rid(), loader: false }); } catch (e) { toast('Bill thayu, pan Purchase Pending task na banyu: ' + (e.message || ''), 'bad'); } }
     /* walk-in: the customer takes the goods now, so the bill is marked Delivered (pieces go out of stock as sold) */
     let warn = '';
     if (k === 'walkin' && body.status === 'Reserved') { try { await api('ord.status', { orderId: r.orderId, status: 'Delivered', note: 'POS walk-in' }, { rid: rid(), loader: false }); scMark(ids, 'Sold', r.orderId); } catch (e) { warn = 'Bill Reserved rahyu, Delivered na thayu: ' + (e.message || ''); scMark(ids, 'Reserved', r.orderId); } }
