@@ -266,7 +266,11 @@ export async function openBrec(id) {
           {b.status !== 'Cancelled' && <Button size="small" variant="outlined" startIcon={<CameraAltIcon />} onClick={() => brSetPhoto(b, x, dl)}>{x.thumb ? 'Photo badlo' : 'Photo umero'}</Button>}</Stack></TableCell></TableRow>)}</TableBody></Table></TableContainer>
     {b.history.length > 0 && <><Typography fontWeight={800} sx={{ mt: 2, mb: 1 }}>Juna (badlayela) part</Typography><DataTable rows={b.history} cols={[{ h: 'Part', k: x => x.part }, { h: 'Serial', k: x => x.serial || '-' }, { h: 'Photo', k: x => x.thumb ? <img src={x.thumb} alt="" title="Juno photo - click karo" style={{ width: 64, height: 64, objectFit: 'cover', borderRadius: 8, cursor: 'pointer' }} onClick={() => openDialog('Juno photo: ' + x.part, () => <FullPhoto partId={x.partId} thumb={x.thumb} />, { maxWidth: 'lg' })} /> : '-' }, { h: 'When', k: x => <small>{dtm('', x.at)}<br />{x.by}</small> }]} /></>}
   </>, { maxWidth: 'lg' });
+  /* auto: parts that have a photo but no serial are read once per record per session; the owner still confirms before anything is saved */
+  const todo = b.parts.filter(x => !x.serial && x.thumb);
+  if ((isAdmin() || isAcct()) && b.status !== 'Cancelled' && todo.length && !BR_AUTO.has(b.recId)) { BR_AUTO.add(b.recId); setTimeout(() => brReadSerials(b, todo, dl), 400); }
 }
+const BR_AUTO = new Set();
 /* add / change only the photo of a part (serial stays same). Old photo stays safe in Drive. */
 async function brSetPhoto(b, x, parent) {
   const f = await pickFile(true); if (!f) return;
