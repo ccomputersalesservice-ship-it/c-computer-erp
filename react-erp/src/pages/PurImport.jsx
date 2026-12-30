@@ -150,6 +150,9 @@ function Review({ d, st, PI }) {
   const [, setN] = useState(0); const re = () => setN(n => n + 1); st.redraw = re;
   useEffect(() => { let last = '', busy = false; const t = setInterval(async () => { if (busy || !st.save) return; const k = JSON.stringify([d.vendor, d.invoiceNo, d.invoiceDate, d.lines.map(l => [l.desc, l.qty, l.rate, l.productId, l._ser])]); if (k === last) { try { const v = localStorage.getItem('ccPiOpen'); if (v) localStorage.setItem('ccPiOpen', v.split('|')[0] + '|' + Date.now()); } catch (e) { } return; } busy = true; try { await st.save(true); last = k; } catch (e) { } busy = false; }, 5000); return () => clearInterval(t); }, []);
   useEffect(() => { d.lines.forEach((l, i) => { if (!l.productId && !l._tried) { l._tried = 1; piSuggest(d, i, re); } }); }, []);
+  /* a bill reopened from "Saved for later" keeps only the product code: show the product's real name instead of CC-PRD-... */
+  useEffect(() => { d.lines.forEach(l => { if (l.productId && /^CC-PRD-\d+$/i.test(String(l.pname || '').trim())) piProdName(l.productId).then(nm => { if (nm && l.productId && /^CC-PRD-\d+$/i.test(String(l.pname || '').trim())) { l.pname = nm.n; l.pcat = l.pcat || nm.c; re(); } }); }); }, []);
+  const nSugg = d.lines.filter(l => l.productId && l.sugg).length;
   const [dup, setDup] = useState(null);
   useEffect(() => { let on = true; const t = setTimeout(async () => { const x = await findDupBill(d.vendor, d.invoiceNo); if (on) setDup(x); }, 400); return () => { on = false; clearTimeout(t); }; }, [d.invoiceNo, d.vendor]);
   const H = (k, v) => { d[k] = v; re(); };
@@ -160,6 +163,7 @@ function Review({ d, st, PI }) {
     {d.warnings.map((w, i) => <Alert key={i} severity={/^(Photo bill|Aa bill no format)/.test(w) ? "warning" : "error"}>⚠ {w}</Alert>)}
     <Stack direction={{ xs: 'column', sm: 'row' }} gap={2}><TextField fullWidth label="Vendor *" value={d.vendor} onChange={e => H('vendor', e.target.value)} /><TextField fullWidth label="Invoice No *" value={d.invoiceNo} onChange={e => H('invoiceNo', e.target.value)} /><TextField fullWidth type="date" label="Date *" InputLabelProps={{ shrink: true }} value={d.invoiceDate} onChange={e => H('invoiceDate', e.target.value)} /></Stack>
     <Chip sx={{ height: 'auto', '& .MuiChip-label': { whiteSpace: 'normal', py: .5 } }} label={<>Vendor GSTIN: {d.gstin || '-'} · Terms: {d.terms || '-'} · Order: {d.orderNo || '-'} · Grand Total: {d.grandTotal ? inr(d.grandTotal) : '-'} <i>(Previous Balance is NOT counted)</i></>} />
+    {nSugg > 0 && <Alert severity="warning" action={<Button variant="contained" color="success" onClick={() => { d.lines.forEach(l => { if (l.productId && l.sugg) { l.sugg = 0; l.pname = String(l.pname || '').replace(PI_TAG, ''); } }); st.red = false; re(); }}>✓ Badha barabar</Button>}>{nSugg} line ma product jovanu baaki chhe. Niche naam joi lo, badha saacha hoy to "✓ Badha barabar" dabavo.</Alert>}
     {d.lines.map((l, i) => <LineCard key={i} l={l} red={st.red && (!l.productId || l.sugg)} re={re} />)}
     {serIssues(d).map((w, i) => <Alert key={'s' + i} severity="error" sx={{ fontWeight: 700 }}>🔑 {w}</Alert>)}
     <FormControlLabel sx={{ bgcolor: '#fef3c7', borderRadius: 2, pr: 1 }} control={<Checkbox color="warning" onChange={e => { st.serOk = e.target.checked; }} />} label={<b>Me badha serial number bill sathe akshar-akshar match karya chhe</b>} />
@@ -242,7 +246,11 @@ async function piLinks() {
   } catch (e) { }
   PI_LINKS = m; PI_LINKS_AT = Date.now(); return m;
 }
-async function piProdName(pid) { try { const r = await supaSelect('erp_product_master', { select: 'productid,name,category', filter: { productid: 'eq.' + pid }, limit: 1 }); const x = (r.rows || [])[0]; return x ? { n: x.name, c: x.category || '' } : null; } catch (e) { return null; } }
+async function piProdName(pid) {
+  try { const r = await supaSelect('erp_product_master', { select: 'productid,name,category', filter: { productid: 'eq.' + pid }, limit: 1 }); const x = (r.rows || [])[0]; if (x && x.name) return { n: x.name, c: x.category || '' }; } catch (e) { }
+  try { const r = await api('scan', { code: pid }, { loader: false }); const x = r && r.product; if (x && x.Name) return { n: x.Name, c: x.Category || '' }; } catch (e) { }   // fallback: the ERP server itself
+  return null;
+}
 /* every bill serial that is already in the ERP (a purchase of it was already taken) */
 async function piSerHits(l) {
   const codes = serList(l).filter(x => x.length >= 6).slice(0, 60), hit = [];
