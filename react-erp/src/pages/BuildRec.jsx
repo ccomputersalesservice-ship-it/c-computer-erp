@@ -75,16 +75,37 @@ function brBgSave(payload, id, action, label) {
 
 /* 29 Dec: show names with capital first letters ("raju bhai dabolo" -> "Raju Bhai Dabolo"); only for display, the saved name is not changed */
 const nmCase = v => String(v || '').replace(/(^|[\s.(\/-])([a-z])/g, (m, a, b) => a + b.toUpperCase());
+/* 30 Dec (owner's yes): serial search also shows where the piece came from (supplier bill or opening stock) and where it is now. Read only. */
+const dmyS = d => { const m = String(d || '').match(/^(\d{4})-(\d\d)-(\d\d)/); return m ? (+m[3]) + ' ' + ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][+m[2] - 1] + ' ' + m[1] : (d || ''); };
+const ST_GU = { Available: 'Stock ma chhe (Available)', Reserved: 'Bill ma chadhelo, haju stock ma (Reserved)', Sold: 'Vechayelo (Sold)', InBuild: 'PC build ma', Returned: 'Return aavelo', Damaged: 'Kharab (Damaged)', Deleted: 'Delete' };
+async function serSrc(v) {
+  if (v.replace(/\s/g, '').length < 5) return null;
+  const r = await api('scan', { code: v }, { loader: false });
+  if (!r || r.kind !== 'ITEM' || !r.item) return null;
+  const it = r.item, o = { serial: it.serial || it.itemId, name: (r.product && r.product.Name) || it.productName || '', status: it.status, orderId: it.orderId, buildId: it.buildId, pid: it.purchaseId || '' };
+  const m = o.pid.match(/^OPENING-(\d{4}-\d\d-\d\d)/i);
+  if (m) o.from = 'Opening stock (shuru no stock) · ' + dmyS(m[1]);
+  else if (o.pid) { try { const pu = await api('pur.get', { id: o.pid }, { loader: false }); o.from = (pu.vendor || '-') + ' · Bill ' + (pu.billNo || '-') + ' · ' + dmyS(pu.date || pu.at); } catch (e) { o.from = 'Purchase ' + o.pid; } }
+  else o.from = 'ERP ma purchase ni vigat nathi';
+  return o;
+}
+function SerSrc({ s }) {
+  return <Alert severity="info" sx={{ mb: 2 }}><b>{s.serial}</b> · {s.name}
+    <div>📦 <b>Kya thi aavyu:</b> {s.from}</div>
+    <div>📍 <b>Atyare:</b> {ST_GU[s.status] || s.status || '-'}{s.orderId ? ' · Bill ' + s.orderId : ''}{s.buildId ? ' · ' + s.buildId : ''}</div></Alert>;
+}
 export default function BuildRec() {
   const [q, setQ] = useState(''), [r, setR] = useState(null), [find, setFind] = useState(null), [n, setN] = useState(0), [hf, setHf] = useState(''), [lf, setLf] = useState(false);
   useEffect(() => { let on = true; setR(null); setLf(true); api('brec.list', { q }).then(x => { if (!on) return; setR(x); if (x.length && x[0].hisab === undefined) api('brec.list', { q }, { fresh: true }).then(y => { if (!on) return; setR(y); setLf(false); }, () => { if (on) setLf(false); }); else setLf(false); }, e => { setLf(false); toast(e.message, 'bad'); }); return () => { on = false; }; }, [q, n]);
   /* auto refresh: every 20 s while the tab is open + when he comes back to the tab (silent, no flicker) */
   useEffect(() => { let on = true; const go = () => { if (document.hidden) return; api('brec.list', { q }, { fresh: true }).then(y => { if (on) setR(y); }, () => {}); }; const t = setInterval(go, 90000); document.addEventListener('visibilitychange', go); return () => { on = false; clearInterval(t); document.removeEventListener('visibilitychange', go); }; }, [q]);
   const qd = useRef(debounce(setQ, 250)).current;
-  const sf = useRef(debounce(async v => { v = v.trim(); if (v.length < 3) return setFind(null); try { setFind(await api('brec.find', { q: v })); } catch (e) { setFind({ err: e.message }); } }, 350)).current;
+  const [src, setSrc] = useState(null);
+  const sf = useRef(debounce(async v => { v = v.trim(); if (v.length < 3) { setSrc(null); return setFind(null); } serSrc(v).then(setSrc, () => setSrc(null)); try { setFind(await api('brec.find', { q: v })); } catch (e) { setFind({ err: e.message }); } }, 350)).current;
   return <Box>
     <PageHead title="Build Record">{isAdmin() && <Button variant="outlined" color="error" onClick={() => openTapas(openBrec)} sx={{ mr: 1 }}>🔎 Tapas list</Button>}<Button variant="outlined" onClick={openOldBill} sx={{ mr: 1 }}>🧾 Jooni bill / Warranty</Button><Button variant="contained" startIcon={<AddIcon />} onClick={brNew}>New Build Record</Button></PageHead>
     <Stack direction="row" gap={1} flexWrap="wrap" sx={{ mb: 2 }}><TextField placeholder="Customer / mobile / ID" onChange={e => qd(e.target.value)} sx={{ flex: 1, minWidth: 200, bgcolor: '#fff' }} /><TextField placeholder="Serial number thi shodho" onChange={e => sf(e.target.value)} sx={{ flex: 1, minWidth: 200, bgcolor: '#fff' }} /></Stack>
+    {src && <SerSrc s={src} />}
     {find && (find.err ? <Alert severity="error">{find.err}</Alert> : find.length ? <Box sx={{ mb: 2 }}><DataTable rows={find} onRow={x => openBrec(x.recId)} cols={[{ h: 'Serial', k: x => <b>{x.serial}</b> }, { h: 'Part', k: x => x.part + (x.brand ? ' · ' + x.brand : '') }, { h: 'Customer', k: x => <>{nmCase(x.customer)}{x.mobile && <><br /><small>{x.mobile}</small></>}</> }, { h: 'Staff / Time', k: x => <><b>{x.by}</b><br /><small>{dtm('', x.date)}</small></> }, { h: 'Status', k: x => x.status === 'Active' ? <Chip size="small" color="success" label="Active" /> : <Chip size="small" label="Replaced" /> }]} /></Box> : <Alert severity="info" sx={{ mb: 2 }}>Aa serial malyo nahi.</Alert>)}
     {r && <Stack direction="row" gap={1} flexWrap="wrap" alignItems="center" sx={{ mb: 1.5 }}>{[['', 'Badha'], ['NO', '❌ Hisab ma baki (' + (r.some(x => x.hisab === undefined) ? '…' : r.filter(x => x.hisab !== 'YES' && x.status !== 'Cancelled').length) + ')'], ['YES', '✅ Hisab ma thai gayu']].map(([v, l]) => <Chip key={v} label={l} color={hf === v ? 'primary' : 'default'} variant={hf === v ? 'filled' : 'outlined'} onClick={() => setHf(v)} />)}</Stack>}
     {!r ? <Skel /> : <DataTable rows={hf ? r.filter(x => hf === 'YES' ? x.hisab === 'YES' : x.hisab !== 'YES' && x.status !== 'Cancelled') : r} empty="Haju koi Build Record nathi" onRow={x => openBrec(x.recId)} cols={[{ h: 'ID', k: x => <><b>{x.recId}</b>{x.status === 'Cancelled' && <><br /><Chip size="small" label="Cancelled" /></>}</> }, { h: 'Customer', k: x => <>{nmCase(x.customer)}{x.mobile && <><br /><small>{x.mobile}</small></>}</> }, { h: 'Type', k: x => <>{kindName(x.kind)}{x.title && <><br /><small>{x.title}</small></>}</> }, { h: 'Parts', k: x => x.parts, align: 'right' }, { h: 'Staff / Time', k: x => <><b>{x.by}</b><br /><small>{dtm('', x.createdAt)}</small></> }, { h: 'Hisab Entry', k: x => <Box onClick={e => { e.stopPropagation(); if (x.hisab === undefined) return; brHisab(x, () => setN(v => v + 1)); }} sx={{ cursor: 'pointer' }}><Chip size="small" color={x.hisab === undefined ? 'default' : x.hisab === 'YES' ? 'success' : 'error'} label={x.hisab === undefined ? '…' : x.hisab === 'YES' ? '✅ Yes - thai gayu' : '❌ No - baki'} />{x.hisabNote && <><br /><small>{x.hisabNote}</small></>}</Box> }]} />}
