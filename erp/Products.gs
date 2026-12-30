@@ -176,14 +176,31 @@ function Prod_all_(ctx, p) {
   });
   return { rows: out, total: out.length };
 }
+// last purchase of every product + every purchase line's price: read only. Price goes out to ADMIN only.
+function partBuy_() {
+  var hd = {}, last = {}, line = {};
+  all_('PURCHASES').forEach(function (h) { if (h.Status !== 'Deleted' && h.Status !== 'Cancelled') hd[h.PurchaseID] = h; });
+  all_('PURCHASE_ITEMS').forEach(function (l) {
+    var h = hd[l.PurchaseID]; if (!h || !(num_(l.QtyReceived) > 0)) return;
+    var r = { date: String(h.PurchaseDate || '').slice(0, 10), price: num_(l.PurchasePrice), id: l.PurchaseID }, o = last[l.ProductID];
+    line[l.PurchaseID + '|' + l.ProductID] = r;
+    if (!o || r.date > o.date || (r.date === o.date && r.id > o.id)) last[l.ProductID] = r;
+  });
+  return { last: last, line: line };
+}
 function Prod_quick_(ctx, p) {
-  var q = str_(p.q), sm = stockMap_(), out = [];
+  var q = str_(p.q), sm = stockMap_(), out = [], buy = !!p.buy;
   if (!q) return [];
   var list = products_();
-  for (var i = 0; i < list.length && out.length < 15; i++) {
+  for (var i = 0; i < list.length && (buy || out.length < 15); i++) {
     var x = list[i];
     if (x.Active !== 'YES' || !matchTokens_(x._s, q)) continue;
     out.push({ ProductID: x.ProductID, Name: x.Name, Category: x.Category, Brand: x.Brand, Model: x.Model, TrackingType: x.TrackingType, Barcode: x.Barcode, SellPrice: ctx.role === 'ADMIN' ? x.SellPrice : undefined, available: num_(sm[x.ProductID] && sm[x.ProductID].Available) });
+  }
+  if (buy) {   // Part add list: in-stock products first, with last purchase date (and price for the owner)
+    out = out.map(function (x, n) { return { x: x, n: n }; }).sort(function (a, b) { return (b.x.available > 0 ? 1 : 0) - (a.x.available > 0 ? 1 : 0) || a.n - b.n; }).slice(0, 15).map(function (z) { return z.x; });
+    var last = partBuy_().last;
+    out.forEach(function (x) { var b = last[x.ProductID]; if (b) { x.buyDate = b.date; if (ctx.role === 'ADMIN') x.buyPrice = b.price; } });
   }
   return out;
 }

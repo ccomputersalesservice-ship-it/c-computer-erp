@@ -286,6 +286,8 @@ function PhotoPick({ v }) {
   return <Stack direction="row" gap={1} alignItems="center">{v.th ? <img src={v.th} alt="" style={{ width: 44, height: 44, objectFit: 'cover', borderRadius: 8 }} /> : <span>-</span>}
     <Button variant="outlined" startIcon={<CameraAltIcon />} onClick={async () => { const f = await pickFile(true); if (f) work(async () => { [v.du, v.th] = await shrinkPair(f, 1600, 0.85, 240, 0.7); setN(n => n + 1); }); }}>Photo</Button></Stack>;
 }
+/* "Kharid: 12 Dec 2026 · ₹1,200" (the server sends the price to the owner only) */
+const buyTxt = (p, short) => { const m = String(p.buyDate || '').match(/^(\d{4})-(\d\d)-(\d\d)/); if (!m) return ''; return (short ? '' : 'Kharid: ') + (+m[3]) + ' ' + ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][+m[2] - 1] + ' ' + m[1] + (isAdmin() && p.buyPrice !== undefined ? ' · ' + (+p.buyPrice > 0 ? '₹' + Number(p.buyPrice).toLocaleString('en-IN') : 'bhav nathi') : ''); };
 function SerialField({ v, k, label, search, onHit }) {
   const [, setN] = useState(0), [rows, setRows] = useState([]), [free, setFree] = useState(null), tx = useRef('');
   /* name typed here (not a serial): show matching products; pick one and its free serial(s) fill in */
@@ -293,7 +295,7 @@ function SerialField({ v, k, label, search, onHit }) {
     if (!search) return;
     const t = String(v[k] || '').trim(); if (t === tx.current) return;
     if (t.length < 3) { setRows([]); return; }
-    let on = true; const h = setTimeout(() => { api('prod.quick', { q: t }, { loader: false }).then(r => on && setRows((r || []).slice(0, 6))).catch(() => { }); }, 450);
+    let on = true; const h = setTimeout(() => { api('prod.quick', { q: t, buy: 1 }, { loader: false }).then(r => on && setRows((r || []).slice(0, 15))).catch(() => { }); }, 450);
     return () => { on = false; clearTimeout(h); };
   }, [v[k]]);
   /* serial typed/scanned here: if the system knows it, fill part / brand / spec by itself */
@@ -311,7 +313,8 @@ function SerialField({ v, k, label, search, onHit }) {
   const pick = async p => {
     setRows([]); const id = p.ProductID;
     try {
-      const r = (await api('serial.free', { productId: id }, { loader: false })) || [];
+      const r = (await api('serial.free', { productId: id, buy: 1 }, { loader: false })) || [];
+      r.sort((a, c) => (a.buyDate || '9999') < (c.buyDate || '9999') ? -1 : (a.buyDate || '9999') > (c.buyDate || '9999') ? 1 : 0);   /* oldest piece first */
       if (v.part !== undefined && !v.part) { v.part = p.Category || p.Name; }
       if (r.length === 1) { v[k] = String(r[0].serial || r[0].itemId); tx.current = v[k]; setFree(null); toast('✅ ' + p.Name + ' — serial bharyo', 'ok'); }
       else if (r.length > 1) { tx.current = String(v[k] || '').trim(); setFree({ name: p.Name, list: r }); }
@@ -320,8 +323,8 @@ function SerialField({ v, k, label, search, onHit }) {
     setN(n => n + 1);
   };
   return <Stack gap={.6}><Stack direction="row" gap={.5}><TextField fullWidth label={label} autoComplete="off" inputProps={{ autoCapitalize: 'characters' }} value={v[k]} onChange={e => { v[k] = e.target.value; setN(n => n + 1); }} /><IconButton onClick={() => openScanner(c => { v[k] = String(c).toUpperCase(); setN(n => n + 1); }, 'Serial')}><QrCodeScannerIcon /></IconButton></Stack>
-    {search && rows.length > 0 && <Paper variant="outlined" sx={{ maxHeight: 200, overflow: 'auto' }}>{rows.map(p => <Box key={p.ProductID} onClick={() => pick(p)} sx={{ px: 1.2, py: .8, cursor: 'pointer', borderBottom: '1px solid #eee', '&:hover': { bgcolor: '#f1f5f9' } }}><Typography variant="body2" sx={{ fontWeight: 700 }}>{p.Name}</Typography></Box>)}</Paper>}
-    {search && free && <Box><Typography variant="caption" sx={{ fontWeight: 700 }}>{free.name}: serial tap karo</Typography><Stack direction="row" gap={.6} flexWrap="wrap">{free.list.slice(0, 30).map(x => <Chip key={x.itemId} clickable color="primary" variant="outlined" label={x.serial || x.itemId} onClick={() => { v[k] = String(x.serial || x.itemId); tx.current = v[k]; setFree(null); setN(n => n + 1); }} />)}</Stack></Box>}</Stack>;
+    {search && rows.length > 0 && <Paper variant="outlined" sx={{ maxHeight: 300, overflow: 'auto' }}>{rows.map(p => <Box key={p.ProductID} onClick={() => pick(p)} sx={{ px: 1.2, py: .8, cursor: 'pointer', borderBottom: '1px solid #eee', '&:hover': { bgcolor: '#f1f5f9' } }}><Typography variant="body2" sx={{ fontWeight: 700 }}>{p.Name}</Typography><Typography variant="caption" sx={{ display: 'block', color: +p.available > 0 ? '#15803d' : '#b91c1c', fontWeight: 600 }}>{+p.available > 0 ? '🟢' : '🔴'} Stock: {+p.available || 0}<span style={{ color: '#475569' }}> · {buyTxt(p) || 'Kharid entry nathi'}</span></Typography></Box>)}</Paper>}
+    {search && free && <Box><Typography variant="caption" sx={{ fontWeight: 700 }}>{free.name}: serial tap karo (juno piece pehla)</Typography><Stack direction="row" gap={.6} flexWrap="wrap">{free.list.slice(0, 30).map(x => <Chip key={x.itemId} clickable color="primary" variant="outlined" label={(x.serial || x.itemId) + (x.buyDate ? ' · ' + buyTxt(x, 1) : '')} onClick={() => { v[k] = String(x.serial || x.itemId); tx.current = v[k]; setFree(null); setN(n => n + 1); }} />)}</Stack></Box>}</Stack>;
 }
 /* read the manufacturer serial (barcode) from the saved part photos and fill it in; old state stays in history */
 async function brReadSerials(b, parts, parent) {

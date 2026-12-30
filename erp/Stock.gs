@@ -152,9 +152,13 @@ function Serial_item_(ctx, p) {
   return out;
 }
 function Serial_free_(ctx, p) {
-  var pid = str_(p.productId);
+  var pid = str_(p.productId), line = p.buy ? partBuy_().line : null;
   return all_('SERIAL_REGISTER').filter(function (it) { return it.ProductID === pid && it.Status === 'Available'; })
-    .slice(0, 300).map(function (it) { return { itemId: it.ItemID, serial: it.MfrSerial, barcode: it.Barcode }; });
+    .slice(0, 300).map(function (it) {
+      var o = { itemId: it.ItemID, serial: it.MfrSerial, barcode: it.Barcode };
+      if (line) { var b = line[it.PurchaseID + '|' + pid]; if (b) { o.buyDate = b.date; if (ctx.role === 'ADMIN') o.buyPrice = b.price; } }
+      return o;
+    });
 }
 
 // ---------- scan lookup (fast path) ----------
