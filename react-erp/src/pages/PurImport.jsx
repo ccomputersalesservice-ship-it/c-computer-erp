@@ -5,7 +5,7 @@ import { api, S, inr, isAdmin, isAcct, LT, rid, toast, work, pickFile, debounce,
 import { openDialog, promptBox, confirmBox, Skel, Note, openScanner } from '../lib/ui.jsx';
 import { refresh, go } from '../lib/nav.js';
 import { findDupBill, dupText } from '../lib/dupbill.js';
-import { supaSelect } from '../lib/supa.js';
+import { supaSelect, serialFindDb } from '../lib/supa.js';
 import { rank, dupGroups, nz as pmNz } from '../lib/prodmatch.js';
 import { uploadPhoto } from './Products.jsx';
 import { printItemsNow } from './Print.jsx';
@@ -410,10 +410,27 @@ function PendBody({ close }) {
   if (!r.pending.length) return <i>Koi pending bill nathi.</i>;
   return <Stack gap={1}>{r.pending.map(x => <Paper key={x.id} variant="outlined" sx={{ p: 1.5 }}>
     <b>{x.vendor}</b> · {x.invoiceNo}<br /><Chip size="small" label={`${x.date || '-'} · ${x.total ? inr(x.total) : ''}`} />
+    <PendCheck x={x} onDone={draw} />
     <Stack direction="row" justifyContent="flex-end" gap={1} sx={{ mt: 1 }}>
       <Button size="small" color="error" onClick={() => work(async () => { if (!(await confirmBox('Aa bill delete karvu? (' + x.vendor + ' ' + x.invoiceNo + ')'))) return; await api('purimp.reject', { id: x.id, reason: 'Pending list mathi delete karyu' }); toast('Delete thayu', 'ok'); await draw(); })}>🗑 Delete</Button>
       <Button size="small" variant="outlined" onClick={() => work(async () => { await piReread(x.id, x.invoiceNo); close(); })}>🔄 Fari vancho</Button>
       <Button size="small" variant="contained" onClick={() => work(async () => { close(); await piOpenPending(x.id); })}>Open</Button></Stack></Paper>)}</Stack>;
+}
+/* Was this pending bill already taken in Purchase by hand? Same vendor + bill number, or a serial of the bill already in the ERP.
+   Only shows it; the owner decides (one tap Reject). Nothing is removed by itself. */
+function PendCheck({ x, onDone }) {
+  const [c, setC] = useState(null);
+  useEffect(() => { let on = true; (async () => {
+    const bill = await findDupBill(x.vendor, x.invoiceNo);
+    let sers = [];
+    try { const r = await supaSelect('erp_purimp', { select: 'linesjson', filter: { impid: 'eq.' + x.id }, limit: 1 }); const ls = JSON.parse(((r.rows || [])[0] || {}).linesjson || '[]'); ls.forEach(l => String(l.serial || '').toUpperCase().split(/[\s,;]+/).filter(z => z.length >= 6).forEach(z => sers.push(z))); } catch (e) { }
+    const hits = (await Promise.all(sers.slice(0, 30).map(async z => { try { const h = await serialFindDb(z); return h ? { z, h } : null; } catch (e) { return null; } }))).filter(Boolean);
+    if (on) setC({ bill, hits, n: sers.length });
+  })(); return () => { on = false; }; }, [x.id]);
+  if (!c) return <div><small style={{ color: '#6b7280' }}>Purchase ma pehla thi chhe ke nahi te tapasu chhu...</small></div>;
+  if (!c.bill && !c.hits.length) return <div><Chip size="small" color="success" variant="outlined" label={'✓ Navu bill - purchase ma nathi' + (c.n ? ' (serial pan navi)' : '')} sx={{ mt: .5 }} /></div>;
+  const why = c.bill ? 'Aa bill number purchase ma pehla thi chhe: ' + c.bill.id + (c.bill.date ? ' · ' + c.bill.date : '') : c.hits.length + ' serial ERP ma pehla thi chhe (' + c.hits.slice(0, 2).map(h => h.z + (h.h.status ? ' ' + h.h.status : '')).join(', ') + ')';
+  return <Alert severity="error" sx={{ mt: 1, fontWeight: 700 }} action={<Button size="small" color="error" variant="contained" onClick={() => work(async () => { if (!(await confirmBox('Aa bill ni purchase pehla thi thai gayi chhe. Pending mathi kadhi nakhu (Reject)? Purchase ma kai nahi badlay.'))) return; await api('purimp.reject', { id: x.id, reason: 'Purchase pehla thi: ' + (c.bill ? c.bill.id : 'serial ERP ma') }); toast('Pending mathi kadhyu', 'ok'); onDone && onDone(); })}>Reject</Button>}>⛔ Purchase pehla thi thai gayi: {why}</Alert>;
 }
 export function pendingBills() { openDialog('Pending bills (Save for later)', close => <PendBody close={close} />, { maxWidth: 'sm', actions: close => <Button onClick={close}>Close</Button> }); }
 export function mailBills() {
