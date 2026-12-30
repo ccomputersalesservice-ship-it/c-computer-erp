@@ -21,7 +21,7 @@ import { startDraft, useDraft, cancelDraft, DraftNote, DraftBar } from '../lib/d
 
 export const lineTrkNote = t => t === 'SERIAL' ? 'Serial number needed for each piece' : t === 'ITEMID' ? 'Each piece gets its own Item ID' : 'Quantity only';
 // line total shown under the discount boxes (GST 18% = SGST 9 + CGST 9)
-const lineSum = (l, gst) => { const amt = (+l.qr || +l.qo || 0) * (+l.price || 0); if (gst === 'extra') return 'Amount ' + inr2(amt) + ' + GST 18% ' + inr2(amt * 0.18) + ' = Net ' + inr2(amt * 1.18); if (gst === 'included') return 'Net ' + inr2(amt) + ' (GST sathe)'; return 'Amount ' + inr2(amt); };
+const lineSum = (l, gst) => { const amt = (+l.qr || +l.qo || 0) * (+l.price || 0); if (gst === 'extra') return 'Amount ' + inr2(amt) + ' + GST 18% ' + inr2(amt * 0.18) + ' = Net ' + inr2(amt * 1.18); if (gst === 'included') return 'Net ' + inr2(amt) + ' (GST sathe)'; if (gst === 'without') return 'Net ' + inr2(amt) + ' (GST vagar)'; return 'Amount ' + inr2(amt); };
 const inr2 = n => '₹' + (+n).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 export const splitSerials = v => String(v || '').split(/[\n,;]+/).map(s => s.trim().replace(/[.:]+$/, '')).filter(Boolean);
 /* Own serial numbers for pieces that have none: CC + date + 5 random letters/digits (no confusing 0/O/1/I) */
@@ -278,8 +278,8 @@ function PurchaseForm({ params }) {
       </Paper>) : <Empty>Search or scan a product to add it</Empty>}</Box>
     </CardContent></Card>
     <Card sx={{ mt: 2 }}><CardContent><Stack gap={2}>
-      <TextField select label="Price ma GST included che?" value={head.gst} onChange={e => H('gst', e.target.value)}><MenuItem value="">- pasand karo -</MenuItem><MenuItem value="included">Yes - GST included</MenuItem><MenuItem value="extra">No - GST alag (extra)</MenuItem></TextField>
-      <TextField label="Bill no total (GST sathe) ₹" value={head.bt} onChange={e => H('bt', e.target.value.replace(/[^0-9.]/g, ''))} inputProps={{ inputMode: 'decimal' }} helperText="Vendor bill ma chhelle je total chhe te (list ma Total ma dekhase)" />
+      <TextField select label="Price ma GST included che?" value={head.gst} onChange={e => H('gst', e.target.value)}><MenuItem value="">- pasand karo -</MenuItem><MenuItem value="included">Yes - GST included</MenuItem><MenuItem value="extra">No - GST alag (extra)</MenuItem><MenuItem value="without">Without GST (GST vagar nu bill)</MenuItem></TextField>
+      <TextField label={head.gst === 'without' ? 'Bill no total (GST vagar) ₹' : 'Bill no total (GST sathe) ₹'} value={head.bt} onChange={e => H('bt', e.target.value.replace(/[^0-9.]/g, ''))} inputProps={{ inputMode: 'decimal' }} helperText="Vendor bill ma chhelle je total chhe te (list ma Total ma dekhase)" />
       <Stack direction={{ xs: 'column', sm: 'row' }} gap={2}><TextField select fullWidth label="Payment (vendor ne)" value={head.pay} onChange={e => H('pay', e.target.value)} SelectProps={{ native: true }} InputLabelProps={{ shrink: true }}><option value="">— pasand karo —</option><option value="Baki">Baki (haju aapvana)</option><option value="Cash">Cash aapyu</option><option value="UPI">UPI / Bank aapyu</option></TextField>{head.pay && head.pay !== 'Baki' && <TextField fullWidth type="number" label="Ketla ₹ aapya" value={head.paid} onChange={e => H('paid', e.target.value)} />}</Stack>
       <TextField label="Note" value={head.note} onChange={e => H('note', e.target.value)} />
       {!a && <Alert severity="info">🔒 You type the purchase price once. After saving, only Admin can see it.</Alert>}
@@ -306,7 +306,7 @@ function NewManualBody({ v }) {
   return <><NewFromBill v={v} /><Stack direction="row" gap={2} sx={{ mt: 2 }}>
     <TextField fullWidth type="number" label="Purchase price (kharid bhav)" value={v.price} onChange={e => { v.price = e.target.value; setN(n => n + 1); }} />
     <TextField fullWidth type="number" label="Qty" inputProps={{ min: 1 }} value={v.qty} onChange={e => { v.qty = e.target.value; setN(n => n + 1); }} /></Stack>
-    <TextField select fullWidth sx={{ mt: 2 }} label="Price ma GST included che?" value={v.gst || ''} onChange={e => { v.gst = e.target.value; setN(n => n + 1); }}><MenuItem value="">- pasand karo -</MenuItem><MenuItem value="included">Yes - GST included</MenuItem><MenuItem value="extra">No - GST alag (extra)</MenuItem></TextField></>;
+    <TextField select fullWidth sx={{ mt: 2 }} label="Price ma GST included che?" value={v.gst || ''} onChange={e => { v.gst = e.target.value; setN(n => n + 1); }}><MenuItem value="">- pasand karo -</MenuItem><MenuItem value="included">Yes - GST included</MenuItem><MenuItem value="extra">No - GST alag (extra)</MenuItem><MenuItem value="without">Without GST (GST vagar nu bill)</MenuItem></TextField></>;
 }
 function NewFromBill({ v }) {
   const [, setN] = useState(0); const set = (k, x) => { v[k] = x; setN(n => n + 1); };
@@ -324,8 +324,8 @@ async function delPurchase(p, after) {
   work(async () => { await api('pur.delete', { id: p.purchaseId }, { rid: rid() }); toast('Purchase delete thayu', 'ok'); purGone.add(p.purchaseId); if (after) after(); if (S.route === 'purchase') refresh(); });
 }
 function editPurchase(p, closeParent) {
-  const gm = String(p.note || '').match(/\[GST:[^\]]*(included|extra|alag)[^\]]*\]/i);
-  const v = { vendor: p.vendor, billNo: p.billNo, date: String(p.date || '').slice(0, 10), note: String(p.note || '').replace(/\[GST:[^\]]*\]/g, '').replace(/\[BILLTOTAL:[^\]]*\]/g, '').replace(/\[VMOB:[^\]]*\]/g, '').replace(/\[PAY:[^\]]*\]/g, '').trim(), payTag: (String(p.note || '').match(/\[PAY:[^\]]*\]/) || [''])[0], vmob: (String(p.note || '').match(/\[VMOB:\s*(\d+)\]/) || [])[1] || '', gst: gm ? (/included/i.test(gm[0]) ? 'included' : 'extra') : '', bt: (String(p.note || '').match(/\[BILLTOTAL:\s*([0-9.]+)\]/) || [])[1] || '', bills: [], ln: p.lines.map(l => ({ lineId: l.lineId, pid: l.productId, name: l.name, name0: l.name, price: '', p0: l.price, qr: l.qtyReceived, qo: l.qtyOrdered, tr: l.tracking })), add: [] };
+  const gm = String(p.note || '').match(/\[GST:[^\]]*(included|extra|alag|without)[^\]]*\]/i);
+  const v = { vendor: p.vendor, billNo: p.billNo, date: String(p.date || '').slice(0, 10), note: String(p.note || '').replace(/\[GST:[^\]]*\]/g, '').replace(/\[BILLTOTAL:[^\]]*\]/g, '').replace(/\[VMOB:[^\]]*\]/g, '').replace(/\[PAY:[^\]]*\]/g, '').trim(), payTag: (String(p.note || '').match(/\[PAY:[^\]]*\]/) || [''])[0], vmob: (String(p.note || '').match(/\[VMOB:\s*(\d+)\]/) || [])[1] || '', gst: gm ? (/included/i.test(gm[0]) ? 'included' : /without/i.test(gm[0]) ? 'without' : 'extra') : '', bt: (String(p.note || '').match(/\[BILLTOTAL:\s*([0-9.]+)\]/) || [])[1] || '', bills: [], ln: p.lines.map(l => ({ lineId: l.lineId, pid: l.productId, name: l.name, name0: l.name, price: '', p0: l.price, qr: l.qtyReceived, qo: l.qtyOrdered, tr: l.tracking })), add: [] };
   const adm = isAdmin() || isAcct(), isAd = isAdmin();
   /* serials saved earlier in the Note as [SERIAL name: a, b, c] -> back into the boxes (and out of the Note text, Save writes them again) */
   v.note = v.note.replace(/\s*\[SERIAL ([^:\]]*):\s*([^\]]*)\]/g, (m0, nm, sr) => { const l = v.ln.find(q => q.tr === 'QTY' && !q.ser0 && String(q.name0 || '').slice(0, 28) === nm.trim()); if (!l) return m0; l.ser0 = l.serOld = sr.split(/[\s,;]+/).filter(Boolean).join(', ').toUpperCase(); return ''; }).trim();
@@ -373,8 +373,8 @@ function editPurchase(p, closeParent) {
         <Typography variant="caption" color="text.secondary">Junu qty badlatu nathi (stock safe). Navi product upar thi add karo.</Typography>
       </CardContent></Card>
       <Card variant="outlined"><CardContent><Stack gap={2}>
-        <TextField select label="Price ma GST included che?" value={v.gst} onChange={e => set('gst', e.target.value)}><MenuItem value="">- pasand karo -</MenuItem><MenuItem value="included">Yes - GST included</MenuItem><MenuItem value="extra">No - GST alag (extra)</MenuItem></TextField>
-        <TextField label="Bill no total (GST sathe) ₹" value={v.bt} onChange={e => set('bt', e.target.value.replace(/[^0-9.]/g, ''))} inputProps={{ inputMode: 'decimal' }} />
+        <TextField select label="Price ma GST included che?" value={v.gst} onChange={e => set('gst', e.target.value)}><MenuItem value="">- pasand karo -</MenuItem><MenuItem value="included">Yes - GST included</MenuItem><MenuItem value="extra">No - GST alag (extra)</MenuItem><MenuItem value="without">Without GST (GST vagar nu bill)</MenuItem></TextField>
+        <TextField label={v.gst === 'without' ? 'Bill no total (GST vagar) ₹' : 'Bill no total (GST sathe) ₹'} value={v.bt} onChange={e => set('bt', e.target.value.replace(/[^0-9.]/g, ''))} inputProps={{ inputMode: 'decimal' }} />
         <TextField label="Note" value={v.note} onChange={e => set('note', e.target.value)} />
         <Typography fontWeight={800}>{tot}{v.add.length > 0 && ' — Save dabavta aa ' + v.add.length + ' product stock ma aavi jase.'}</Typography>
       </Stack></CardContent></Card>
