@@ -14,7 +14,9 @@ const NKEY = () => 'ccBillNew|' + ((S.user && S.user.loginId) || '');
 const newGet = () => { try { return JSON.parse(localStorage.getItem(NKEY()) || '{}') || {}; } catch (e) { return {}; } };
 const newPut = m => { try { localStorage.setItem(NKEY(), JSON.stringify(m)); } catch (e) { } window.ccBillNew = Object.keys(m).length; try { window.dispatchEvent(new Event('ccbillnew')); } catch (e) { } };
 export const billNewCount = () => Object.keys(newGet()).length;
-if (typeof window !== 'undefined') window.addEventListener('ccbillopen', e => { const m = newGet(); if (m[e.detail]) { delete m[e.detail]; newPut(m); } });
+const OKEY = () => 'ccBillOpen|' + ((S.user && S.user.loginId) || '');
+const openGet = () => { try { return JSON.parse(localStorage.getItem(OKEY()) || '{}') || {}; } catch (e) { return {}; } };
+if (typeof window !== 'undefined') window.addEventListener('ccbillopen', e => { try { const o = openGet(), now = Date.now(); o[e.detail] = now; Object.keys(o).forEach(k => { if (now - o[k] > 3 * 864e5) delete o[k]; }); localStorage.setItem(OKEY(), JSON.stringify(o)); } catch (x) { } const m = newGet(); if (m[e.detail]) { delete m[e.detail]; newPut(m); } });
 let lastAt = 0, retryT = 0;
 
 async function check() {
@@ -22,10 +24,9 @@ async function check() {
   if (Date.now() - lastAt < 50000) return; lastAt = Date.now();
   let r; try { r = await api('purimp.inbox', {}, { loader: false, fresh: true }); } catch (e) { return; }
   const mail = r.mail || [], seen = new Set(seenGet()), fresh = mail.filter(x => !seen.has(x.id));
-  /* red count: keep only bills still waiting and less than 24 h old here */
-  const m = newGet(), inbox = new Set(mail.map(x => x.id)), now = Date.now();
-  Object.keys(m).forEach(id => { if (!inbox.has(id) || now - m[id] > 864e5) delete m[id]; });
-  if (seen.size) fresh.forEach(x => { if (!m[x.id]) m[x.id] = now; });   /* very first run (nothing seen yet): old bills are not counted as new */
+  /* red count (30 Dec fix): every bill whose MAIL came in the last 24 h and is still waiting, until it is opened - even if the popup was already seen */
+  const now = Date.now(), opened = openGet(), m = {};
+  mail.forEach(x => { const t = Date.parse(String(x.date || '').replace(/\s*\([^)]*\)\s*$/, '')); if (t && now - t < 864e5 && !opened[x.id]) m[x.id] = t; });
   newPut(m);
   if (!fresh.length) return;
   if (document.querySelector('[role=dialog]')) { clearTimeout(retryT); retryT = setTimeout(() => { lastAt = 0; check(); }, 60000); return; }   /* a box is open: try again in 1 minute, do not miss it */
