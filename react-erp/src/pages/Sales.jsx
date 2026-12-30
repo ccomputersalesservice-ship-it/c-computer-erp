@@ -490,9 +490,18 @@ export async function editBill(o, done, add) {
           <TextField size="small" type="number" label="Price ₹" error={!!l.rec && l.price === ''} sx={{ width: 140 }} inputProps={{ min: 0, step: 0.01, inputMode: 'decimal' }} value={l.price} onChange={e => { l.price = e.target.value; re(); }} />
         </Stack>
       </Paper>)}
-      <ProductPicker placeholder="+ Navo product umero (naam / barcode)" onPick={async p => {
+      <ProductPicker placeholder="+ Navo product umero (naam / barcode)" onPick={async (p, item) => {
         let fr = []; if (p.TrackingType !== 'QTY') { try { fr = await api('serial.free', { productId: p.ProductID }); } catch (e) { fr = []; } if (!fr.length) return toast('Aa product no koi serial free nathi', 'bad'); free[p.ProductID] = fr; }
-        st.lines.push({ lineId: '', productId: p.ProductID, name: p.Name, tracking: p.TrackingType === 'QTY' ? 'QTY' : 'ITEM', qty: 1, itemId: '', serial: '', price: p.SellPrice || '' }); re();
+        /* a serial was scanned / clicked: that exact piece is selected; an empty "Navu" line of the same product is filled first */
+        const id = p.TrackingType !== 'QTY' && item && item.itemId ? item.itemId : '';
+        if (id) {
+          const sn = item.serial || id;
+          if (st.lines.some(l => l.itemId === id)) return toast(sn + ': aa serial aa bill ma pehla thi chhe', 'bad');
+          if (!fr.some(f => f.itemId === id)) return toast(sn + ': aa serial stock ma free nathi' + (item.orderId ? ' (' + item.orderId + ')' : ''), 'bad');
+          const e = st.lines.find(l => !l.lineId && l.productId === p.ProductID && l.tracking !== 'QTY' && !l.itemId);
+          if (e) { e.itemId = id; return re(); }
+        }
+        st.lines.push({ lineId: '', productId: p.ProductID, name: p.Name, tracking: p.TrackingType === 'QTY' ? 'QTY' : 'ITEM', qty: 1, itemId: id, serial: '', price: p.SellPrice || '' }); re();
       }} />
       <Typography align="right" variant="h6" fontWeight={800}>Total: {inr(tot)}</Typography>
     </Stack>;
