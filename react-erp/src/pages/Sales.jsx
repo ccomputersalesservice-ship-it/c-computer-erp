@@ -263,6 +263,7 @@ function OrderForm({ params }) {
       if (bc.name) setC({ id: null, name: bc.name, mobile: String(bc.mobile || ''), address: bc.address || '' });
       if (bc.mobile) mobSearch(String(bc.mobile));
       setNote('Hisab bill ' + (bill.invoiceNo || '') + (bill.date ? ' · ' + bill.date : ''));
+      const hd = toYmd(bill.date); if (okDate(hd)) setBdate(hd); else if (bill.date) miss.push('Bill ni date (' + bill.date + ') jate pasand karo, atyare aaj ni date chhe');
       toast(out.length + ' item bharya' + (miss.length ? '. Aa nathi malya, jate umero: ' + miss.join(', ') : '. Badhu check karo ane Save karo.'), miss.length ? 'bad' : 'ok');
     } catch (e) { toast(e.message || 'Error', 'bad'); } finally { busy(false); }
   };
@@ -393,6 +394,7 @@ export async function openOrder(id) {
       {seesPrice() && o.status !== 'Cancelled' && <>
         <Button variant="contained" sx={{ bgcolor: '#16a34a' }} onClick={async () => { const a = await askGst(); if (!a) return; work(() => { driveBill(o, invoiceHtml(o, a.g, a.pay)); return docPdfWa(invoiceHtml(o, a.g, a.pay), ((o.customer || {}).name ? o.customer.name + ' - ' : '') + 'Invoice ' + o.orderId, (o.customer || {}).mobile, `Namaste ${(o.customer || {}).name || ''}, C COMPUTER thi tamaru bill (${o.orderId}) mokli chhe. Total ₹${Math.round(+o.total || 0)}. Aabhar! – C COMPUTER, 8160088439`, o.orderId); }); }}>📲 WhatsApp PDF</Button>
         <Button variant="contained" sx={{ bgcolor: '#0b1f4b', color: '#f5b800' }} onClick={() => printInvoice(o)}>🖨 Print Invoice (A4)</Button>
+      {(isAdmin() || isAcct()) && !['Cancelled', 'Deleted'].includes(o.status) && <Button variant="outlined" onClick={() => dateChange(o, () => { close(); S.thumbs = {}; if (S.route === 'sales' || S.route === 'dash') refresh(); openOrder(o.orderId); })}>📅 Date badlo</Button>}
       {canQty && <Button variant="contained" sx={{ bgcolor: '#7c3aed' }} onClick={() => { close(); editBill(o, () => { S.thumbs = {}; if (S.route === 'sales' || S.route === 'dash') refresh(); }); }}>✏️ Edit bill</Button>}
       {canQty && <Button variant="contained" color="warning" onClick={() => work(async () => { const lines = o.lines.filter(l => l.tracking === 'QTY' && +v.qty[l.lineId] !== +l.qty).map(l => ({ lineId: l.lineId, qty: +v.qty[l.lineId] })); if (!lines.length) return toast('Qty badli nathi', 'bad'); await api('ord.qty', { orderId: o.orderId, lines }, { rid: _rid + 'Q' + Date.now() }); toast('Qty saved', 'ok'); after(close); })}>✏️ Save qty</Button>}
         <Button variant="contained" color="success" startIcon={<SaveIcon />} onClick={() => work(async () => { const lines = o.lines.map(l => ({ lineId: l.lineId, unitPrice: v.price[l.lineId] === '' ? 0 : +v.price[l.lineId] })); await api('ord.price', { orderId: o.orderId, lines }, { rid: _rid + 'P' + Date.now() }); toast('Price saved', 'ok'); after(close); })}>Save price</Button>
@@ -403,6 +405,30 @@ export async function openOrder(id) {
   });
 }
 /* ---------- edit an open bill: customer, products, qty, serial, price, add / remove ---------- */
+/* "26 Dec 2026" / "26-12-2026" / "26/12/26" -> 2026-12-26 ('' when it is not a clear date) */
+export function toYmd(s) {
+  let m = String(s || '').match(/(\d{1,2})[\s\-\/]([A-Za-z]{3})[A-Za-z]*[\s\-\/](\d{4})/), d, mo, y;
+  if (m) { d = +m[1]; mo = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'].indexOf(m[2].toLowerCase()) + 1; y = +m[3]; }
+  else { m = String(s || '').match(/(\d{1,2})[\-\/](\d{1,2})[\-\/](\d{4}|\d{2})(?!\d)/); if (!m) return ''; d = +m[1]; mo = +m[2]; y = +m[3] < 100 ? 2000 + +m[3] : +m[3]; }
+  if (mo < 1 || mo > 12 || d < 1 || d > new Date(y, mo, 0).getDate()) return '';
+  return y + '-' + String(mo).padStart(2, '0') + '-' + String(d).padStart(2, '0');
+}
+const minDate = () => { const x = new Date(); x.setDate(x.getDate() - 89); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); };
+const okDate = d => !!d && d <= todayStr() && d >= minDate();
+/* saved bill: change only its date */
+function dateChange(o, done) {
+  const cur = String(o.date || '').slice(0, 10), hm = String(o.note || '').match(/Hisab bill [^·]*·\s*([^·|]+)/), hd = hm ? toYmd(hm[1]) : '', st = { d: okDate(hd) && hd !== cur ? hd : cur };
+  const Body = () => { const [, f] = useState(0); return <Stack gap={1.5} sx={{ pt: 1 }}>
+    <Typography>Haal ni date: <b>{dtm(cur)}</b></Typography>
+    {hd && hd !== cur && <Alert severity="info" sx={{ py: 0 }}>Hisab bill ma date <b>{dtm(hd)}</b> chhe.</Alert>}
+    <TextField type="date" label="Navi date" value={st.d} onChange={e => { st.d = e.target.value; f(n => n + 1); }} InputLabelProps={{ shrink: true }} inputProps={{ max: todayStr(), min: minDate() }} />
+    <Typography variant="caption" color="text.secondary">Aa vechan Dashboard ane report ma navi date na divas ma ganase. Stock, bhav, serial ane payment ma kai ferfar nathi.</Typography></Stack>; };
+  const m = openDialog('📅 Date badlo - ' + o.orderId, () => <Body />, { maxWidth: 'xs', actions: () => <><Button color="inherit" onClick={() => m.close()}>Cancel</Button><Button variant="contained" color="success" onClick={() => {
+    if (!st.d || st.d === cur) return toast('Navi date pasand karo', 'bad');
+    if (st.d > todayStr()) return toast('Aagal ni (future) date na chale', 'bad'); if (st.d < minDate()) return toast('90 divas thi juni date na chale', 'bad');
+    work(async () => { await api('ord.date', { orderId: o.orderId, date: st.d }, { rid: rid() }); toast('Bill ni date ' + dtm(st.d) + ' thai', 'ok'); m.close(); done && done(); });
+  }}>Save</Button></> });
+}
 function payChange(o, cur, done) {
   const m = openDialog('Payment badlo - ' + o.orderId, () => <Stack gap={1.2} sx={{ pt: 1 }}>
     <Typography>Haal: <b>{cur || 'nathi lakhyu'}</b></Typography>

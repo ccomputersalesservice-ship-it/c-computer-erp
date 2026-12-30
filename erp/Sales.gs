@@ -456,3 +456,19 @@ function Ord_pay_(ctx, p) {
   save_('SALES_ORDERS', o);
   return { orderId: o.OrderID, note: o.Note };
 }
+
+/* change the date of a saved bill (owner / accounts). Only OrderDate changes; the old date stays in the audit log. Stock, prices, serials and payment are not touched. */
+function Ord_date_(ctx, p) {
+  var o = idx_('SALES_ORDERS', 'OrderID')[str_(p.orderId)], d = str_(p.date), t = today_();
+  must_(o, 'Order not found.');
+  must_(o.Status !== 'Deleted' && o.Status !== 'Cancelled', 'Cancel ke Delete thayela bill ni date badli shakay nahi.');
+  must_(validDate_(d), 'Bill ni date barabar nathi.');
+  must_(d <= t, 'Aagal ni (future) date na chale.');
+  var old = String(o.OrderDate || '').slice(0, 10);
+  if (d === old) return { orderId: o.OrderID, date: d, same: true };
+  must_(d >= Utilities.formatDate(new Date(Date.now() - 90 * 864e5), tz_(), 'yyyy-MM-dd'), '90 divas thi juni date na chale.');
+  o.OrderDate = d; o.UpdatedAt = now_();
+  save_('SALES_ORDERS', o);
+  audit_(ctx, 'ORDER_DATE_CHANGED', 'ORDER', o.OrderID, old + ' -> ' + d);
+  return { orderId: o.OrderID, date: d };
+}
