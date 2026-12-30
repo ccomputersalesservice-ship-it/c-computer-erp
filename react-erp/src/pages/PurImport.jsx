@@ -195,7 +195,7 @@ function LineCard({ l, red, re }) {
     <b>{l.productId ? String(l.pname || l.desc).replace(PI_TAG, '') : l.desc}</b>{l.productId && l.pcat && <Chip size="small" color="primary" variant="outlined" label={l.pcat} sx={{ ml: 1 }} />}{l.productId && <small style={{ color: '#6b7280' }}> &nbsp;(bill ma: {l.desc})</small>}<br /><Chip size="small" label={`HSN ${l.hsn || '-'} · GST ${l.gst ? l.gst + '%' : '-'}`} />
     {lp && Math.abs(diff) >= 0.1 && <Alert severity="warning" sx={{ mt: 1, fontWeight: 700 }}>⚠ Bhav ma moto farak: chhelli vaar {inr(lp.price)} ma lidhu hatu ({lp.id}), aa bill ma {inr(+l.rate)} - {Math.round(Math.abs(diff) * 100)}% {diff > 0 ? 'vadhare' : 'ochhu'}. Bill barabar chhe ke nahi jovo.</Alert>}
     <Stack direction={{ xs: 'column', sm: 'row' }} gap={1.5} sx={{ mt: 1 }}><TextField type="number" label="Qty" value={l.qty} onChange={e => set('qty', +e.target.value || 0)} /><TextField type="number" label="Price each (without GST)" inputProps={{ step: 0.01 }} value={l.rate} onChange={e => set('rate', +e.target.value || 0)} /></Stack>
-    <Stack direction="row" alignItems="center" gap={1} sx={{ mt: 1 }}><Typography sx={{ flex: 1 }}>Product in my stock *: {l.productId ? (l.sugg ? <span style={{ color: '#b45309' }}>⚠ <b>{String(l.pname || l.productId).replace(PI_TAG, '')}</b> (andaj che, tapaso)</span> : <>✓ <b>{l.pname || l.productId}</b></>) : <i>not chosen</i>}</Typography>
+    <Stack direction="row" alignItems="center" gap={1} sx={{ mt: 1 }}><Typography sx={{ flex: 1 }}>Product in my stock *: {l.productId ? (l.sugg ? <span style={{ color: '#b45309' }}>⚠ <b>{String(l.pname || l.productId).replace(PI_TAG, '')}</b> (andaj che, tapaso)</span> : <>✓ <b>{l.pname || l.productId}</b></>) : <i>not chosen</i>}{l.productId ? <PiStock pid={l.productId} /> : null}</Typography>
       {l.productId && (isAdmin() || isAcct() || /nakul/i.test((S.user && S.user.name) || '')) && <Button size="small" variant="outlined" onClick={async () => { const cur = String(l.pname || '').replace(PI_TAG, ''); const nm = await promptBox('Product nu navu naam', 'Name', cur); if (!nm || nm.trim() === cur) return; work(async () => { const r = await api('prod.rename', { productId: l.productId, name: nm }, { rid: rid() }); l.pname = r.name; toast('Naam badlayu', 'ok'); re(); }); }}>✏️ Name</Button>}
       {l.productId && l.sugg ? <Button size="small" variant="contained" color="success" onClick={() => { l.sugg = 0; l.pname = String(l.pname || '').replace(PI_TAG, ''); re(); }}>✓ Haa, aa j product</Button> : null}<Button size="small" variant="contained" onClick={() => piPick(l, re)}>{l.productId ? 'Change' : 'Choose'}</Button><Button size="small" variant="outlined" onClick={() => piNew(l, re)}>+ New</Button></Stack>
     <Stack direction="row" gap={1} alignItems="center" flexWrap="wrap" sx={{ my: 1, p: noPh || !l.productId ? 1 : 0, borderRadius: 1, bgcolor: noPh || !l.productId ? '#fffbeb' : undefined }}><small style={{ flex: 1, fontWeight: noPh ? 700 : 400 }}>{l._ph ? (l._old ? '✅ Aa product ma photo chhe' : '✅ Photo umeryo') : l._pend ? '✅ Photo taiyar (product choose karo etle save)' : '📷 Photo nathi - photo umero:'}{(l._pendU || l._upU || (l.productId && S.thumbs[l.productId])) && <img src={l._pendU || l._upU || S.thumbs[l.productId]} alt="" onClick={ev => window.open(ev.currentTarget.src, '_blank')} style={{ height: 72, width: 72, objectFit: 'contain', marginLeft: 8, borderRadius: 8, border: '1px solid #e5e7eb', background: '#fff', verticalAlign: 'middle', cursor: 'zoom-in' }} />}</small>
@@ -439,6 +439,16 @@ export function mailBills() {
   });
 }
 /* open one Gmail bill from the new-bill popup */
+/* 30 Dec (owner's yes): how many of this product are already in the shop, shown beside the chosen product (read only) */
+const PI_STK = {};
+function piStock(pid) { if (!PI_STK[pid]) PI_STK[pid] = api('scan', { code: pid }, { loader: false }).then(r => (r && r.product && r.product.stock) || null).catch(() => { delete PI_STK[pid]; return null; }); return PI_STK[pid]; }
+function PiStock({ pid }) {
+  const [s, setS] = useState(null);
+  useEffect(() => { let on = true; setS(null); piStock(pid).then(x => on && setS(x)); return () => { on = false; }; }, [pid]);
+  if (!s) return null;
+  const free = Math.floor(+s.available || 0), res = Math.floor(+s.reserved || 0);
+  return <Chip component="span" size="small" color={free > 0 ? 'info' : 'default'} sx={{ ml: 1, fontWeight: 700 }} label={'📦 Agal stock ma: ' + free + (res ? ' (+' + res + ' bill ma)' : '')} />;
+}
 export function openMailBill(id, from) { return work(async () => { setPiHint({ from }); try { await piFromServer({ mailId: id }); } finally { setPiHint({}); } }); }
 async function piFromServer(q) {
   if (q && q.mailId) { try { window.dispatchEvent(new CustomEvent('ccbillopen', { detail: q.mailId })); } catch (e) { } }   /* 30 Dec: opened bill leaves the red count */
