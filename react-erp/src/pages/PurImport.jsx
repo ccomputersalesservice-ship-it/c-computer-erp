@@ -441,6 +441,7 @@ export function mailBills() {
 /* open one Gmail bill from the new-bill popup */
 export function openMailBill(id, from) { return work(async () => { setPiHint({ from }); try { await piFromServer({ mailId: id }); } finally { setPiHint({}); } }); }
 async function piFromServer(q) {
+  if (q && q.mailId) { try { window.dispatchEvent(new CustomEvent('ccbillopen', { detail: q.mailId })); } catch (e) { } }   /* 30 Dec: opened bill leaves the red count */
   const url = await api('purimp.pdf', q, { loader: true }), blob = await (await fetch(url)).blob();
   const pages = await piPdfPages(blob), drafts = piParsePages(pages).filter(d => d.lines.length || d.invoiceNo);
   if (!drafts.length) throw new Error('Could not read text from this PDF (maybe a scanned photo). Use "New purchase" for this bill.');

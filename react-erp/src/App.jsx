@@ -1,7 +1,7 @@
 import OfflineBar from './lib/offbar.jsx';
 import { startJobWatch } from './lib/jobwatch.js';
 import DayAlert from './lib/dayalert.jsx';
-import BillPopup from './lib/billpopup.jsx';
+import BillPopup, { billNewCount } from './lib/billpopup.jsx';
 import React, { Suspense, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import {
   AppBar, Avatar, Box, BottomNavigation, BottomNavigationAction, Button, ClickAwayListener, Drawer, IconButton, InputAdornment, List, ListItemButton,
@@ -185,6 +185,13 @@ function moreSheet() {
   </Box>, { maxWidth: 'sm' });
 }
 
+/* 30 Dec: red count of new Gmail bills on the Purchase menu (Admin) */
+function BillBadge() {
+  const [n, setN] = useState(() => (isAdmin() ? billNewCount() : 0));
+  useEffect(() => { const f = () => setN(isAdmin() ? billNewCount() : 0); window.addEventListener('ccbillnew', f); return () => window.removeEventListener('ccbillnew', f); }, []);
+  if (!n) return null;
+  return <Box component="span" sx={{ ml: 1, px: .8, py: .1, borderRadius: 99, bgcolor: '#ef4444', color: '#fff', fontSize: 11, fontWeight: 700 }}>📧 {n} navu bill</Box>;
+}
 /* ---------------- shell ---------------- */
 function Shell({ logout, rerender }) {
   useEffect(() => { startJobWatch(); }, []);
@@ -197,7 +204,7 @@ function Shell({ logout, rerender }) {
   const side = <Box sx={{ width: W, height: '100%', display: 'flex', flexDirection: 'column', bgcolor: '#fff' }}>
     <Box sx={{ p: 2, textAlign: 'center' }}><img src={LOGO} alt="C COMPUTER" style={{ height: 52, maxWidth: '100%' }} /></Box>
     <List dense sx={{ flex: 1, overflow: 'auto', px: 1 }}>{items.map(k => { const I = NAV_ICON[k]; const on = nav.route === k || (k === 'quotes' && nav.route === 'quote'); return <ListItemButton key={k} selected={on} onClick={() => { setOpen(false); go(k); }} sx={{ borderRadius: 2, mb: .3, '&.Mui-selected': { bgcolor: 'primary.50', color: 'primary.main', fontWeight: 800 } }}>
-      <ListItemIcon sx={{ minWidth: 36, color: on ? 'primary.main' : 'inherit' }}>{I && <I fontSize="small" />}</ListItemIcon><ListItemText primary={<>{LI(k)}{(k === 'aisales' || k === 'aipur' || k === 'orders' || k === 'lickeys' || k === 'worktasks') && <Box component="span" sx={{ ml: 1, px: .8, py: .1, borderRadius: 99, bgcolor: '#ef4444', color: '#fff', fontSize: 11, fontWeight: 700 }}>New</Box>}</>} primaryTypographyProps={{ fontWeight: on ? 800 : 500, fontSize: 14 }} /></ListItemButton>; })}</List>
+      <ListItemIcon sx={{ minWidth: 36, color: on ? 'primary.main' : 'inherit' }}>{I && <I fontSize="small" />}</ListItemIcon><ListItemText primary={<>{LI(k)}{(k === 'aisales' || k === 'aipur' || k === 'orders' || k === 'lickeys' || k === 'worktasks') && <Box component="span" sx={{ ml: 1, px: .8, py: .1, borderRadius: 99, bgcolor: '#ef4444', color: '#fff', fontSize: 11, fontWeight: 700 }}>New</Box>}{k === 'purchase' && <BillBadge />}</>} primaryTypographyProps={{ fontWeight: on ? 800 : 500, fontSize: 14 }} /></ListItemButton>; })}</List>
     <Typography variant="caption" color="text.secondary" sx={{ p: 1.5 }}>C COMPUTER ERP · {a ? 'Admin' : 'Staff'} · React</Typography>
   </Box>;
   return <Box sx={{ display: 'flex', minHeight: '100vh', bgcolor: '#f6f7fb' }}>
