@@ -117,7 +117,15 @@ function StockTab() {
     </>}
   </>;
 }
-export const movesCols = [{ h: LT('date'), k: m => m.dt.slice(0, 16), nw: true }, { h: LT('products'), k: m => <>{m.product}{m.serial ? <><br /><small>{m.serial}</small></> : m.itemId ? <><br /><small>{m.itemId}</small></> : null}</> }, { h: 'Type', k: m => <Chip size="small" label={m.type} /> }, { h: LT('qty'), k: m => nf(m.qty), align: 'right' }, { h: 'Prev → New', k: m => `${m.prev} → ${m.next}`, align: 'right' }, { h: 'Ref', k: m => m.ref }, { h: 'Entry by', k: m => m.staff }];
+/* 30 Dec (owner's yes): purchase rows also show the supplier bill date, name and bill number (read only) */
+const PUR_HEAD = {};
+const dmy3 = d => { const m = String(d || '').match(/^(\d{4})-(\d\d)-(\d\d)/); return m ? m[3] + '-' + m[2] + '-' + m[1] : (d || ''); };
+function PurRef({ id }) {
+  const [h, setH] = useState(null);
+  useEffect(() => { let on = true; if (!PUR_HEAD[id]) PUR_HEAD[id] = api('pur.get', { id }, { loader: false }).then(x => ({ date: x.date, vendor: x.vendor, billNo: x.billNo })).catch(() => { delete PUR_HEAD[id]; return null; }); PUR_HEAD[id].then(x => on && setH(x)); return () => { on = false; }; }, [id]);
+  return <>{id}{h && <><br /><small style={{ color: '#0f766e', fontWeight: 700 }}>Purchase date: {dmy3(h.date) || '-'}</small><br /><small>{h.vendor || ''}{h.billNo ? ' · Bill ' + h.billNo : ''}</small></>}</>;
+}
+export const movesCols = [{ h: LT('date'), k: m => m.dt.slice(0, 16), nw: true }, { h: LT('products'), k: m => <>{m.product}{m.serial ? <><br /><small>{m.serial}</small></> : m.itemId ? <><br /><small>{m.itemId}</small></> : null}</> }, { h: 'Type', k: m => <Chip size="small" label={m.type} /> }, { h: LT('qty'), k: m => nf(m.qty), align: 'right' }, { h: 'Prev → New', k: m => `${m.prev} → ${m.next}`, align: 'right' }, { h: 'Ref', k: m => /^CC-PUR-\d+$/.test(String(m.ref || '')) ? <PurRef id={m.ref} /> : m.ref }, { h: 'Entry by', k: m => m.staff }];
 function MovesTab() {
   const [f, , setMany] = useFilter(sf);
   const [r] = useList('stock.moves', { q: f.mq, type: f.mtype, page: f.mpage });
