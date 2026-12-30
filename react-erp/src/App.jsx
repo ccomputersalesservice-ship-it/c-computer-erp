@@ -1,6 +1,7 @@
 import OfflineBar from './lib/offbar.jsx';
 import { startJobWatch } from './lib/jobwatch.js';
 import DayAlert from './lib/dayalert.jsx';
+import BillPopup from './lib/billpopup.jsx';
 import React, { Suspense, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import {
   AppBar, Avatar, Box, BottomNavigation, BottomNavigationAction, Button, ClickAwayListener, Drawer, IconButton, InputAdornment, List, ListItemButton,
@@ -207,7 +208,7 @@ function Shell({ logout, rerender }) {
         </Toolbar>
       </AppBar>
       <Box component="main" sx={{ p: { xs: 1.5, md: 3 }, maxWidth: nav.route === 'pos' ? 'none' : 1400, mx: 'auto' }}>
-        {nav.route !== 'pos' && <DayAlert />}<Suspense fallback={<Loading />}><PageBoundary key={nav.n}><Page params={nav.params} /></PageBoundary></Suspense>
+        {nav.route !== 'pos' && <DayAlert />}<BillPopup /><Suspense fallback={<Loading />}><PageBoundary key={nav.n}><Page params={nav.params} /></PageBoundary></Suspense>
       </Box>
     </Box>
     <BrChip />
