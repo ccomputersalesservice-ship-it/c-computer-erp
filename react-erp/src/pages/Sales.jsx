@@ -4,7 +4,7 @@ import AddIcon from '@mui/icons-material/Add';
 import CloseIcon from '@mui/icons-material/Close';
 import QrCodeScannerIcon from '@mui/icons-material/QrCodeScanner';
 import SaveIcon from '@mui/icons-material/SaveAlt';
-import { api, S, inr, nf, isAdmin, isAcct, seesPrice, LI, LT, rid, toast, work, dtm, shrinkImage, busy, TRK, STAT_KEY, mob10 } from '../lib/core.js';
+import { api, S, inr, nf, isAdmin, isAcct, seesPrice, LI, LT, rid, toast, work, dtm, shrinkImage, busy, TRK, STAT_KEY, mob10, todayStr } from '../lib/core.js';
 import { PageHead, Skel, Pager, Thumb, DataTable, Stat, Grid, Pill, openDialog, openScanner, ProductPicker, Empty, confirmBox, Note } from '../lib/ui.jsx';
 import { useList, useFilter, useDebounced } from '../lib/hooks.js';
 import { go, refresh } from '../lib/nav.js';
@@ -143,6 +143,7 @@ function OrderForm({ params }) {
   const RID = useRef(rid());
   const [c, setC] = useState({ mobile: '', name: '', address: '', id: null }), [found, setFound] = useState(null);
   const cRef = useRef(c); cRef.current = c;
+  const [bdate, setBdate] = useState(todayStr()), [paid, setPaid] = useState(''), [pmode, setPmode] = useState('Cash');   // bill date (today unless changed) + part payment
   const [lines, setLines] = useState([]), [st, setSt] = useState('Reserved'), [note, setNote] = useState(''), [pay, setPay] = useState(''), [gsel, setGsel] = useState(''), [cgst, setCgst] = useState(''), [, setN] = useState(0), [hb, setHb] = useState(null), [bf, setBf] = useState(null);
   const linesRef = useRef(lines); linesRef.current = lines;
   /* a new ERP version must not reload the page while a bill is half made */
@@ -268,9 +269,15 @@ function OrderForm({ params }) {
     if (mode === 'print') { try { pw = window.open('', '_blank'); } catch (e) { } }
     const stop = m => { try { if (pw) pw.close(); } catch (e) { } toast(m, 'bad'); };
     if (priv && !pay) return stop('Pehla Payment pasand karo: Cash / UPI / Baki');
-    if (mode) { if (gsel === '') return stop('Pehla GST ke Without GST pasand karo'); gg = gsel === 'gst' ? 1 : 0; gp = pay === 'Baki' ? '' : pay; }
+    const billTot = (() => { const sub = lines.reduce((a, l) => a + (+l.qty || 0) * (+l.price || 0), 0), g = Math.round(sub * 0.09 * 100) / 100; return gsel === 'gst' ? Math.round(sub + 2 * g) : Math.round(sub); })();
+    const pAmt = Math.round(+paid || 0), bAmt = billTot - pAmt;
+    if (priv && pay === 'Part' && !(pAmt > 0)) return stop('Thoda payment: atyare ketla aavya te lakho');
+    if (priv && pay === 'Part' && !(bAmt > 0)) return stop('Aavya te rakam bill na total (' + billTot + ') thi ochhi hovi joie. Puri aavi hoy to Cash / UPI dabavo.');
+    if (bdate && bdate > todayStr()) return stop('Aagal ni (future) date na chale');
+    const payTxt = pay === 'Part' ? pmode + ' ' + pAmt + ' · BAKI ' + bAmt : pay;
+    if (mode) { if (gsel === '') return stop('Pehla GST ke Without GST pasand karo'); gg = gsel === 'gst' ? 1 : 0; gp = pay === 'Baki' ? '' : pay === 'Part' ? '' : pay; }
     return work(async () => {
-    const body = { customerId: c.id && c.name ? c.id : undefined, customer: { name: c.name, mobile: c.mobile, address: c.address }, status: st, note: ((isAdmin() || isAcct()) && pay) ? (note ? note + ' · ' : '') + 'Pay: ' + pay + (gsel === 'gst' ? ' · GST 18' : '') + (/^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(cgst) ? ' · GSTIN: ' + cgst : '') : note, lines: lines.map(l => ({ productId: l.productId, qty: +l.qty, itemId: l.itemId || undefined, unitPrice: l.price === '' ? undefined : +l.price })) };
+    const body = { customerId: c.id && c.name ? c.id : undefined, customer: { name: c.name, mobile: c.mobile, address: c.address }, status: st, date: bdate && bdate !== todayStr() ? bdate : undefined, note: ((isAdmin() || isAcct()) && pay) ? (note ? note + ' · ' : '') + 'Pay: ' + payTxt + (gsel === 'gst' ? ' · GST 18' : '') + (/^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(cgst) ? ' · GSTIN: ' + cgst : '') : note, lines: lines.map(l => ({ productId: l.productId, qty: +l.qty, itemId: l.itemId || undefined, unitPrice: l.price === '' ? undefined : +l.price })) };
     if (!lines.length) throw new Error('Add at least one product.');
     const r = await api('ord.create', body, { rid: RID.current }); RID.current = rid(); S.thumbs = {};
     let sm = '';
@@ -350,12 +357,17 @@ function OrderForm({ params }) {
       </Paper>}
     </CardContent></Card>
     <Card sx={{ mt: 2 }}><CardContent><Stack gap={2}>
-      {(isAdmin() || isAcct()) && <Stack direction="row" gap={1} alignItems="center" flexWrap="wrap" sx={{ mb: 2 }}><b>Payment:</b>{['Cash', 'UPI', 'Baki'].map(p => <Button key={p} variant={pay === p ? 'contained' : 'outlined'} color={p === 'Baki' ? 'warning' : 'primary'} onClick={() => setPay(pay === p ? '' : p)}>{p}</Button>)}</Stack>}
+      {(isAdmin() || isAcct()) && <Stack direction="row" gap={1} alignItems="center" flexWrap="wrap" sx={{ mb: 2 }}><b>Payment:</b>{['Cash', 'UPI', 'Baki', 'Part'].map(p => <Button key={p} variant={pay === p ? 'contained' : 'outlined'} color={p === 'Baki' || p === 'Part' ? 'warning' : 'primary'} onClick={() => setPay(pay === p ? '' : p)}>{p === 'Part' ? 'Thoda aavya (baki udhar)' : p}</Button>)}</Stack>}
+      {(isAdmin() || isAcct()) && pay === 'Part' && (() => { const sub = lines.reduce((a, l) => a + (+l.qty || 0) * (+l.price || 0), 0), g = Math.round(sub * 0.09 * 100) / 100, bt = gsel === 'gst' ? Math.round(sub + 2 * g) : Math.round(sub), b = bt - Math.round(+paid || 0); return <Paper variant="outlined" sx={{ p: 1.5, mb: 2, bgcolor: '#fff7ed' }}><Stack direction={{ xs: 'column', sm: 'row' }} gap={1.5} alignItems={{ sm: 'center' }}>
+        <TextField label="Atyare aavya ₹" type="number" value={paid} onChange={e => setPaid(e.target.value)} inputProps={{ inputMode: 'numeric', min: 0 }} sx={{ minWidth: 160 }} />
+        <Stack direction="row" gap={1}>{['Cash', 'UPI'].map(m => <Button key={m} size="small" variant={pmode === m ? 'contained' : 'outlined'} onClick={() => setPmode(m)}>{m}</Button>)}</Stack>
+        <Typography fontWeight={800} color={b > 0 ? '#b45309' : 'error'}>Bill {inr(bt)} · Baki (udhar) {inr(Math.max(0, b))}</Typography></Stack>
+        <Typography variant="caption" color="text.secondary">Baki rakam "Baki List (Udhar)" ma aa customer na naam par dekhase.</Typography></Paper>; })()}
       {(isAdmin() || isAcct()) && <Stack direction="row" gap={1} alignItems="center" flexWrap="wrap" sx={{ mb: 2 }}><b>Bill:</b>{[['nogst', 'Without GST'], ['gst', 'GST Invoice']].map(([k, t]) => <Button key={k} variant={gsel === k ? 'contained' : 'outlined'} onClick={() => setGsel(gsel === k ? '' : k)}>{t}</Button>)}</Stack>}
       {(isAdmin() || isAcct()) && (() => { const sub = lines.reduce((a, l) => a + (+l.qty || 0) * (+l.price || 0), 0), g = Math.round(sub * 0.09 * 100) / 100, gt = Math.round(sub + 2 * g); return <Paper variant="outlined" sx={{ p: 1.5, mb: 2, bgcolor: '#f8fafc' }}>
         <Stack direction="row" justifyContent="space-between"><span>Without GST total</span><b>{inr(sub)}</b></Stack>
         {gsel === 'gst' ? <><Stack direction="row" justifyContent="space-between"><span>CGST 9%</span><b>{inr(g)}</b></Stack><Stack direction="row" justifyContent="space-between"><span>SGST 9%</span><b>{inr(g)}</b></Stack><Stack direction="row" justifyContent="space-between" sx={{ fontSize: 18, mt: .5 }}><b>GST sathe Grand Total</b><b>{inr(gt)}</b></Stack></> : <Stack direction="row" justifyContent="space-between" sx={{ color: '#666' }}><span>GST Invoice hoy to (+18%)</span><b>{inr(gt)}</b></Stack>}</Paper>; })()}
-      <Stack direction={{ xs: 'column', sm: 'row' }} gap={2}><TextField select fullWidth label={LT('status')} value={st} onChange={e => setSt(e.target.value)}><MenuItem value="Reserved">Reserved (hold stock now)</MenuItem><MenuItem value="Pending">Pending (no stock held yet)</MenuItem></TextField><TextField fullWidth label="Note" value={note} onChange={e => setNote(e.target.value)} /></Stack>
+      <Stack direction={{ xs: 'column', sm: 'row' }} gap={2}><TextField type="date" label="Bill ni date" value={bdate} onChange={e => setBdate(e.target.value || todayStr())} InputLabelProps={{ shrink: true }} inputProps={{ max: todayStr() }} helperText={bdate !== todayStr() ? 'Juni date thi bill banse' : 'Aaj ni date'} sx={{ minWidth: 180 }} /><TextField select fullWidth label={LT('status')} value={st} onChange={e => setSt(e.target.value)}><MenuItem value="Reserved">Reserved (hold stock now)</MenuItem><MenuItem value="Pending">Pending (no stock held yet)</MenuItem></TextField><TextField fullWidth label="Note" value={note} onChange={e => setNote(e.target.value)} /></Stack>
       <Stack direction="row" alignItems="center" justifyContent="space-between" flexWrap="wrap" gap={1}><Typography variant="h6" fontWeight={800}>{tot}</Typography><Stack direction="row" gap={1} flexWrap="wrap">{seesPrice() && <><Button variant="contained" size="large" sx={{ bgcolor: '#16a34a' }} onClick={() => save('wa')}>📲 Save + WhatsApp</Button><Button variant="contained" size="large" sx={{ bgcolor: '#0b1f4b', color: '#f5b800' }} onClick={() => save('print')}>🖨 Save + Print</Button></>}<Button variant="contained" color="success" size="large" startIcon={<SaveIcon />} onClick={() => save()}>{LT('save')}</Button></Stack></Stack>
     </Stack></CardContent></Card>
   </Box>;

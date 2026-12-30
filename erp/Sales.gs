@@ -96,12 +96,14 @@ function Ord_create_(ctx, p) {
     total += qty * price;
   });
   var oid = nextId_('ORD'), lids = nextIds_('SAL', clean.length);
-  add_('SALES_ORDERS', { OrderID: oid, CustomerID: cust.CustomerID, OrderDate: today_(), Status: status, StaffName: ctx.name, StaffID: ctx.uid, Total: total, Note: str_(p.note).slice(0, 200), UpdatedAt: now_(), CreatedAt: now_() });
+  var odate = today_(), pd = str_(p.date);   // bill date: today unless a past date is chosen (not in the future, at most 90 days back)
+  if (pd && pd !== odate) { must_(validDate_(pd), 'Bill ni date barabar nathi.'); must_(pd <= odate, 'Aagal ni (future) date na chale.'); var lim = Utilities.formatDate(new Date(Date.now() - 90 * 864e5), tz_(), 'yyyy-MM-dd'); must_(pd >= lim, '90 divas thi juni date na chale.'); odate = pd; }
+  add_('SALES_ORDERS', { OrderID: oid, CustomerID: cust.CustomerID, OrderDate: odate, Status: status, StaffName: ctx.name, StaffID: ctx.uid, Total: total, Note: str_(p.note).slice(0, 200), UpdatedAt: now_(), CreatedAt: now_() });
   clean.forEach(function (c, i) {
     var ln = add_('SALES_ITEMS', { LineID: lids[i], OrderID: oid, ProductID: c.prod.ProductID, Qty: c.qty, ItemID: c.it ? c.it.ItemID : '', MfrSerial: c.it ? c.it.MfrSerial : '', UnitPrice: c.price });
     if (status === 'Reserved') reserveLine_(ctx, ln, c.prod, oid, c.it);
   });
-  audit_(ctx, 'ORDER_CREATED', 'ORDER', oid, cust.Name + ' ' + status);
+  audit_(ctx, 'ORDER_CREATED', 'ORDER', oid, cust.Name + ' ' + status + (odate !== today_() ? ' · date ' + odate : ''));
   if (p.sheet && p.sheet.bill !== undefined) { var sd = clean.map(function (c) { return c.prod.Name + (c.qty > 1 ? ' x' + c.qty : ''); }).join(', '), cn = cust.Name, cm = cust.Mobile, sv = p.sheet; post_(function () { staffSheetPush_(ctx, oid, cn, cm, sd, sv); }); }
   return { orderId: oid, status: status, total: ctx.role === 'ADMIN' ? total : undefined };
 }
@@ -448,6 +450,7 @@ function Ord_pay_(ctx, p) {
   must_(pay === 'Cash' || pay === 'UPI' || pay === 'Baki', 'Payment Cash / UPI / Baki ma thi pasand karo.');
   var note = str_(o.Note), parts = note ? note.split(' · ') : [], done = false;
   parts = parts.map(function (x) { if (/^\s*Pay:/i.test(x)) { done = true; return 'Pay: ' + pay; } return x; });
+  parts = parts.map(function (x) { var m = x.match(/^\s*BAKI\s+([\d.]+)\s*$/); return m ? 'Pehla baki ' + m[1] + ' (' + today_() + ' e ' + pay + ')' : x; });   // part-paid bill: payment changed later -> old BAKI kept as text, no longer counted as udhar
   if (!done) parts.push('Pay: ' + pay);
   o.Note = parts.join(' · ').slice(0, 200); o.UpdatedAt = now_();
   save_('SALES_ORDERS', o);
