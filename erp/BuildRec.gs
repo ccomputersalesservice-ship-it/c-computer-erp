@@ -146,6 +146,23 @@ function Brec_add_(ctx, p) {
   return { recId: r.RecID };
 }
 // cancel a record (not a delete): everything stays for history, its serial numbers become free again. Admin only.
+/* change the customer name / mobile on a Build Record (owner only). The old name and mobile are kept in the record's Note and in the audit log; the CUSTOMERS list is not changed. */
+function Brec_cust_(ctx, p) {
+  var r = idx_('BREC_MAIN', 'RecID')[str_(p.id)];
+  must_(r, 'Record not found.');
+  var n = str_(p.name), m = str_(p.mobile).replace(/\D/g, '').slice(-10);
+  must_(n.length >= 2, 'Customer nu naam lakho.');
+  must_(!m || m.length === 10, 'Mobile 10 aankda no lakho.');
+  var oldM = String(r.CustMobile || ''), old = (r.CustName || '-') + (oldM ? ' / ' + oldM : '');
+  if (n === r.CustName && m === oldM) return { recId: r.RecID, same: true };
+  var cid = '';
+  if (m) all_('CUSTOMERS').forEach(function (x) { if (String(x.Mobile) === m) cid = x.CustomerID; });   // link only; the customer list is not edited
+  r.Note = ((r.Note ? r.Note + ' | ' : '') + 'Juno customer: ' + old + ' (' + ctx.name + ', ' + now_() + ')').slice(0, 1000);
+  r.CustName = n.slice(0, 80); r.CustMobile = m; r.CustomerID = cid; r.UpdatedAt = now_();
+  save_('BREC_MAIN', r);
+  audit_(ctx, 'BREC_CUSTOMER_CHANGED', 'BREC', r.RecID, (old + ' -> ' + n + (m ? ' / ' + m : '')).slice(0, 200));
+  return { recId: r.RecID };
+}
 function Brec_cancel_(ctx, p) {
   var r = idx_('BREC_MAIN', 'RecID')[str_(p.id)];
   must_(r, 'Record not found.');

@@ -258,7 +258,7 @@ export async function openBrec(id) {
     <Alert severity="info"><b>{b.customer.name}</b>{b.customer.mobile ? ' · ' + b.customer.mobile : ''}<br /><small>Banavyu: <b>{b.by}</b> · {dtm('', b.createdAt)}{b.title ? ' · ' + b.title : ''}{b.note ? ' · ' + b.note : ''}</small></Alert>
     {ppN > 0 && <Alert severity="error" sx={{ mt: 1, fontWeight: 700 }}>⏳ Aa record ma {ppN} serial ni <b>Purchase pending</b> chhe. Purchase ma entry karo etle serial jodai jase.</Alert>}
     {b.status === 'Cancelled' ? <Alert severity="error" sx={{ mt: 1 }}><b>Aa record Cancel thayelo che.</b> Serial pachha free che. History sachvayeli che.</Alert>
-      : <Stack direction="row" gap={1} flexWrap="wrap" sx={{ my: 1.5 }}><Button variant="contained" startIcon={<AddIcon />} onClick={() => brAdd(b, dl)}>Part add</Button>{isAdmin() && <Button variant="contained" color="success" onClick={() => openBrecSale(b)}>🧾 Sales Entry banavo (stock sathe - shop mate)</Button>}{(isAdmin() || isAcct()) && <Button variant="contained" sx={{ bgcolor: '#0b1f4b' }} onClick={() => openBrecBill(b)}>📄 Customer Bill (stock vagar)</Button>}{isAdmin() && <Button variant="outlined" onClick={() => brCancel(b, dl)}>Cancel Record</Button>}</Stack>}
+      : <Stack direction="row" gap={1} flexWrap="wrap" sx={{ my: 1.5 }}><Button variant="contained" startIcon={<AddIcon />} onClick={() => brAdd(b, dl)}>Part add</Button>{isAdmin() && <Button variant="contained" color="success" onClick={() => openBrecSale(b)}>🧾 Sales Entry banavo (stock sathe - shop mate)</Button>}{(isAdmin() || isAcct()) && <Button variant="contained" sx={{ bgcolor: '#0b1f4b' }} onClick={() => openBrecBill(b)}>📄 Customer Bill (stock vagar)</Button>}{isAdmin() && <Button variant="outlined" color="secondary" onClick={() => brCust(b, dl)}>✎ Naam/Mobile badlo</Button>}{isAdmin() && <Button variant="outlined" onClick={() => brCancel(b, dl)}>Cancel Record</Button>}</Stack>}
     {isAdmin() && <Box sx={{ mb: 1.5 }}><Button variant="outlined" color="error" onClick={() => brDelete(b, dl)}>Delete Record</Button></Box>}
     {b.status !== 'Cancelled' && b.parts.some(x => !x.serial && x.thumb) && <Button variant="contained" color="success" sx={{ mb: 1 }} onClick={() => brReadSerials(b, b.parts.filter(x => !x.serial && x.thumb), dl)}>🔍 Badha ni photo thi serial vancho ({b.parts.filter(x => !x.serial && x.thumb).length})</Button>}
     {b.status !== 'Cancelled' && b.parts.some(x => x.serial && x.thumb) && <Button variant="outlined" color="success" sx={{ mb: 1, ml: 1 }} onClick={() => brReadSerials(b, b.parts.filter(x => x.serial && x.thumb), dl)}>🔁 Jooni serial pharithi vancho ({b.parts.filter(x => x.serial && x.thumb).length})</Button>}
@@ -424,6 +424,20 @@ function brAdd(b, parent) {
       const payload = { id: b.recId, parts: [{ part, serial, brand: v.brand, spec: v.spec, dataUrl: v.du || undefined, thumbUrl: v.du ? v.th : undefined }] };
       close(); parent.close(); brBgSave(payload, rid(), 'brec.add', b.recId + ' · ' + part);
     }}>Save</Button>
+  });
+}
+function brCust(b, parent) {
+  const v = { n: (b.customer || {}).name || '', m: (b.customer || {}).mobile || '' };
+  openDialog('Naam/Mobile badlo: ' + b.recId, () => <Stack gap={1.5}><Alert severity="info">Juno: <b>{v.n || '-'}</b>{v.m ? ' · ' + v.m : ''}. Juni vigat record ni Note ma ane history ma saachvase.</Alert>
+    <TextField label="Customer nu naam *" defaultValue={v.n} onChange={e => { v.n = e.target.value; }} autoFocus />
+    <TextField label="Mobile (10 aankda)" defaultValue={v.m} inputProps={{ inputMode: 'numeric' }} onChange={e => { v.m = e.target.value; }} /></Stack>, {
+    maxWidth: 'sm', sticky: true, actions: close => <Button variant="contained" onClick={() => work(async () => {
+      const n = v.n.trim(), m = String(v.m || '').replace(/\D/g, '').slice(-10);
+      if (n.length < 2) throw new Error('Customer nu naam lakho.');
+      if (m && m.length !== 10) throw new Error('Mobile 10 aankda no lakho.');
+      const r = await api('brec.cust', { id: b.recId, name: n, mobile: m }, { rid: rid(), loader: true });
+      toast(r && r.same ? 'Kai badlav nathi' : 'Naam/Mobile badlai gayu', 'ok'); close(); parent.close(); if (S.route === 'brec') refresh(); openBrec(b.recId);
+    })}>Save</Button>
   });
 }
 function brCancel(b, parent) {

@@ -312,6 +312,7 @@ function routes_() {
     'brec.add':       { r: 'USER',   w: true, f: Brec_add_ },
     'brec.setphoto':  { r: 'USER',   w: true, f: Brec_setPhoto_ },
     'brec.cancel':    { r: 'ADMIN',  w: true, f: Brec_cancel_ },
+    'brec.cust':      { r: 'ADMIN',  w: true, f: Brec_cust_ },
     'brec.delete':    { r: 'ADMIN',  w: true, f: Brec_delete_ },
     'print.data':     { r: 'USER',   f: Print_data_ },
     'print.log':      { r: 'USER',   w: true, f: Print_log_ },
