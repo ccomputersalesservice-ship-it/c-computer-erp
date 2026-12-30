@@ -95,7 +95,13 @@ function piReview(PI) {
   st.save = saveDraft;
   openDialog('Check bill before saving' + (PI.drafts.length > 1 ? ` (${PI.i + 1}/${PI.drafts.length})` : ''), () => <Review d={d} st={st} PI={PI} />, {
     maxWidth: 'lg', actions: close => <>
-      <Button color="error" variant="contained" onClick={() => work(async () => { const r = await promptBox('Reason for rejecting?', 'Reason'); if (!r) return; await saveDraft(true); await api('purimp.reject', { id: PI.id, reason: r }); toast('Rejected', 'ok'); try { localStorage.removeItem('ccPiOpen'); } catch (e) { } close(); if (S.route === 'purchase') refresh(); })}>Reject</Button>
+      <Button color="error" variant="contained" onClick={async () => { const r = await promptBox('Reason for rejecting?', 'Reason'); if (!r) return; st.save = null; work(async () => {
+        /* 30 Dec: Reject no longer saves the bill first (that was a second slow server call). One call only: */
+        if (PI._sv) { try { await Promise.race([PI._sv, new Promise(z => setTimeout(z, 8000))]); } catch (e) { } }   // a running auto-save may give the bill its id
+        if (PI.id) await api('purimp.reject', { id: PI.id, reason: r });          // saved before (Save for later / auto-save): mark it Rejected
+        else if (PI.mailId) await api('purimp.mailignore', { id: PI.mailId });   // never saved, came from Gmail: take it off the Gmail list
+        toast('Rejected', 'ok'); try { localStorage.removeItem('ccPiOpen'); } catch (e) { } close(); piBadge(); if (S.route === 'purchase') refresh();
+      }).finally(() => { if (!st.save) st.save = saveDraft; }); }}>Reject</Button>
       <Button onClick={() => work(async () => { await saveDraft(false); try { localStorage.removeItem('ccPiOpen'); } catch (e) { } close(); piBadge(); })}>Save for later</Button>
       <Button variant="contained" color="success" onClick={() => work(async () => {
         const need = d.lines.filter(l => !l.productId), unsure = d.lines.filter(l => l.productId && l.sugg);
