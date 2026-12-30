@@ -118,19 +118,32 @@ function Splash({ name, text }) {
 }
 
 /* ---------------- global search ---------------- */
+/* 30 Dec (owner): the server search is closed to the accounts login (Mansi) on the live server, so search there gave nothing.
+   When the server search fails, search here with calls every login may use: product list, serial scan and customer search. */
+let GS_PROD = null, GS_AT = 0;
+async function gsProducts() { if (GS_PROD && Date.now() - GS_AT < 5 * 60000) return GS_PROD; const r = await api('prod.all', {}, { loader: false }); GS_PROD = (r && r.rows) || (Array.isArray(r) ? r : []); GS_AT = Date.now(); return GS_PROD; }
+async function gsFallback(v) {
+  const out = { products: [], customers: [], orders: [], items: [], local: true }, words = v.toLowerCase().split(/\s+/).filter(Boolean);
+  const [pl, sc, cs] = await Promise.all([gsProducts().catch(() => []), api('scan', { code: v }, { loader: false }).catch(() => null), api('cust.search', { q: v }, { loader: false }).catch(() => null)]);
+  if (sc && sc.kind === 'ITEM' && sc.item) out.items.push({ id: sc.item.itemId, name: sc.item.serial || sc.item.itemId, sub: (sc.item.productName || '') + ' · ' + (sc.item.status || '') });
+  if (sc && sc.kind === 'PRODUCT' && sc.product) out.products.push({ id: sc.product.ProductID, name: sc.product.Name, sub: (sc.product.Category || '') + ' · Stock ' + ((sc.product.stock || {}).available || 0) });
+  (pl || []).forEach(x => { if (out.products.length >= 8 || out.products.some(y => y.id === x.ProductID)) return; const h = [x.Name, x.Model, x.Brand, x.SKU, x.Category, x.ProductID, x.Barcode].join(' ').toLowerCase(); if (words.every(w => h.includes(w))) out.products.push({ id: x.ProductID, name: x.Name, sub: (x.Category || '') + ' · Stock ' + ((x.stock || {}).available || 0) }); });
+  const cl = Array.isArray(cs) ? cs : (cs && cs.rows) || []; cl.slice(0, 5).forEach(c => out.customers.push({ id: c.id, name: c.name, sub: c.mobile || '' }));
+  return out;
+}
 function GlobalSearch() {
   const [q, setQ] = useState(''), [r, setR] = useState(null), anchor = useRef(null), last = useRef('');
   const run = useRef(debounce(async v => {
     if (v.length < 2) { setR(null); return; }
     try {
       const pq = v.replace(/^\s*(bill|purchase)\s*(no\.?|number)?\s*/i, '').trim();
-      const [x, b, pu] = await Promise.all([api('search', { q: v }), v.length >= 3 ? api('brec.find', { q: v }, { loader: false }).catch(() => []) : Promise.resolve([]), (pq.length >= 3 && (isAdmin() || isAcct())) ? api('pur.list', { q: pq, size: 8 }, { loader: false }).catch(() => null) : Promise.resolve(null)]);
+      const [x, b, pu] = await Promise.all([api('search', { q: v }, { loader: false }).catch(() => gsFallback(v)), v.length >= 3 ? api('brec.find', { q: v }, { loader: false }).catch(() => []) : Promise.resolve([]), (pq.length >= 3 && (isAdmin() || isAcct())) ? api('pur.list', { q: pq, size: 8 }, { loader: false }).catch(() => null) : Promise.resolve(null)]);
       /* 30 Dec (owner): serial typed -> show where it came from; not in ERP -> say so and show serials that start the same way */
       const serLike = v.length >= 6 && /\d/.test(v) && !/\s/.test(v);
       let src = null, near = [];
       if (serLike) {
         src = await serSrc(v).catch(() => null);
-        if (!src && !(x.items || []).length && !(Array.isArray(b) && b.length)) { const pre = v.slice(0, Math.max(8, v.length - 4)); const y = await api('search', { q: pre }, { loader: false }).catch(() => null); near = ((y && y.items) || []).filter(i => String(i.name).toUpperCase() !== v.toUpperCase()); }
+        if (!src && !(x.items || []).length && !(Array.isArray(b) && b.length)) { const pre = v.slice(0, Math.max(8, v.length - 4)); const y = x.local ? null : await api('search', { q: pre }, { loader: false }).catch(() => null); near = ((y && y.items) || []).filter(i => String(i.name).toUpperCase() !== v.toUpperCase()); }
       }
       x.src = src; x.notSer = serLike && !src && !(x.items || []).length && !(Array.isArray(b) && b.length) ? v : ''; x.near = near;
       if (last.current === v) setR({ ...x, purs: pu && pu.rows ? pu.rows.map(y => ({ id: y.purchaseId, name: (y.vendor || '') + ' · Bill ' + (y.billNo || '—'), sub: y.purchaseId + ' · ' + String(y.date || '').slice(0, 10) + ' · ' + y.status })) : [], brec: Array.isArray(b) ? b.map(y => ({ id: y.recId, name: y.serial + ' · ' + y.part + (y.brand ? ' ' + y.brand : ''), sub: y.recId + ' · ' + (y.customer || '') + (y.mobile ? ' · ' + y.mobile : '') })) : [] });
@@ -146,7 +159,7 @@ function GlobalSearch() {
         if (e.key !== 'Enter') return;
         e.preventDefault();
         const v = q.trim(); if (v.length < 4) return;
-        const x = await api('search', { q: v }).catch(() => null); if (!x) return;
+        const x = await api('search', { q: v }, { loader: false }).catch(() => gsFallback(v)).catch(() => null); if (!x) return;
         const items = x.items || [], exact = items.find(i => String(i.name).toLowerCase() === v.toLowerCase() || String(i.id).toLowerCase() === v.toLowerCase());
         const hit = exact || (items.length === 1 && !(x.products || []).length ? items[0] : null);
         if (hit) { close(); last.current = ''; go('serial'); openItem(hit.id); }
@@ -157,7 +170,7 @@ function GlobalSearch() {
         {r && r.src && <Box sx={{ px: 1, pt: 1 }}><SerSrc s={r.src} /></Box>}
         {r && r.notSer && <Box sx={{ px: 1, pt: 1 }}><Alert severity="warning"><b>{r.notSer}</b> aa serial ERP ma nathi.{(r.near || []).length ? ' Najik na serial niche chhe, kadach ochho / khoto lakhayo hoy.' : ''}</Alert></Box>}
         {r && r.notSer && grp('Najik na serial', r.near, id => { go('serial'); openItem(id); })}
-        {r && !r.notSer && !(r.products.length + r.customers.length + r.orders.length + r.items.length + (r.brec || []).length + (r.purs || []).length) && <ListItemButton disabled><ListItemText primary="Nothing found" /></ListItemButton>}
+        {r && !r.notSer && !(r.products.length + r.customers.length + r.orders.length + r.items.length + (r.brec || []).length + (r.purs || []).length) && <Box sx={{ px: 1, py: 1 }}><Alert severity="warning"><b>{q.trim()}</b>: aa naam / serial no product ERP ma nathi, etle stock ma nathi.</Alert></Box>}
       </List></Paper>
     </Popper>
   </Box></ClickAwayListener>;
