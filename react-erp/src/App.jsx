@@ -21,6 +21,7 @@ import MoreHorizIcon from '@mui/icons-material/MoreHoriz';
 import { S, store, api, ui, toast, busy, swrClear, APIC, isAdmin, isAcct, LI, LT, LANGS, LOGO, ASSET_BASE, greetWord, debounce, work, CRM_URL, remote, lastWriteAt, offInit } from './lib/core.js';
 import { OFF } from './lib/offline.js';
 import { UiHost, openDialog, Loading } from './lib/ui.jsx';
+import { serSrc, SerSrc } from './lib/sersrc.jsx';
 import { supaOn } from './lib/supa.js';
 import { NotifBell } from './pages/WorkTasks.jsx';
 import { navStore, navItems, userMenus, go, back, setCrmBlocked, ROUTE_KEYS } from './lib/nav.js';
@@ -124,6 +125,14 @@ function GlobalSearch() {
     try {
       const pq = v.replace(/^\s*(bill|purchase)\s*(no\.?|number)?\s*/i, '').trim();
       const [x, b, pu] = await Promise.all([api('search', { q: v }), v.length >= 3 ? api('brec.find', { q: v }, { loader: false }).catch(() => []) : Promise.resolve([]), (pq.length >= 3 && (isAdmin() || isAcct())) ? api('pur.list', { q: pq, size: 8 }, { loader: false }).catch(() => null) : Promise.resolve(null)]);
+      /* 30 Dec (owner): serial typed -> show where it came from; not in ERP -> say so and show serials that start the same way */
+      const serLike = v.length >= 6 && /\d/.test(v) && !/\s/.test(v);
+      let src = null, near = [];
+      if (serLike) {
+        src = await serSrc(v).catch(() => null);
+        if (!src && !(x.items || []).length && !(Array.isArray(b) && b.length)) { const pre = v.slice(0, Math.max(8, v.length - 4)); const y = await api('search', { q: pre }, { loader: false }).catch(() => null); near = ((y && y.items) || []).filter(i => String(i.name).toUpperCase() !== v.toUpperCase()); }
+      }
+      x.src = src; x.notSer = serLike && !src && !(x.items || []).length && !(Array.isArray(b) && b.length) ? v : ''; x.near = near;
       if (last.current === v) setR({ ...x, purs: pu && pu.rows ? pu.rows.map(y => ({ id: y.purchaseId, name: (y.vendor || '') + ' · Bill ' + (y.billNo || '—'), sub: y.purchaseId + ' · ' + String(y.date || '').slice(0, 10) + ' · ' + y.status })) : [], brec: Array.isArray(b) ? b.map(y => ({ id: y.recId, name: y.serial + ' · ' + y.part + (y.brand ? ' ' + y.brand : ''), sub: y.recId + ' · ' + (y.customer || '') + (y.mobile ? ' · ' + y.mobile : '') })) : [] });
     } catch (e) { setR(null); }
   }, 250)).current;
@@ -145,7 +154,10 @@ function GlobalSearch() {
     <Popper open={!!r} anchorEl={anchor.current} placement="bottom-start" style={{ zIndex: 1500, width: anchor.current ? anchor.current.offsetWidth : 320 }}>
       <Paper elevation={8} sx={{ maxHeight: 420, overflow: 'auto' }}><List dense>
         {r && [].concat(grp(LT('products'), r.products, id => { go('products'); openProduct(id); }), grp(LT('customers'), r.customers, id => { go('customers'); openCustomer(id); }), grp(LT('orders'), r.orders, id => { go('sales'); openOrder(id); }), grp('Purchase Bill', r.purs, id => { go('purchase'); import('./pages/Purchase.jsx').then(m => m.openPurchase(id)); }), grp('Serial / Item', r.items, id => { go('serial'); openItem(id); }), grp('Build Record (serial not in stock)', r.brec, id => { go('brec'); import('./pages/BuildRec.jsx').then(m => m.openBrec(id)); }))}
-        {r && !(r.products.length + r.customers.length + r.orders.length + r.items.length + (r.brec || []).length + (r.purs || []).length) && <ListItemButton disabled><ListItemText primary="Nothing found" /></ListItemButton>}
+        {r && r.src && <Box sx={{ px: 1, pt: 1 }}><SerSrc s={r.src} /></Box>}
+        {r && r.notSer && <Box sx={{ px: 1, pt: 1 }}><Alert severity="warning"><b>{r.notSer}</b> aa serial ERP ma nathi.{(r.near || []).length ? ' Najik na serial niche chhe, kadach ochho / khoto lakhayo hoy.' : ''}</Alert></Box>}
+        {r && r.notSer && grp('Najik na serial', r.near, id => { go('serial'); openItem(id); })}
+        {r && !r.notSer && !(r.products.length + r.customers.length + r.orders.length + r.items.length + (r.brec || []).length + (r.purs || []).length) && <ListItemButton disabled><ListItemText primary="Nothing found" /></ListItemButton>}
       </List></Paper>
     </Popper>
   </Box></ClickAwayListener>;

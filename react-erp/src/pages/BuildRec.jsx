@@ -14,6 +14,7 @@ import CloseIcon from '@mui/icons-material/Close';
 import QrCodeScannerIcon from '@mui/icons-material/QrCodeScanner';
 import { api, S, isAdmin, isAcct, rid, toast, work, dtm, shrinkImage, shrinkPair, pickFile, debounce, mob10 } from '../lib/core.js';
 import { PageHead, Skel, DataTable, openDialog, openScanner, promptBox, Loading, barcodeFromImage } from '../lib/ui.jsx';
+import { serSrc, SerSrc, quickSerial } from '../lib/sersrc.jsx';
 import { refresh } from '../lib/nav.js';
 
 
@@ -75,25 +76,6 @@ function brBgSave(payload, id, action, label) {
 
 /* 29 Dec: show names with capital first letters ("raju bhai dabolo" -> "Raju Bhai Dabolo"); only for display, the saved name is not changed */
 const nmCase = v => String(v || '').replace(/(^|[\s.(\/-])([a-z])/g, (m, a, b) => a + b.toUpperCase());
-/* 30 Dec (owner's yes): serial search also shows where the piece came from (supplier bill or opening stock) and where it is now. Read only. */
-const dmyS = d => { const m = String(d || '').match(/^(\d{4})-(\d\d)-(\d\d)/); return m ? (+m[3]) + ' ' + ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][+m[2] - 1] + ' ' + m[1] : (d || ''); };
-const ST_GU = { Available: 'Stock ma chhe (Available)', Reserved: 'Bill ma chadhelo, haju stock ma (Reserved)', Sold: 'Vechayelo (Sold)', InBuild: 'PC build ma', Returned: 'Return aavelo', Damaged: 'Kharab (Damaged)', Deleted: 'Delete' };
-async function serSrc(v) {
-  if (v.replace(/\s/g, '').length < 5) return null;
-  const r = await api('scan', { code: v }, { loader: false });
-  if (!r || r.kind !== 'ITEM' || !r.item) return null;
-  const it = r.item, o = { serial: it.serial || it.itemId, name: (r.product && r.product.Name) || it.productName || '', status: it.status, orderId: it.orderId, buildId: it.buildId, pid: it.purchaseId || '' };
-  const m = o.pid.match(/^OPENING-(\d{4}-\d\d-\d\d)/i);
-  if (m) o.from = 'Opening stock (shuru no stock) · ' + dmyS(m[1]);
-  else if (o.pid) { try { const pu = await api('pur.get', { id: o.pid }, { loader: false }); o.from = (pu.vendor || '-') + ' · Bill ' + (pu.billNo || '-') + ' · ' + dmyS(pu.date || pu.at); } catch (e) { o.from = 'Purchase ' + o.pid; } }
-  else o.from = 'ERP ma purchase ni vigat nathi';
-  return o;
-}
-function SerSrc({ s }) {
-  return <Alert severity="info" sx={{ mb: 2 }}><b>{s.serial}</b> · {s.name}
-    <div>📦 <b>Kya thi aavyu:</b> {s.from}</div>
-    <div>📍 <b>Atyare:</b> {ST_GU[s.status] || s.status || '-'}{s.orderId ? ' · Bill ' + s.orderId : ''}{s.buildId ? ' · ' + s.buildId : ''}</div></Alert>;
-}
 export default function BuildRec() {
   const [q, setQ] = useState(''), [r, setR] = useState(null), [find, setFind] = useState(null), [n, setN] = useState(0), [hf, setHf] = useState(''), [lf, setLf] = useState(false);
   useEffect(() => { let on = true; setR(null); setLf(true); api('brec.list', { q }).then(x => { if (!on) return; setR(x); if (x.length && x[0].hisab === undefined) api('brec.list', { q }, { fresh: true }).then(y => { if (!on) return; setR(y); setLf(false); }, () => { if (on) setLf(false); }); else setLf(false); }, e => { setLf(false); toast(e.message, 'bad'); }); return () => { on = false; }; }, [q, n]);
@@ -211,7 +193,7 @@ function PartRow({ p, re }) {
       {isMon ? <Autocomplete freeSolo options={BR_INCH} value={p.spec} onInputChange={(e, v) => set('spec', v)} renderInput={x => <TextField {...x} label="Inch" placeholder={p.ph} />} /> : <TextField label="Spec / Model" placeholder={p.ph} value={p.spec} onChange={e => set('spec', e.target.value)} />}
       <Stack direction="row" gap={.5}><TextField fullWidth label="Serial No." placeholder="Serial (box par lakhelo)" autoComplete="off" inputProps={{ autoCapitalize: 'characters' }} value={p.serial} onChange={e => set('serial', e.target.value)} /><IconButton onClick={() => openScanner(c => set('serial', String(c).toUpperCase()), p.part + ' - Serial', async f => { await work(async () => { [p.dataUrl, p.thumb] = await shrinkPair(f, 1600, 0.85, 240, 0.7); re(); }); toast('Serial vanchayo nahi, photo save karyo', 'ok'); })}><QrCodeScannerIcon /></IconButton></Stack>
       <Stack direction="row" gap={1} alignItems="center">{p.thumb ? <img src={p.thumb} alt="" style={{ width: 44, height: 44, objectFit: 'cover', borderRadius: 8 }} /> : <span>-</span>}
-        <Button size="small" variant="outlined" startIcon={<CameraAltIcon />} onClick={async () => { const f = await pickFile(true); if (f) work(async () => { [p.dataUrl, p.thumb] = await shrinkPair(f, 1600, 0.85, 240, 0.7); re(); toast('Photo li lidhi', 'ok'); }); }}>{p.thumb ? 'Fari' : 'Photo'}</Button>
+        <Button size="small" variant="outlined" startIcon={<CameraAltIcon />} onClick={async () => { const f = await pickFile(true); if (f) work(async () => { [p.dataUrl, p.thumb] = await shrinkPair(f, 1600, 0.85, 240, 0.7); re(); if (!String(p.serial || '').trim()) { const c = await quickSerial(p.dataUrl); if (c) { p.serial = c; re(); toast('✅ Photo mathi serial: ' + c, 'ok'); return; } } toast('Photo li lidhi', 'ok'); }); }}>{p.thumb ? 'Fari' : 'Photo'}</Button>
         {p.thumb && <IconButton size="small" color="error" onClick={() => { p.dataUrl = ''; p.thumb = ''; re(); }}><CloseIcon fontSize="small" /></IconButton>}</Stack>
     </Box>
     
@@ -236,7 +218,7 @@ function NewRec({ st }) {
     {st.parts.length ? st.parts.map(p => <PartRow key={p.id} p={p} re={re} />) : <Alert severity="info">Neeche "Photo thi part umero" (serial na hoy to) ke "+ Part umero" dabavo.</Alert>}
     {st.kind === 'LAPTOP' && <Box><Typography variant="caption" fontWeight={700}>Laptop na part (badlelo hoy to dabavo):</Typography>
       <Stack direction="row" gap={.75} flexWrap="wrap" sx={{ mt: .5 }}>{BR_LAPP.map(n => <Chip key={n} label={'+ ' + n} variant="outlined" onClick={() => { st.parts.push({ id: ++UID, part: n, bk: 'oth', ph: '', brand: '', spec: '', serial: '', dataUrl: '', thumb: '', skip: false }); re(); }} />)}</Stack></Box>}
-    <Stack direction="row" gap={1} flexWrap="wrap"><Button variant="contained" startIcon={<CameraAltIcon />} onClick={async () => { const f = await pickFile(true); if (!f) return; const n = await promptBox('Part nu naam? (example: Cabinet, SMPS, UPS)', 'Cabinet'); if (!n || !n.trim()) return; const row = { id: ++UID, part: n.trim().slice(0, 40), bk: 'oth', ph: '', brand: '', spec: '', serial: '', dataUrl: '', thumb: '', skip: false }; if (f) await work(async () => { [row.dataUrl, row.thumb] = await shrinkPair(f, 1600, 0.85, 240, 0.7); }); st.parts.push(row); re(); }}>Photo thi part umero (serial na hoy to)</Button>
+    <Stack direction="row" gap={1} flexWrap="wrap"><Button variant="contained" startIcon={<CameraAltIcon />} onClick={async () => { const f = await pickFile(true); if (!f) return; const n = await promptBox('Part nu naam? (example: Cabinet, SMPS, UPS)', 'Cabinet'); if (!n || !n.trim()) return; const row = { id: ++UID, part: n.trim().slice(0, 40), bk: 'oth', ph: '', brand: '', spec: '', serial: '', dataUrl: '', thumb: '', skip: false }; if (f) await work(async () => { [row.dataUrl, row.thumb] = await shrinkPair(f, 1600, 0.85, 240, 0.7); row.serial = await quickSerial(row.dataUrl); }); st.parts.push(row); re(); if (row.serial) toast('✅ Photo mathi serial: ' + row.serial, 'ok'); }}>Photo thi part umero (serial na hoy to)</Button>
     <Button variant="outlined" onClick={async () => { const n = await promptBox('Part nu naam? (example: Webcam, UPS, Printer)', 'Part'); if (n && n.trim()) { st.parts.push({ id: ++UID, part: n.trim().slice(0, 40), bk: 'oth', ph: '', brand: '', spec: '', serial: '', dataUrl: '', thumb: '', skip: false }); re(); } }}>+ Part umero</Button></Stack>
   </Stack>;
 }
@@ -290,7 +272,7 @@ export async function openBrec(id) {
   </>, { maxWidth: 'lg' });
   /* auto: parts that have a photo but no serial are read once per record per session; the owner still confirms before anything is saved */
   const todo = b.parts.filter(x => !x.serial && x.thumb);
-  if ((isAdmin() || isAcct()) && b.status !== 'Cancelled' && todo.length && !BR_AUTO.has(b.recId)) { BR_AUTO.add(b.recId); try { localStorage.setItem('ccBrAuto', JSON.stringify([...BR_AUTO].slice(-400))); } catch (e) { } setTimeout(() => brReadSerials(b, todo, dl), 400); }
+  if (false && (isAdmin() || isAcct()) && b.status !== 'Cancelled' && todo.length && !BR_AUTO.has(b.recId)) {   /* 30 Dec (owner): no auto box on open; serial is read when the photo is taken, old records use the button */ BR_AUTO.add(b.recId); try { localStorage.setItem('ccBrAuto', JSON.stringify([...BR_AUTO].slice(-400))); } catch (e) { } setTimeout(() => brReadSerials(b, todo, dl), 400); }
 }
 const BR_AUTO = new Set((() => { try { return JSON.parse(localStorage.getItem('ccBrAuto') || '[]'); } catch (e) { return []; } })());
 /* add / change only the photo of a part (serial stays same). Old photo stays safe in Drive. */
@@ -302,10 +284,10 @@ async function brSetPhoto(b, x, parent) {
     delete BR_PH[x.partId]; toast('Photo save thayo ✓', 'ok'); parent.close(); openBrec(b.recId);
   });
 }
-function PhotoPick({ v }) {
+function PhotoPick({ v, onSerial }) {
   const [, setN] = useState(0);
   return <Stack direction="row" gap={1} alignItems="center">{v.th ? <img src={v.th} alt="" style={{ width: 44, height: 44, objectFit: 'cover', borderRadius: 8 }} /> : <span>-</span>}
-    <Button variant="outlined" startIcon={<CameraAltIcon />} onClick={async () => { const f = await pickFile(true); if (f) work(async () => { [v.du, v.th] = await shrinkPair(f, 1600, 0.85, 240, 0.7); setN(n => n + 1); }); }}>Photo</Button></Stack>;
+    <Button variant="outlined" startIcon={<CameraAltIcon />} onClick={async () => { const f = await pickFile(true); if (f) work(async () => { [v.du, v.th] = await shrinkPair(f, 1600, 0.85, 240, 0.7); setN(n => n + 1); if (!String(v.serial || '').trim()) { const c = await quickSerial(v.du); if (c) { v.serial = c; toast('✅ Photo mathi serial: ' + c, 'ok'); if (onSerial) onSerial(c); } } }); }}>Photo</Button></Stack>;
 }
 /* "Kharid: 12 Dec 2026 · ₹1,200" (the server sends the price to the owner only) */
 const buyTxt = (p, short) => { const m = String(p.buyDate || '').match(/^(\d{4})-(\d\d)-(\d\d)/); if (!m) return ''; return (short ? '' : 'Kharid: ') + (+m[3]) + ' ' + ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][+m[2] - 1] + ' ' + m[1] + (isAdmin() && p.buyPrice !== undefined ? ' · ' + (+p.buyPrice > 0 ? '₹' + Number(p.buyPrice).toLocaleString('en-IN') : 'bhav nathi') : ''); };
@@ -359,10 +341,10 @@ function SerialField({ v, k, label, search, onHit }) {
 async function brReadSerials(b, parts, parent) {
   const found = [], miss = [], P = { n: 0, t: parts.length, name: 'Photo laavu chhu…' }, subs = new Set(), closeRef = {};
   const tick = o => { Object.assign(P, o); subs.forEach(f => f({ ...P })); };
-  openDialog('Photo thi serial vanchu chhu…', close => { closeRef.c = close; const Body = () => { const [p, setP] = useState({ ...P }); useEffect(() => { subs.add(setP); return () => subs.delete(setP); }, []); return <Stack gap={1.2} alignItems="center" sx={{ py: 2 }}><Loading /><b>{p.n} / {p.t} part vanchya</b><small>{p.name}</small><small style={{ color: '#64748b' }}>Thodi vaar lage chhe, bandh na karo.</small></Stack>; }; return <Body />; }, { maxWidth: 'xs' });
+  openDialog('Photo thi serial vanchu chhu…', close => { closeRef.c = close; const Body = () => { const [p, setP] = useState({ ...P }); useEffect(() => { subs.add(setP); return () => subs.delete(setP); }, []); return <Stack gap={1.2} alignItems="center" sx={{ py: 2 }}><Loading /><b>{p.n} / {p.t} part vanchya</b><small>{p.name}</small><small style={{ color: '#64748b' }}>Je serial male te have thi bharase. Raah na jovi hoy to Bandh karo.</small></Stack>; }; return <Body />; }, { maxWidth: 'xs', sticky: true, actions: close => <Button color="inherit" onClick={() => { closeRef.stop = true; close(); }}>Bandh karo</Button> });
   /* all photos are fetched together, then read one by one (each part max 15 s) */
   /* 3 photos are fetched at a time (9+ together timed out), each is read fast first; only misses get the slow deep search */
-  const getPic = x => api('brec.photo', { partId: x.partId }, { loader: false }).catch(() => api('brec.photo', { partId: x.partId }, { loader: false }).catch(() => null));
+  const getPic0 = x => api('brec.photo', { partId: x.partId }, { loader: false }).catch(() => null), getPic = x => Promise.race([getPic0(x), new Promise(r => setTimeout(() => r(null), 20000))]);   /* 30 Dec: one slow photo never blocks the box */
   const cap = (pr, ms) => Promise.race([pr, new Promise(r => setTimeout(() => r(''), ms))]);
   const clean = c => String(c || '').trim().toUpperCase().replace(/\s+/g, ''), okc = c => c && c.length >= 4 && !/^HTTPS?:/.test(c);
   const pics = new Array(parts.length), pend = {}; let nxt = 0, done = 0;
@@ -370,6 +352,7 @@ async function brReadSerials(b, parts, parent) {
   start();
   const left = []; let same = 0;
   for (let i = 0; i < parts.length; i++) {
+    if (closeRef.stop) break;
     const x = parts[i]; while (pics[i] === undefined) { start(); await Promise.race(Object.values(pend)); }
     tick({ n: done, name: x.part }); const du = pics[i];
     if (!du) { miss.push(x.part); done++; start(); continue; }
@@ -378,11 +361,13 @@ async function brReadSerials(b, parts, parent) {
     done++; start();
   }
   for (const L of left) {
+    if (closeRef.stop) break;
     tick({ n: parts.length - left.length + left.indexOf(L), name: L.x.part + ' (fari tapaso)' });
     let code = ''; try { code = clean(await cap(barcodeFromImage(L.du), 6000)); } catch (e) { }
     if (okc(code) && code !== clean(L.x.serial)) found.push({ x: L.x, code, du: L.du }); else if (okc(code)) same++; else miss.push(L.x.part);
   }
-  tick({ n: parts.length, name: 'Puru thayu' }); try { closeRef.c && closeRef.c(); } catch (e) { }
+  tick({ n: parts.length, name: 'Puru thayu' }); try { if (!closeRef.stop) closeRef.c && closeRef.c(); } catch (e) { }
+  if (closeRef.stop && !found.length) return;
   if (!found.length && same) return toast('Photo ma je serial che te j pehla thi lakhelo che (' + same + ' part) — kai badalvanu nathi.', 'ok');
   if (!found.length) return toast('Photo ma barcode vanchay nahi (' + miss.join(', ') + '). ✎ Serial thi hath thi lakho.', 'bad');
   const sel = {}; found.forEach(f => { sel[f.x.partId] = true; });
@@ -407,13 +392,14 @@ async function brSerialEdit(b, part, parent) {
 }
 function brChange(b, part, parent) {
   const v = { serial: '', brand: part.brand, spec: part.spec, note: '', du: '', th: '' };
-  openDialog('Badlo: ' + part.part, () => <Stack gap={1.5} sx={{ pt: 1 }}>
+  const Body = () => { const [, tk] = useState(0); return <Stack gap={1.5} sx={{ pt: 1 }}>
     <Alert severity="info">Juno serial: <b>{part.serial || 'photo'}</b> (history ma rahse)</Alert>
     <SerialField v={v} k="serial" label="Navo Serial No." />
     <Stack direction="row" gap={1.5}><TextField fullWidth label="Brand" defaultValue={v.brand} onChange={e => { v.brand = e.target.value; }} /><TextField fullWidth label="Spec" defaultValue={v.spec} onChange={e => { v.spec = e.target.value; }} /></Stack>
-    <Box><Typography variant="subtitle2">Photo</Typography><PhotoPick v={v} /></Box>
+    <Box><Typography variant="subtitle2">Photo</Typography><PhotoPick v={v} onSerial={() => tk(n => n + 1)} /></Box>
     <TextField label="Karan (note)" placeholder="example: kharab thayu" onChange={e => { v.note = e.target.value; }} />
-  </Stack>, {
+  </Stack>; };
+  openDialog('Badlo: ' + part.part, () => <Body />, {
     maxWidth: 'sm', sticky: true, actions: close => <Button variant="contained" onClick={() => work(async () => {
       const serial = v.serial.trim(); if (!serial && !v.du) throw new Error('Navo serial ke photo nakho.');
       await api('brec.change', { partId: part.partId, serial, brand: v.brand, spec: v.spec, note: v.note, dataUrl: v.du || undefined, thumbUrl: v.du ? v.th : undefined }, { rid: rid(), loader: true });
@@ -429,7 +415,7 @@ function brAdd(b, parent) {
     <Autocomplete freeSolo options={names} inputValue={v.part} onInputChange={(e, x) => { v.part = x; tk(n => n + 1); }} renderInput={x => <TextField {...x} label="Part" placeholder="example: Mouse" />} />
     <SerialField v={v} k="serial" label="Serial No. (ke product nu naam lakho)" search onHit={() => tk(n => n + 1)} />
     <Stack direction="row" gap={1.5}><TextField fullWidth label="Brand" value={v.brand} onChange={e => { v.brand = e.target.value; tk(n => n + 1); }} /><TextField fullWidth label="Spec / inch" value={v.spec} onChange={e => { v.spec = e.target.value; tk(n => n + 1); }} /></Stack>
-    <Box><Typography variant="subtitle2">Photo (jo serial na hoy)</Typography><PhotoPick v={v} /></Box>
+    <Box><Typography variant="subtitle2">Photo (jo serial na hoy)</Typography><PhotoPick v={v} onSerial={() => tk(n => n + 1)} /></Box>
   </Stack>; };
   openDialog('Part add: ' + b.recId, () => <Body />, {
     maxWidth: 'sm', sticky: true, actions: close => <Button variant="contained" onClick={() => {
