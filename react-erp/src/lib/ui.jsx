@@ -42,6 +42,8 @@ export function openDialog(title, render, o) {
   dlgStore.set(l => l.concat([{ id, title, render, o, close }]));
   return { close };
 }
+/* close every open popup (before moving to another page) */
+export function closeDialogs() { dlgStore.get().slice().reverse().forEach(d => d.close()); }
 export function confirmBox(msg) {
   return new Promise(res => {
     const d = openDialog(msg, () => null, { maxWidth: 'xs', sticky: true, actions: close => <><Button color="inherit" onClick={() => { d.close(); res(false); }}>{LT('cancel')}</Button><Button variant="contained" onClick={() => { d.close(); res(true); }}>OK</Button></> });

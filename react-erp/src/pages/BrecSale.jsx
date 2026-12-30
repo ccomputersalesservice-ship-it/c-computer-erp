@@ -1,12 +1,11 @@
-/* Build Record -> Sales entry: match each recorded part to an ERP product, enter the price, then open the POS with everything filled.
-   Nothing is saved here. The owner presses Save in the POS (its own serial / stock / mobile checks apply). */
-import React, { useEffect, useState } from 'react';
-import { Alert, Box, Button, Chip, Paper, Stack, TextField, Typography } from '@mui/material';
-import { api, toast, inr } from '../lib/core.js';
-import { openDialog, ProductPicker } from '../lib/ui.jsx';
+/* Build Record -> Sales bill: match each recorded part to an ERP product and open Sales -> New Order directly (not the POS).
+   Nothing is saved here. The owner enters prices and presses Save in the order form. */
+import React, { useState } from 'react';
+import { Alert, Button, Stack, Typography } from '@mui/material';
+import { api, toast } from '../lib/core.js';
+import { openDialog, closeDialogs } from '../lib/ui.jsx';
 import { go } from '../lib/nav.js';
-import { POS } from './POS.jsx';
-import { freeItems } from './Sales.jsx';
+import { openOrder } from './Sales.jsx';
 
 const ptoks = x => [x.brand, x.spec].join(' ').split(/\s+/).filter(t => t.length >= 2).slice(0, 2).join(' ');
 const CAT = { 'power cable': /power ?(cable|cord)|\bcable\b/i, ssd: /\bssd\b/i, ram: /\bram\b|\bddr\d?\b|memory/i, 'hard disk': /\bhdd\b|hard ?disk(?!.*case)/i, hdd: /\bhdd\b|hard ?disk/i, 'cpu fan': /fan|cooler/i, fan: /fan|cooler/i, 'power supply': /smps|power ?supply|\bpsu\b/i, smps: /smps|power ?supply|\bpsu\b/i, processor: /processor|\bcpu\b|intel|ryzen/i, cabinet: /cabinet|\bcase\b/i, motherboard: /mother ?board/i, 'mother board': /mother ?board/i, keyboard: /keyboard/i, mouse: /mouse/i, monitor: /monitor|\blcd\b|\bled\b/i, graphics: /graphic|gpu|\bgt\b|rtx/i };
@@ -40,59 +39,68 @@ async function suggest(x) {
   for (const r of res) { const f = (r || []).filter(p => okFor(x, p)); if (f.length) return f[0]; }
   return null;
 }
-const lineOf = p => ({ id: p.ProductID, name: p.Name, brand: p.Brand, model: p.Model, track: p.TrackingType, avail: p.available, price: +p.SellPrice || 0 });
+const nm = s => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+/* record text is the same as an ERP product name -> that product (same name twice in ERP: the one that has stock) */
+async function sameName(x) {
+  const want = [x.spec, [x.brand, x.spec].filter(Boolean).join(' ')].map(nm).filter(t => t.length >= 4); if (!want.length) return null;
+  const words = String(x.spec || '').replace(/[^\w.\- ]+/g, ' ').split(/\s+/).filter(t => t.length >= 2).slice(0, 4).join(' ');
+  const hit = ((await quick(words)) || []).filter(p => want.includes(nm(p.Name)));
+  return hit.sort((a, c) => (+c.available || 0) - (+a.available || 0))[0] || null;
+}
+const L0 = { loader: false }, DEAD = /Cancelled|Deleted|Returned/;
+const label = x => [x.brand, x.spec].filter(Boolean).join(' ') || x.part;
 
-export function openBrecSale(b) {
-  const rows = b.parts.filter(x => x.part !== 'Challan' && x.part !== 'Hisab Bill').map(x => ({ x, prod: null, price: '', guess: false, loading: true }));
-  let rerender = () => { };
-  const Body = () => {
-    const [, setN] = useState(0); rerender = () => setN(n => n + 1);
-    useEffect(() => {
-      let dead = false; const wait = ms => new Promise(z => setTimeout(z, ms));
-      const aiRead = async r => { for (let t = 0; t < 3; t++) { try { return await api('brec.ai', { partId: r.x.partId }, { loader: false }); } catch (e) { const m = String(e && e.message || e); if (t === 2 || !/limit|503|429|busy|overload/i.test(m)) throw e; await wait(4000 * (t + 1)); } } };
-      const done = r => { r.loading = false; rerender(); };
-      const find = async r => { const s = await suggest(r.x); if (dead) return; if (s && !r.prod) { r.prod = lineOf(s); r.price = r.prod.price || ''; r.guess = true; } done(r); };
-      const needAi = r => !String(r.x.brand || '').trim() && !String(r.x.spec || '').trim() && r.x.partId && r.x.thumb;
-      /* parts with written brand/spec: search all at the same time (fast) */
-      rows.filter(r => !needAi(r)).forEach(r => { find(r); });
-      /* parts with only a photo: AI reads them two at a time, then search */
-      const q = rows.filter(needAi);
-      const worker = async () => { for (;;) { const r = q.shift(); if (!r || dead) return;
-        try { const a = await aiRead(r); if (a && (a.brand || a.spec || a.model)) { r.x = Object.assign({}, r.x, { brand: a.brand || '', spec: [a.model, a.spec].filter(Boolean).join(' '), serial: r.x.serial || a.serial || '' }); r.ai = true; } else { r.aiMsg = 'AI ne photo ma kai vanchay tevu na malyu'; } } catch (e) { r.aiMsg = 'AI error: ' + (e && e.message || e); }
-        rerender(); find(r); } };
-      worker(); worker();
-      return () => { dead = true; };
-    }, []);
-    return <Stack gap={1.2}>
-      <Alert severity="info">Darek part mate ERP no product pasand karo ane bhav nakho. <b>Pila "check karo"</b> vala mane suggestion tarike male chhe, barabar che ke nahi te jovo. Pachhi POS ma tame Save dabavso.</Alert>
-      {rows.map((r, i) => <Paper key={r.x.partId} variant="outlined" sx={{ p: 1.2, borderColor: r.prod ? (r.guess ? '#f59e0b' : '#86efac') : '#e5e7eb' }}>
-        <Stack direction="row" gap={1} alignItems="center">{r.x.thumb && <img src={r.x.thumb} alt="" style={{ width: 56, height: 56, objectFit: 'cover', borderRadius: 8, flexShrink: 0 }} />}<Typography fontWeight={800}>{r.x.part}{r.x.brand ? ' · ' + r.x.brand : ''}{r.x.spec ? ' · ' + r.x.spec : ''}{r.x.serial ? ' · SN ' + r.x.serial : ''}</Typography></Stack>
-        {r.loading && r.x.thumb && !r.x.brand && !r.x.spec && <Typography variant="caption" color="text.secondary">AI photo vanchi rahyu chhe...</Typography>}{r.aiMsg && <Typography variant="caption" color="error">{r.aiMsg}</Typography>}
-        {r.prod ? <Stack direction="row" gap={1} alignItems="center" flexWrap="wrap" sx={{ my: .8 }}>
-          <Chip color={r.guess ? 'warning' : 'success'} label={(r.guess ? 'check karo: ' : '') + r.prod.name} />
-          <Chip size="small" label={(r.prod.avail > 0 ? r.prod.avail + ' stock' : '0 stock')} color={r.prod.avail > 0 ? 'success' : 'error'} />
-          <Button size="small" onClick={() => { r.prod = null; r.guess = false; rerender(); }}>Badlo</Button></Stack>
-          : r.loading ? <Typography variant="caption">Shodhu chhu…</Typography> : <Box sx={{ my: .8 }}><ProductPicker placeholder="Product shodho…" onPick={p => { r.prod = lineOf(p); r.price = r.prod.price || ''; r.guess = false; rerender(); }} /></Box>}
-        {r.prod && <TextField size="small" label="Bhav ₹" type="number" value={r.price} onChange={e => { r.price = e.target.value; rerender(); }} sx={{ width: 150 }} />}
-      </Paper>)}
-    </Stack>;
+/* Build Record parts -> bill lines. Reads only. Serial first, then same name, then a suggestion.
+   A part whose serial is already on a bill is never put on a new bill. */
+export async function brecLines(b, tick) {
+  const parts = b.parts.filter(x => x.part !== 'Challan' && x.part !== 'Hisab Bill').map(x => Object.assign({}, x));
+  const out = parts.map(() => null), done = [], miss = [], guess = []; let n = 0; const step = () => { n++; if (tick) tick(n, parts.length); };
+  const aiRead = async x => { for (let t = 0; t < 3; t++) { try { return await api('brec.ai', { partId: x.partId }, L0); } catch (e) { const m = String(e && e.message || e); if (t === 2 || !/limit|503|429|busy|overload/i.test(m)) throw e; await new Promise(z => setTimeout(z, 4000 * (t + 1))); } } };
+  const one = async (x, i) => {
+    /* only a photo, nothing written: let AI read it first */
+    if (!String(x.brand || '').trim() && !String(x.spec || '').trim() && !x.serial && x.partId && x.thumb) { try { const a = await aiRead(x); if (a) { x.brand = a.brand || ''; x.spec = [a.model, a.spec].filter(Boolean).join(' '); x.serial = a.serial || ''; x.ai = 1; } } catch (e) { } }
+    const sn = String(x.serial || '').trim();
+    if (sn) {
+      const [sc, od] = await Promise.all([api('scan', { code: sn }, L0), api('ord.list', { q: sn, page: 1, size: 5 }, L0)]);
+      const it = sc && sc.kind === 'ITEM' && sc.item, bill = ((od && od.rows) || []).find(o => !DEAD.test(o.status));
+      if (it && it.status === 'Available') { out[i] = { productId: sc.product.ProductID, name: sc.product.Name, tr: sc.product.TrackingType, qty: 1, price: sc.product.SellPrice || '', itemId: it.itemId }; return; }
+      if (it && it.orderId && it.status !== 'Returned') { done.push({ i, name: sc.product.Name, serial: sn, order: it.orderId }); return; }
+      if (it) { miss.push(sc.product.Name + ' · SN ' + sn + ' → stock ma "' + it.status + '" chhe'); return; }
+      if (bill) { done.push({ i, name: label(x), serial: sn, order: bill.orderId }); return; }
+    }
+    let p = await sameName(x), g = false; if (!p) { p = await suggest(x); g = !!p; }
+    if (!p) { miss.push(label(x) + (sn ? ' · SN ' + sn : '') + ' → ERP ma product malyu nahi, jate umero'); return; }
+    if (g || x.ai) guess.push(x.part + ': ' + label(x) + ' → ' + p.Name);
+    if (p.TrackingType === 'QTY') { if (!(+p.available > 0)) miss.push(p.Name + ' → stock ma 0 chhe'); out[i] = { productId: p.ProductID, name: p.Name, tr: 'QTY', qty: 1, price: p.SellPrice || '', itemId: '', ser: sn, src: sn ? '' : 1 }; return; }
+    miss.push(p.Name + (sn ? ' · SN ' + sn + ' → aa serial ERP stock ma nathi' : ' → record ma serial nathi') + ', niche serial pasand karo ke line kadhi nakho');
+    out[i] = { productId: p.ProductID, name: p.Name, tr: p.TrackingType, qty: 1, price: p.SellPrice || '', itemId: '' };
   };
-  const dl = openDialog('Sales Entry · ' + b.recId, () => <Body />, {
-    maxWidth: 'md', actions: close => <><Button color="inherit" onClick={close}>Cancel</Button><Button variant="contained" onClick={async () => {
-      const ok = rows.filter(r => r.prod); if (!ok.length) return toast('Koi product pasand nathi karyo', 'bad');
-      const miss = ok.filter(r => !(+r.price > 0)); if (miss.length) return toast('Bhav nakho: ' + miss[0].x.part, 'bad');
-      POS.cart = [];
-      for (const r of ok) {
-        const l = Object.assign({ item: '', serial: '', qty: 1, disc: 0, cost: undefined }, r.prod, { price: +r.price });
-        POS.price[l.id] = Object.assign({}, POS.price[l.id] || {}, { productId: l.id, sellPrice: +r.price });
-        if (l.track !== 'QTY' && r.x.serial) {
-          try { const f = (await freeItems(l.id)).find(y => String(y.serial).toUpperCase() === String(r.x.serial).toUpperCase()); if (f) { l.item = f.itemId; l.serial = f.serial; POS.free[l.id] = await freeItems(l.id); } else l.typed = r.x.serial; } catch (e) { l.typed = r.x.serial; }
-        }
-        POS.cart.push(l);
-      }
-      POS.cust = b.customer && b.customer.name ? { name: b.customer.name, mobile: b.customer.mobile || '', address: '', id: b.customer.id || undefined } : null;
-      POS.step = 'cart'; close(); go('pos'); toast('POS ma ' + POS.cart.length + ' item aavya. Check karo ane Save karo.');
-    }}>POS ma moklo →</Button></>
-  });
-  return dl;
+  const q = parts.map((x, i) => [x, i]); const errs = [];
+  const worker = async () => { for (;;) { const t = q.shift(); if (!t) return; try { await one(t[0], t[1]); } catch (e) { errs.push(e); } step(); } };
+  await Promise.all([worker(), worker(), worker(), worker()]);
+  if (errs.length) throw new Error('ERP mathi badha part tapasi na shakaya: ' + (errs[0].message || '') + '. Farithi dabavo.');   /* a half check could bill a part twice */
+  /* quantity parts without a serial: if the bill that already has the other parts also has this product, it is billed too */
+  const ords = [...new Set(done.map(d => d.order))];
+  if (ords.length && out.some(l => l && l.src)) for (const id of ords) { const o = await api('ord.get', { id }, L0), left = (o.lines || []).filter(l => !l.itemId && !l.serial); out.forEach((l, i) => { if (!l || !l.src) return; const k = left.findIndex(z => z.productId === l.productId); if (k >= 0) { left.splice(k, 1); done.push({ i, name: l.name, serial: '', order: id }); out[i] = null; } }); }
+  /* same quantity product twice without serials = one line with qty 2 */
+  const lines = []; out.filter(Boolean).forEach(l => { const s = l.src && lines.find(z => z.src && z.productId === l.productId); if (s) s.qty++; else lines.push(l); });
+  lines.forEach(l => { delete l.src; }); done.sort((a, c) => a.i - c.i);
+  return { rec: b.recId, customer: b.customer || {}, total: parts.length, lines, done, miss, guess };
+}
+
+/* opens Sales -> New Order with everything filled. Nothing is saved until the owner presses Save there. */
+export async function openBrecSale(b) {
+  let set = () => { }, stop = false;
+  const Prog = () => { const [t, f] = useState('Shodhu chhu…'); set = f; return <Typography sx={{ py: 1 }}>{t}</Typography>; };
+  const d = openDialog('Sales bill taiyar karu chhu · ' + b.recId, () => <Prog />, { maxWidth: 'xs', onClose: () => { stop = true; } });
+  let r; try { r = await brecLines(b, (n, t) => set(n + ' / ' + t + ' part joya')); } catch (e) { if (!stop) { d.close(); toast(e.message, 'bad'); } return; }
+  if (stop) return; d.close();
+  if (!r.lines.length) {
+    const ords = [...new Set(r.done.map(x => x.order))];
+    return openDialog(b.recId + ' · navu bill banavva jevu kai nathi', () => <Stack gap={1.2}>
+      {r.done.length > 0 && <Alert severity="warning"><b>Aa part nu bill pehla thi baneli chhe:</b><ul style={{ margin: '4px 0 0', paddingLeft: 18 }}>{r.done.map((x, i) => <li key={i}>{x.name}{x.serial ? ' · SN ' + x.serial : ''} → {x.order}</li>)}</ul></Alert>}
+      {r.miss.length > 0 && <Alert severity="info"><ul style={{ margin: 0, paddingLeft: 18 }}>{r.miss.map((m, i) => <li key={i}>{m}</li>)}</ul></Alert>}
+      <Stack direction="row" gap={1} flexWrap="wrap">{ords.map(o => <Button key={o} variant="contained" onClick={() => openOrder(o)}>🧾 {o} kholo</Button>)}</Stack></Stack>, { maxWidth: 'sm' });
+  }
+  closeDialogs(); go('sales', { new: 1, brecFill: r });
 }

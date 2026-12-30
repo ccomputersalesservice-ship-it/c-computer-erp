@@ -143,7 +143,7 @@ function OrderForm({ params }) {
   const RID = useRef(rid());
   const [c, setC] = useState({ mobile: '', name: '', address: '', id: null }), [found, setFound] = useState(null);
   const cRef = useRef(c); cRef.current = c;
-  const [lines, setLines] = useState([]), [st, setSt] = useState('Reserved'), [note, setNote] = useState(''), [pay, setPay] = useState(''), [gsel, setGsel] = useState(''), [cgst, setCgst] = useState(''), [, setN] = useState(0), [hb, setHb] = useState(null);
+  const [lines, setLines] = useState([]), [st, setSt] = useState('Reserved'), [note, setNote] = useState(''), [pay, setPay] = useState(''), [gsel, setGsel] = useState(''), [cgst, setCgst] = useState(''), [, setN] = useState(0), [hb, setHb] = useState(null), [bf, setBf] = useState(null);
   const linesRef = useRef(lines); linesRef.current = lines;
   /* a new ERP version must not reload the page while a bill is half made */
   useEffect(() => { window.ccDirty = !!(lines.length || c.name || c.mobile); }, [lines, c.name, c.mobile]);
@@ -204,6 +204,20 @@ function OrderForm({ params }) {
   const mobSearch = useDebounced(async v => { const t = String(v || '').trim(), d = t.replace(/\D/g, ''), isNum = /^[\d\s+\-]+$/.test(t); if ((isNum ? d.length < 4 : t.length < 2)) return setFound(null); try { const r = await api('cust.search', { q: isNum ? d : t }, { loader: false }); setFound(r);
     /* full 10-digit mobile that belongs to exactly one old customer: fill name + address by itself */
     if (isNum && d.length >= 10 && r && r.length === 1 && String(r[0].mobile || '').replace(/\D/g, '').slice(-10) === d.slice(-10) && !cRef.current.id) { setC({ id: r[0].id, mobile: r[0].mobile, name: r[0].name, address: r[0].address || '' }); setFound(null); } } catch (e) { } });
+  /* opened from a Build Record: customer, products and exact serials are filled; prices and Save are left to the person */
+  useEffect(() => {
+    const f = params.brecFill; if (!f) return; params.brecFill = null;
+    (async () => {
+      busy(true);
+      try {
+        await Promise.all([...new Set(f.lines.filter(l => l.tr !== 'QTY').map(l => l.productId))].map(pid => freeItems(pid)));
+        const late = [], ok = f.lines.filter(l => { const gone = l.itemId && !(FREE[l.productId] || []).some(x => x.itemId === l.itemId); if (gone) late.push(l.name + ' → serial hamna j vechai gayo'); return !gone; });
+        setLines(ok); setBf({ ...f, miss: f.miss.concat(late) });
+        const k = f.customer || {}; if (k.name) { setC({ id: null, name: k.name, mobile: mob10(k.mobile || ''), address: '' }); mobSearch(k.mobile || k.name); }
+        setNote('PC ' + f.rec);
+      } catch (e) { toast(e.message, 'bad'); } finally { busy(false); }
+    })();
+  }, []);
   const [fixTot, setFixTot] = useState('');
   const upd = (i, k, v) => setLines(ls => ls.map((l, j) => j === i ? { ...l, [k]: v } : l));
   const photo = async i => {
@@ -292,6 +306,10 @@ function OrderForm({ params }) {
   const tot = (isAdmin() || isAcct()) ? LT('total') + ': ' + inr(lines.reduce((a, l) => a + (+l.qty || 0) * (+l.price || 0), 0)) : 'Products: ' + lines.length + ' · Accounts will add the price';
   return <Box>
     <PageHead title={LI('neworder')}>{(isAdmin() || isAcct()) && <Button variant="contained" color="success" onClick={hisabBill} sx={{ mr: 1 }}>📄 Hisab bill upload (PDF)</Button>}<Button variant="outlined" onClick={() => go('sales')}>{LT('cancel')}</Button></PageHead>
+    {bf && <Alert severity={bf.done.length || bf.miss.length || bf.guess.length ? 'warning' : 'success'} sx={{ mb: 2 }} onClose={() => setBf(null)}><b>Build Record {bf.rec}: {bf.total} mathi {lines.length} line bill ma aavi. Bhav nakhi ne Save karo.</b>
+      {bf.done.length > 0 && <><br /><b>Aa part nu bill pehla thi baneli chhe, etle farithi nathi umerya:</b><ul style={{ margin: '4px 0 0', paddingLeft: 18 }}>{bf.done.map((x, i) => <li key={i}>{x.name}{x.serial ? ' · SN ' + x.serial : ''} → <a style={{ textDecoration: 'underline', cursor: 'pointer', fontWeight: 700 }} onClick={() => openOrder(x.order)}>{x.order}</a></li>)}</ul></>}
+      {bf.miss.length > 0 && <><br /><b>Aa jate joi lo:</b><ul style={{ margin: '4px 0 0', paddingLeft: 18 }}>{bf.miss.map((m, i) => <li key={i}>{m}</li>)}</ul></>}
+      {bf.guess.length > 0 && <><br /><b>Aa product andaaz thi lidha chhe, barabar chhe ke nahi te check karo:</b><ul style={{ margin: '4px 0 0', paddingLeft: 18 }}>{bf.guess.map((m, i) => <li key={i}>{m}</li>)}</ul></>}</Alert>}
     {hb && <Alert severity={hb.miss.length ? 'warning' : 'success'} sx={{ mb: 2 }} onClose={() => setHb(null)}><b>Hisab bill {hb.inv}: {hb.total} item vanchya, {hb.got} ERP ma malya.</b>{hb.miss.length > 0 && <><br /><b>Aa ERP ma nathi malya / serial nathi, jate umero ya Purchase ma nakho:</b><ul style={{ margin: '4px 0 0', paddingLeft: 18 }}>{hb.miss.map((m, i) => <li key={i}>{m}</li>)}</ul></>}{hb.approx && hb.approx.length > 0 && <><br /><b>Serial najik nu malyu (naam alag hoy to pan serial thi lidhu), jhadpi joi lejo:</b><ul style={{ margin: '4px 0 0', paddingLeft: 18 }}>{hb.approx.map((m, i) => <li key={i}>{m}</li>)}</ul></>}</Alert>}
     <Card><CardContent>
       <Typography variant="h6" fontWeight={800} sx={{ mb: 1 }}>{LI('customers')}</Typography>
