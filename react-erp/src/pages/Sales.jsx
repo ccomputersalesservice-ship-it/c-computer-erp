@@ -52,6 +52,63 @@ function BrecHits({ q }) {
   return <Alert severity="warning" sx={{ mb: 2 }}><b>Aa shodh thi Sales bill malyu nathi. Build Record ma chhe:</b>
     <Stack gap={.8} sx={{ mt: 1 }} alignItems="flex-start">{h.map(x => <Button key={x.recId} size="small" variant="outlined" color="inherit" onClick={() => work(() => openBrec(x.recId))}>{x.recId} · {x.customer || '-'}{x.mobile ? ' · ' + x.mobile : ''}{x.date ? ' · ' + String(x.date).slice(0, 10) : ''}{x.status === 'Cancelled' ? ' · Cancelled' : ''}</Button>)}</Stack></Alert>;
 }
+/* 30 Dec (owner's yes): goods already given -> mark many Reserved/Ready bills Delivered in one go.
+   Same server step as opening each bill and pressing Delivered (stock out, serial Sold). A fresh backup runs first. Nothing deleted. */
+async function openBills() {
+  const out = [];
+  for (const st of ['Reserved', 'Processing', 'Ready']) {
+    for (let pg = 1; pg <= 10; pg++) {
+      const r = await api('ord.list', { status: st, size: 50, page: pg }, { loader: false });
+      const rows = (r && r.rows) || []; out.push(...rows);
+      if (rows.length < 50) break;
+    }
+  }
+  out.sort((a, b) => a.orderId < b.orderId ? -1 : 1);
+  return out;
+}
+function bulkDelivered() {
+  work(async () => {
+    const rows = await openBills();
+    if (!rows.length) { toast('Koi Reserved / Ready bill nathi', 'ok'); return; }
+    openDialog('Badha Delivered (' + rows.length + ' bill)', close => <BulkDel rows={rows} close={close} />, { maxWidth: 'sm' });
+  });
+}
+function BulkDel({ rows, close }) {
+  const [tick, setTick] = useState(() => Object.fromEntries(rows.map(o => [o.orderId, true])));
+  const [run, setRun] = useState(null);
+  const sel = rows.filter(o => tick[o.orderId]);
+  const go2 = async () => {
+    if (!sel.length || run) return;
+    if (!(await confirmBox(sel.length + ' bill Delivered thase. Maal customer ne aapi didho chhe? Pehla backup thase.'))) return;
+    setRun({ step: 'Backup thay chhe…', ok: [], bad: [] });
+    let b;
+    try { b = await api('backup.run', {}); } catch (e) { setRun(null); toast('Backup nathi thayu, kai badlyu nathi: ' + (e && e.message || e), 'bad'); return; }
+    const ok = [], bad = [];
+    for (let i = 0; i < sel.length; i++) {
+      const o = sel[i];
+      setRun({ step: 'Backup: ' + (b && b.name || 'ok') + ' · ' + (i + 1) + '/' + sel.length + ' ' + o.orderId, ok: [...ok], bad: [...bad] });
+      try { await api('ord.status', { orderId: o.orderId, status: 'Delivered', note: 'Badha Delivered (maal aapi didho)' }, { rid: 'bulkdel-' + o.orderId, loader: false }); ok.push(o.orderId); }
+      catch (e) { bad.push(o.orderId + ': ' + (e && e.message || e)); }
+    }
+    setRun({ step: 'Puru. Backup: ' + (b && b.name || 'ok'), ok, bad, done: true });
+    toast(ok.length + ' bill Delivered', 'ok'); refresh();
+  };
+  if (run) return <Stack gap={1.2}>
+    <Typography>{run.step}</Typography>
+    <Alert severity="success">✓ Delivered: {run.ok.length}</Alert>
+    {run.bad.length > 0 && <Alert severity="error"><b>Aa bill nathi thaya:</b>{run.bad.map(x => <div key={x}>{x}</div>)}</Alert>}
+    {run.done && <Button variant="contained" onClick={close}>Bandh karo</Button>}
+  </Stack>;
+  return <Stack gap={1}>
+    <Note>Je bill no maal customer ne aapi didho chhe te tick rakho. Dabavta pehla backup thase, pachhi stock mathi maal ochho thase.</Note>
+    <Stack direction="row" gap={1}><Button size="small" onClick={() => setTick(Object.fromEntries(rows.map(o => [o.orderId, true])))}>Badha tick</Button><Button size="small" onClick={() => setTick({})}>Badha untick</Button></Stack>
+    <Box sx={{ maxHeight: 380, overflow: 'auto', border: '1px solid #eee', borderRadius: 1 }}>{rows.map(o => <Box key={o.orderId} onClick={() => setTick(t => ({ ...t, [o.orderId]: !t[o.orderId] }))} sx={{ display: 'flex', gap: 1, alignItems: 'center', p: .8, borderBottom: '1px solid #f2f2f2', cursor: 'pointer', bgcolor: tick[o.orderId] ? '#f0fdf4' : '#fff' }}>
+      <input type="checkbox" readOnly checked={!!tick[o.orderId]} />
+      <Box sx={{ flex: 1 }}><b>{o.orderId}</b> · {o.date} · <Pill s={o.status} /><br /><small>{o.customer}{o.mobile ? ' · ' + o.mobile : ''} · {o.first}{o.items > 1 ? ' +' + (o.items - 1) : ''}</small></Box>
+    </Box>)}</Box>
+    <Button variant="contained" color="success" disabled={!sel.length} onClick={go2}>✓ {sel.length} bill Delivered karo</Button>
+  </Stack>;
+}
 function SalesList() {
   const [f, set] = useFilter(of_);
   const [r] = useList('ord.list', f);
@@ -62,7 +119,7 @@ function SalesList() {
   useEffect(() => { if (!r || !r.rows || !r.rows.length) return; let on = true; api('bill.marks', { ids: r.rows.map(o => o.orderId) }, { loader: false }).then(m => { if (on) setMarks(m || {}); }, () => { }); return () => { on = false; }; }, [r]);
   const allNames = (e, o) => { e.stopPropagation(); work(async () => { const d = await api('ord.get', { id: o.orderId }); openDialog(o.orderId + ' · badha product', () => <Stack gap={.8}>{(d.lines || []).map((l, i) => <Box key={l.lineId || i} sx={{ borderBottom: '1px solid #eee', pb: .6 }}><b>{l.name}</b>{l.model ? ' ' + l.model : ''} <small>× {l.qty}</small>{(l.serial || l.itemId) && <div><small>Serial: {l.serial || l.itemId}</small></div>}</Box>)}</Stack>, { maxWidth: 'sm' }); }); };
   return <Box>
-    <PageHead title={LI('sales')}><Button variant="contained" startIcon={<AddIcon />} onClick={() => go('sales', { new: 1 })}>{LT('neworder')}</Button></PageHead>
+    <PageHead title={LI('sales')}>{isAdmin() && <Button variant="outlined" color="success" onClick={() => bulkDelivered()}>✓ Badha Delivered</Button>}<Button variant="contained" startIcon={<AddIcon />} onClick={() => go('sales', { new: 1 })}>{LT('neworder')}</Button></PageHead>
     <Stack direction="row" gap={1} flexWrap="wrap" sx={{ mb: 2 }}>
       <TextField placeholder={`${LT('name')} / ${LT('mobile')} / Order / Serial`} defaultValue={f.q} onChange={e => q(e.target.value)} onKeyDown={e => { if (e.key !== 'Enter') return; e.preventDefault(); const v = e.target.value.trim(); goOne.current = true; if (v === String(f.q || '').trim()) { if (r && r.rows.length === 1) openOrder(r.rows[0].orderId); } else set('q', v); e.target.select(); }} sx={{ flex: 1, minWidth: 200, bgcolor: '#fff' }} />
       <Select value={f.status} displayEmpty onChange={e => set('status', e.target.value)} sx={{ minWidth: 150, bgcolor: '#fff' }}><MenuItem value="">{LT('all')}</MenuItem>{ORD_ST.map(s => <MenuItem key={s} value={s}>{s}</MenuItem>)}</Select>
