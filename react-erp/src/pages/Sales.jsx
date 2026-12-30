@@ -12,6 +12,7 @@ import { pickFiles } from './Purchase.jsx';
 import { hisabParse } from '../lib/hisab.js';
 import { piPdfPages } from '../docs/pdfparse.js';
 import { openBrec } from './BuildRec.jsx';
+import SerialBox from '../lib/SerialBox.jsx';
 import { printInvoice, invoiceHtml, docPdfWa, askGst, driveBill, markBill } from '../docs/invoice.jsx';
 
 export const of_ = { q: '', status: '', page: 1 };
@@ -335,7 +336,7 @@ function OrderForm({ params }) {
         <Stack direction="row" gap={1.5} alignItems="center"><Thumb id={l.productId} /><Box sx={{ flex: 1 }}><b>{l.name}</b><br /><Chip size="small" label={TRK[l.tr]} /></Box><IconButton color="error" onClick={() => setLines(ls => ls.filter((x, j) => j !== i))}><CloseIcon /></IconButton></Stack>
         <Stack direction={{ xs: 'column', sm: 'row' }} gap={1.5} sx={{ mt: 1.5 }} alignItems={{ sm: 'center' }}>
           {l.tr === 'QTY' ? <><TextField type="number" label={LT('qty')} inputProps={{ min: 1 }} value={l.qty} onChange={e => upd(i, 'qty', e.target.value)} />{(isAdmin() || isAcct()) && <TextField label="Serial number (hoy to)" value={l.ser || ''} onChange={e => upd(i, 'ser', e.target.value)} helperText="Stock ma ferfar nahi thay" sx={{ minWidth: 240 }} />}{(isAdmin() || isAcct()) && <TextField label="Note (shu kaam karyu)" value={l.note || ''} onChange={e => upd(i, 'note', e.target.value.slice(0, 200))} placeholder="jem ke: Windows install, RAM saaf" sx={{ minWidth: 300, flex: 1 }} />}</>
-            : <><TextField select fullWidth label={`${LT('serialno')} / ${LT('itemid')}`} value={l.itemId} onChange={e => upd(i, 'itemId', e.target.value)}><MenuItem value="">-- choose --</MenuItem>{(FREE[l.productId] || []).filter(f => f.itemId === l.itemId || used.indexOf(f.itemId) < 0).map(f => <MenuItem key={f.itemId} value={f.itemId}>{(f.serial || f.itemId) + (f.serial ? ' (' + f.itemId + ')' : '')}</MenuItem>)}</TextField>
+            : <><SerialBox label={`${LT('serialno')} / ${LT('itemid')}`} name={l.name} value={l.itemId} free={FREE[l.productId] || []} taken={used.filter(Boolean)} onPick={v => upd(i, 'itemId', v)} onMany={ids => { const q = ids.slice(), nl = linesRef.current.map((x, j) => (x.productId === l.productId && x.tr !== 'QTY' && (j === i || (j > i && !x.itemId)) && q.length) ? { ...x, itemId: q.shift() } : x); setLines(nl); return q.length; }} />
               <Stack direction="row" gap={1}><IconButton onClick={() => scan(i)}><QrCodeScannerIcon /></IconButton><Button size="small" variant="outlined" onClick={() => photo(i)}>Photo</Button></Stack></>}
           {(isAdmin() || isAcct()) && <TextField type="number" label={LT('price') + ' ₹'} inputProps={{ min: 0, step: 0.01, inputMode: 'decimal' }} value={l.price} onChange={e => upd(i, 'price', e.target.value)} />}
         </Stack>
@@ -415,7 +416,7 @@ export async function editBill(o, done, add) {
   await Promise.all([...new Set(o.lines.map(l => l).concat(plus.map(l => ({ tracking: l.tr, productId: l.productId }))).filter(l => l.tracking !== 'QTY').map(l => l.productId))].map(async pid => { try { free[pid] = await api('serial.free', { productId: pid }, { loader: false }); } catch (e) { free[pid] = []; } }));
   const st = {
     cust: { name: (o.customer || {}).name || '', mobile: (o.customer || {}).mobile || '', address: (o.customer || {}).address || '' },
-    lines: o.lines.map(l => ({ lineId: l.lineId, productId: l.productId, name: l.name, tracking: l.tracking, qty: l.qty, itemId: l.itemId || '', serial: l.serial || '', price: l.unitPrice ? l.unitPrice : '' })),
+    lines: o.lines.map(l => ({ lineId: l.lineId, productId: l.productId, name: l.name, tracking: l.tracking, qty: l.qty, itemId: l.itemId || '', itemId0: l.itemId || '', serial: l.serial || '', price: l.unitPrice ? l.unitPrice : '' })),
     removed: 0
   };
   plus.forEach(l => st.lines.push({ lineId: '', productId: l.productId, name: l.name, tracking: l.tr === 'QTY' ? 'QTY' : 'ITEM', qty: l.qty || 1, itemId: l.itemId && (free[l.productId] || []).some(f => f.itemId === l.itemId) ? l.itemId : '', serial: '', ser: l.ser || '', price: l.price || '', rec: 1 }));
@@ -439,11 +440,7 @@ export async function editBill(o, done, add) {
         <Stack direction={{ xs: 'column', sm: 'row' }} gap={1.2} sx={{ mt: 1 }}>
           {l.tracking === 'QTY'
             ? <TextField size="small" type="number" label="Qty" sx={{ width: 110 }} inputProps={{ min: 1, step: 1 }} value={l.qty} onChange={e => { l.qty = e.target.value; re(); }} />
-            : <TextField select size="small" fullWidth label="Serial / Item" value={l.itemId} onChange={e => { l.itemId = e.target.value; re(); }}>
-              {l.lineId && l.itemId && !(free[l.productId] || []).some(f => f.itemId === l.itemId) && <MenuItem value={l.itemId}>{(l.serial || l.itemId) + ' (haal)'}</MenuItem>}
-              {!l.itemId && <MenuItem value="">-- choose --</MenuItem>}
-              {(free[l.productId] || []).filter(f => f.itemId === l.itemId || !st.lines.some(x => x !== l && x.itemId === f.itemId)).map(f => <MenuItem key={f.itemId} value={f.itemId}>{(f.serial || f.itemId) + (f.serial ? ' (' + f.itemId + ')' : '')}</MenuItem>)}
-            </TextField>}
+            : <SerialBox size="small" label="Serial / Item" name={l.name} value={l.itemId} free={free[l.productId] || []} current={l.lineId && l.itemId0 ? { itemId: l.itemId0, serial: l.serial } : null} taken={st.lines.filter(x => x !== l && x.itemId).map(x => x.itemId)} onPick={v => { l.itemId = v; re(); }} onMany={ids => { const q = ids.slice(); st.lines.forEach((x, j) => { if (q.length && x.productId === l.productId && x.tracking !== 'QTY' && (x === l || (j > i && !x.itemId))) x.itemId = q.shift(); }); re(); return q.length; }} />}
           {l.rec && l.tracking === 'QTY' && <TextField size="small" label="Serial number (hoy to)" value={l.ser} onChange={e => { l.ser = e.target.value; re(); }} />}
           <TextField size="small" type="number" label="Price ₹" error={!!l.rec && l.price === ''} sx={{ width: 140 }} inputProps={{ min: 0, step: 0.01, inputMode: 'decimal' }} value={l.price} onChange={e => { l.price = e.target.value; re(); }} />
         </Stack>
