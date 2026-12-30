@@ -289,7 +289,13 @@ function PhotoPick({ v }) {
 /* "Kharid: 12 Dec 2026 · ₹1,200" (the server sends the price to the owner only) */
 const buyTxt = (p, short) => { const m = String(p.buyDate || '').match(/^(\d{4})-(\d\d)-(\d\d)/); if (!m) return ''; return (short ? '' : 'Kharid: ') + (+m[3]) + ' ' + ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][+m[2] - 1] + ' ' + m[1] + (isAdmin() && p.buyPrice !== undefined ? ' · ' + (+p.buyPrice > 0 ? '₹' + Number(p.buyPrice).toLocaleString('en-IN') : 'bhav nathi') : ''); };
 function SerialField({ v, k, label, search, onHit }) {
-  const [, setN] = useState(0), [rows, setRows] = useState([]), [free, setFree] = useState(null), tx = useRef('');
+  const [, setN] = useState(0), [rows, setRows] = useState([]), [free, setFree] = useState(null), tx = useRef(''), af = useRef(null);
+  /* product known -> its brand and name go in the boxes too (remembered, so a changed serial does not keep the old product's name) */
+  const fillName = (p, code) => {
+    const part0 = v.part, nm = String(p.Name || ''); if (!v.part) v.part = p.Category || p.Name;
+    v.brand = p.Brand || ''; v.spec = p.Model || (p.Brand && nm.toLowerCase().startsWith(String(p.Brand).toLowerCase()) ? nm.slice(String(p.Brand).length).trim() : nm) || nm;
+    af.current = { code: String(code || '').trim().toUpperCase(), brand: v.brand, spec: v.spec, part: part0 ? null : v.part };
+  };
   /* name typed here (not a serial): show matching products; pick one and its free serial(s) fill in */
   useEffect(() => {
     if (!search) return;
@@ -301,11 +307,13 @@ function SerialField({ v, k, label, search, onHit }) {
   /* serial typed/scanned here: if the system knows it, fill part / brand / spec by itself */
   useEffect(() => {
     if (!onHit) return;
-    const t = String(v[k] || '').trim().toUpperCase(); if (t.length < 6 || /\s/.test(t) || !/\d/.test(t)) return;
+    const t = String(v[k] || '').trim().toUpperCase(), a = af.current;
+    if (a && a.code && a.code !== t) { if (v.brand === a.brand && v.spec === a.spec) { v.brand = ''; v.spec = ''; if (a.part && v.part === a.part) v.part = ''; onHit(null); } af.current = null; }
+    if (t.length < 4 || /\s/.test(t) || !/\d/.test(t)) return;
     let on = true; const h = setTimeout(() => { api('scan', { code: t }, { loader: false }).then(r => {
       if (!on || !r || r.kind === 'UNKNOWN' || !r.product) return;
-      const p = r.product; if (!v.part) v.part = p.Category || p.Name;
-      v.brand = p.Brand || v.brand || ''; v.spec = p.Model || (p.Name || '').replace(new RegExp('^' + (p.Brand || '@@') + '\\s*', 'i'), '') || v.spec || '';
+      if (t.length < 6 && !(r.kind === 'ITEM' && r.item && String(r.item.serial || '').toUpperCase() === t)) return;   /* short text: only an exact serial counts */
+      const p = r.product; fillName(p, t);
       tx.current = v[k]; setRows([]); onHit(p); toast('✅ ' + p.Name, 'ok');
     }).catch(() => { }); }, 500);
     return () => { on = false; clearTimeout(h); };
@@ -315,16 +323,16 @@ function SerialField({ v, k, label, search, onHit }) {
     try {
       const r = (await api('serial.free', { productId: id, buy: 1 }, { loader: false })) || [];
       r.sort((a, c) => (a.buyDate || '9999') < (c.buyDate || '9999') ? -1 : (a.buyDate || '9999') > (c.buyDate || '9999') ? 1 : 0);   /* oldest piece first */
-      if (v.part !== undefined && !v.part) { v.part = p.Category || p.Name; }
-      if (r.length === 1) { v[k] = String(r[0].serial || r[0].itemId); tx.current = v[k]; setFree(null); toast('✅ ' + p.Name + ' — serial bharyo', 'ok'); }
-      else if (r.length > 1) { tx.current = String(v[k] || '').trim(); setFree({ name: p.Name, list: r }); }
-      else toast(p.Name + ' no free serial stock ma nathi', 'bad');
+      /* the typed product name must not stay in the serial box: serial comes in, or the box is empty */
+      if (r.length === 1) { v[k] = String(r[0].serial || r[0].itemId); tx.current = v[k]; fillName(p, v[k]); setFree(null); toast('✅ ' + p.Name + ' — serial ane naam bharyu', 'ok'); }
+      else { v[k] = ''; tx.current = ''; fillName(p, ''); if (r.length > 1) setFree({ name: p.Name, list: r, p }); else { setFree(null); toast(p.Name + ' no free serial stock ma nathi. Naam bharyu chhe, serial jate lakho.', 'bad'); } }
+      if (onHit) onHit(p);
     } catch (e) { toast('Serial malya nahi', 'bad'); }
     setN(n => n + 1);
   };
   return <Stack gap={.6}><Stack direction="row" gap={.5}><TextField fullWidth label={label} autoComplete="off" inputProps={{ autoCapitalize: 'characters' }} value={v[k]} onChange={e => { v[k] = e.target.value; setN(n => n + 1); }} /><IconButton onClick={() => openScanner(c => { v[k] = String(c).toUpperCase(); setN(n => n + 1); }, 'Serial')}><QrCodeScannerIcon /></IconButton></Stack>
     {search && rows.length > 0 && <Paper variant="outlined" sx={{ maxHeight: 300, overflow: 'auto' }}>{rows.map(p => <Box key={p.ProductID} onClick={() => pick(p)} sx={{ px: 1.2, py: .8, cursor: 'pointer', borderBottom: '1px solid #eee', '&:hover': { bgcolor: '#f1f5f9' } }}><Typography variant="body2" sx={{ fontWeight: 700 }}>{p.Name}</Typography><Typography variant="caption" sx={{ display: 'block', color: +p.available > 0 ? '#15803d' : '#b91c1c', fontWeight: 600 }}>{+p.available > 0 ? '🟢' : '🔴'} Stock: {+p.available || 0}<span style={{ color: '#475569' }}> · {buyTxt(p) || 'Kharid entry nathi'}</span></Typography></Box>)}</Paper>}
-    {search && free && <Box><Typography variant="caption" sx={{ fontWeight: 700 }}>{free.name}: serial tap karo (juno piece pehla)</Typography><Stack direction="row" gap={.6} flexWrap="wrap">{free.list.slice(0, 30).map(x => <Chip key={x.itemId} clickable color="primary" variant="outlined" label={(x.serial || x.itemId) + (x.buyDate ? ' · ' + buyTxt(x, 1) : '')} onClick={() => { v[k] = String(x.serial || x.itemId); tx.current = v[k]; setFree(null); setN(n => n + 1); }} />)}</Stack></Box>}</Stack>;
+    {search && free && <Box><Typography variant="caption" sx={{ fontWeight: 700 }}>{free.name}: serial tap karo (juno piece pehla)</Typography><Stack direction="row" gap={.6} flexWrap="wrap">{free.list.slice(0, 30).map(x => <Chip key={x.itemId} clickable color="primary" variant="outlined" label={(x.serial || x.itemId) + (x.buyDate ? ' · ' + buyTxt(x, 1) : '')} onClick={() => { v[k] = String(x.serial || x.itemId); tx.current = v[k]; if (free.p) fillName(free.p, v[k]); setFree(null); setN(n => n + 1); if (onHit) onHit(free.p); }} />)}</Stack></Box>}</Stack>;
 }
 /* read the manufacturer serial (barcode) from the saved part photos and fill it in; old state stays in history */
 async function brReadSerials(b, parts, parent) {

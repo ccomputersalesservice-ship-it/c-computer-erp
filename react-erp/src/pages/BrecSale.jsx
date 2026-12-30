@@ -1,11 +1,11 @@
 /* Build Record -> Sales bill: match each recorded part to an ERP product and open Sales -> New Order directly (not the POS).
    Nothing is saved here. The owner enters prices and presses Save in the order form. */
 import React, { useState } from 'react';
-import { Alert, Button, Stack, Typography } from '@mui/material';
-import { api, toast } from '../lib/core.js';
+import { Alert, Button, Paper, Stack, Typography } from '@mui/material';
+import { api, toast, inr, S } from '../lib/core.js';
 import { openDialog, closeDialogs } from '../lib/ui.jsx';
-import { go } from '../lib/nav.js';
-import { openOrder } from './Sales.jsx';
+import { go, refresh } from '../lib/nav.js';
+import { openOrder, editBill } from './Sales.jsx';
 
 const ptoks = x => [x.brand, x.spec].join(' ').split(/\s+/).filter(t => t.length >= 2).slice(0, 2).join(' ');
 const CAT = { 'power cable': /power ?(cable|cord)|\bcable\b/i, ssd: /\bssd\b/i, ram: /\bram\b|\bddr\d?\b|memory/i, 'hard disk': /\bhdd\b|hard ?disk(?!.*case)/i, hdd: /\bhdd\b|hard ?disk/i, 'cpu fan': /fan|cooler/i, fan: /fan|cooler/i, 'power supply': /smps|power ?supply|\bpsu\b/i, smps: /smps|power ?supply|\bpsu\b/i, processor: /processor|\bcpu\b|intel|ryzen/i, cabinet: /cabinet|\bcase\b/i, motherboard: /mother ?board/i, 'mother board': /mother ?board/i, keyboard: /keyboard/i, mouse: /mouse/i, monitor: /monitor|\blcd\b|\bled\b/i, graphics: /graphic|gpu|\bgt\b|rtx/i };
@@ -88,19 +88,42 @@ export async function brecLines(b, tick) {
   return { rec: b.recId, customer: b.customer || {}, total: parts.length, lines, done, miss, guess };
 }
 
-/* opens Sales -> New Order with everything filled. Nothing is saved until the owner presses Save there. */
+const OPEN_ST = /^(Pending|Reserved|Processing|Ready)$/;
+const same = (a, c) => { const x = nm(a), y = nm(c); return !x || !y || x === y || x.includes(y) || y.includes(x); };
+const Ul = ({ a }) => <ul style={{ margin: '4px 0 0', paddingLeft: 18 }}>{a.map((m, i) => <li key={i}>{m}</li>)}</ul>;
+const doneTxt = x => x.name + (x.serial ? ' · SN ' + x.serial : '') + ' → ' + x.order;
+
+/* Sales Entry button. Nothing is saved until the owner presses Save.
+   no part billed -> new bill · every part billed -> that bill opens · some billed -> that bill's edit opens with the remaining parts added */
 export async function openBrecSale(b) {
   let set = () => { }, stop = false;
   const Prog = () => { const [t, f] = useState('Shodhu chhu…'); set = f; return <Typography sx={{ py: 1 }}>{t}</Typography>; };
-  const d = openDialog('Sales bill taiyar karu chhu · ' + b.recId, () => <Prog />, { maxWidth: 'xs', onClose: () => { stop = true; } });
-  let r; try { r = await brecLines(b, (n, t) => set(n + ' / ' + t + ' part joya')); } catch (e) { if (!stop) { d.close(); toast(e.message, 'bad'); } return; }
+  const d = openDialog('Sales bill shodhu chhu · ' + b.recId, () => <Prog />, { maxWidth: 'xs', onClose: () => { stop = true; } });
+  let r, ords; try {
+    r = await brecLines(b, (n, t) => set(n + ' / ' + t + ' part joya'));
+    ords = await Promise.all([...new Set(r.done.map(x => x.order))].map(id => api('ord.get', { id }, L0)));
+  } catch (e) { if (!stop) { d.close(); toast(e.message, 'bad'); } return; }
   if (stop) return; d.close();
-  if (!r.lines.length) {
-    const ords = [...new Set(r.done.map(x => x.order))];
-    return openDialog(b.recId + ' · navu bill banavva jevu kai nathi', () => <Stack gap={1.2}>
-      {r.done.length > 0 && <Alert severity="warning"><b>Aa part nu bill pehla thi baneli chhe:</b><ul style={{ margin: '4px 0 0', paddingLeft: 18 }}>{r.done.map((x, i) => <li key={i}>{x.name}{x.serial ? ' · SN ' + x.serial : ''} → {x.order}</li>)}</ul></Alert>}
-      {r.miss.length > 0 && <Alert severity="info"><ul style={{ margin: 0, paddingLeft: 18 }}>{r.miss.map((m, i) => <li key={i}>{m}</li>)}</ul></Alert>}
-      <Stack direction="row" gap={1} flexWrap="wrap">{ords.map(o => <Button key={o} variant="contained" onClick={() => openOrder(o)}>🧾 {o} kholo</Button>)}</Stack></Stack>, { maxWidth: 'sm' });
+  const rec = (b.customer || {}).name || '', fresh = () => { closeDialogs(); go('sales', { new: 1, brecFill: r }); };
+  const after = id => () => { if (S.route === 'sales' || S.route === 'dash') refresh(); openOrder(id); };
+  const addTo = o => { closeDialogs(); return editBill(o, after(o.orderId), { lines: r.lines, info: <Alert severity="warning"><b>{b.recId}: baki {r.lines.length} part niche "Navu" lakhela chhe. Bhav nakhi ne Save bill dabavo.</b>
+    {r.miss.length > 0 && <><br /><b>Aa jate joi lo:</b><Ul a={r.miss} /></>}{r.guess.length > 0 && <><br /><b>Andaaz thi lidha chhe, check karo:</b><Ul a={r.guess} /></>}
+    <Button size="small" sx={{ mt: .5 }} onClick={fresh}>Aa bill ma nahi, alag navu bill banavo</Button></Alert> }); };
+  if (!ords.length && r.lines.length) return fresh();
+  if (ords.length === 1 && same(rec, (ords[0].customer || {}).name)) {
+    const o = ords[0];
+    if (r.lines.length && OPEN_ST.test(o.status)) return addTo(o);
+    if (r.lines.length) { toast(o.orderId + ' "' + o.status + '" chhe, tema part umeray nahi. Baki part nu navu bill khulyu.', 'bad'); return fresh(); }
+    if (!r.miss.length) { closeDialogs(); return openOrder(o.orderId); }
   }
-  closeDialogs(); go('sales', { new: 1, brecFill: r });
+  /* more than one bill, another customer's name, or something not found: ask */
+  openDialog(b.recId + ' · kayu bill?', () => <Stack gap={1.2}>
+    {r.done.length > 0 && <Alert severity="warning"><b>Aa part nu bill pehla thi baneli chhe:</b><Ul a={r.done.map(doneTxt)} /></Alert>}
+    {r.lines.length > 0 && <Alert severity="info"><b>Baki part:</b><Ul a={r.lines.map(l => l.name + (l.qty > 1 ? ' x' + l.qty : ''))} /></Alert>}
+    {r.miss.length > 0 && <Alert severity="info"><b>Aa jate joi lo:</b><Ul a={r.miss} /></Alert>}
+    {ords.map(o => { const cn = (o.customer || {}).name || '-', can = r.lines.length > 0 && OPEN_ST.test(o.status); return <Paper key={o.orderId} variant="outlined" sx={{ p: 1.2 }}><b>{o.orderId}</b> · {cn} · {inr(o.total)} · {o.status}
+      {!same(rec, cn) && <Typography variant="body2" color="error">Dhyan: record ma customer "{rec}" chhe, bill ma "{cn}".</Typography>}
+      <Stack direction="row" gap={1} flexWrap="wrap" sx={{ mt: 1 }}><Button variant="outlined" onClick={() => { closeDialogs(); openOrder(o.orderId); }}>🧾 Bill kholo</Button>{can && <Button variant="contained" onClick={() => addTo(o)}>Baki part aa bill ma umero</Button>}</Stack></Paper>; })}
+    {r.lines.length > 0 && <Button variant="contained" color="success" onClick={fresh}>➕ Baki part nu navu bill</Button>}
+  </Stack>, { maxWidth: 'sm' });
 }
