@@ -17,6 +17,7 @@ import { go, refresh } from '../lib/nav.js';
 import { findDupBill, dupText } from '../lib/dupbill.js';
 import { PurImportButtons } from './PurImport.jsx';
 import { supaSelect } from '../lib/supa.js';
+import { startDraft, useDraft, cancelDraft, DraftNote, DraftBar } from '../lib/draft.jsx';
 
 export const lineTrkNote = t => t === 'SERIAL' ? 'Serial number needed for each piece' : t === 'ITEMID' ? 'Each piece gets its own Item ID' : 'Quantity only';
 // line total shown under the discount boxes (GST 18% = SGST 9 + CGST 9)
@@ -57,7 +58,7 @@ const vendCol = v => {
   return ['hsl(' + h + ',85%,91%)', 'hsl(' + h + ',85%,84%)', 'hsl(' + h + ',75%,28%)'];
 };
 export default function Purchase({ params }) {
-  if (params.new) return <PurchaseForm params={params} />;
+  if (params.new) return <PurchaseForm key={params.k || 'new'} params={params} />;
   return <PurchaseList />;
 }
 function PurchaseList() {
@@ -74,6 +75,7 @@ function PurchaseList() {
       <TextField placeholder={`${LT('vendor')} / ${LT('billno')}`} defaultValue={f.q} onChange={e => q(e.target.value)} sx={{ flex: 1, minWidth: 200, bgcolor: '#fff' }} />
       <Select value={f.status} displayEmpty onChange={e => set('status', e.target.value)} sx={{ minWidth: 150, bgcolor: '#fff' }}><MenuItem value="">{LT('all')}</MenuItem>{['Ordered', 'Partial', 'Received'].map(s => <MenuItem key={s} value={s}>{s}</MenuItem>)}</Select>
     </Stack>
+    <DraftBar kind="pur" what="purchase" route="purchase" />
     <SerialHits q={f.q} />
     {!r ? <Skel /> : <><DataTable rows={r.rows.filter(x => !purGone.has(x.purchaseId))} rowSx={p => ({ bgcolor: vendCol(p.vendor)[0], '&:hover': { bgcolor: vendCol(p.vendor)[1] } })} empty="No purchases yet" onRow={p => openPurchase(p.purchaseId)} cols={[{ h: 'ID', k: p => p.purchaseId }, { h: LT('vendor'), k: p => <b style={{ color: vendCol(p.vendor)[2] }}>{p.vendor}</b> }, { h: LT('billno'), k: p => p.billNo }, { h: 'Vendor Bill Date', k: p => dtm(p.date), nw: true }, { h: 'Upload Date', k: p => dtm('', p.at), nw: true }, { h: 'Entry by', k: p => <Chip size="small" variant="outlined" label={p.by || '-'} /> }, { h: LT('qty'), k: p => `${p.qtyReceived}/${p.qtyOrdered}`, align: 'right' }].concat(a ? [{ h: LT('total'), k: p => p.billTotal ? <b>{inr(p.billTotal)}</b> : p.gstAuto ? <span title="Price + 18% GST (andaaz)">{inr(p.gstAuto)} <small style={{ color: '#b45309' }}>+18%</small></span> : inr(p.amount), align: 'right' }] : []).concat([{ h: LT('status'), k: p => <Pill s={p.status} /> }]).concat(a ? [{ h: '', k: p => <Button size="small" color="error" onClick={e => { e.stopPropagation(); delPurchase(p); }}>🗑 Delete</Button> }] : [])} />{a && (() => { const rs = r.rows.filter(x => !purGone.has(x.purchaseId)), t = rs.reduce((s2, x) => s2 + (+x.billTotal || +x.gstAuto || +x.amount || 0), 0); return <Paper variant="outlined" sx={{ mt: 1, p: 1.2, display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 1, bgcolor: '#0b1f4b', color: '#fff' }}><span>Aa page na {rs.length} bill{r.total ? ' (kul ' + r.total + ' ma thi)' : ''}</span><b>Total: {inr(t)}</b></Paper>; })()}<Pager res={r} onPage={p => set('page', p)} /></>}
   </Box>;
@@ -100,10 +102,14 @@ const CAT_GUESS = [[/monitor|led\b/i, 'Monitor'], [/\bssd\b/i, 'SSD'], [/\bram\b
 function PurchaseForm({ params }) {
   const a = isAdmin() || isAcct();
   const PF = useRef(null);
-  if (!PF.current) { PF.current = { rid: rid(), preSerial: params.serial || '' }; params.serial = ''; }
-  const [head, setHead] = useState({ vendor: '', billNo: '', date: todayStr(), note: '', gst: '', bt: '', vmob: '', pay: '', paid: '' });
-  const [lines, setLines] = useState([]), [bills, setBills] = useState([]), [pending, setPending] = useState([]), [msg, setMsg] = useState(null);
+  if (!PF.current) { const dr = startDraft('pur', params, params.serial || params.productId); PF.current = { dr, rid: (dr.v && dr.v.rid) || rid(), preSerial: params.serial || '' }; params.serial = ''; }
+  const D0 = PF.current.dr.v || {};
+  const [head, setHead] = useState({ vendor: '', billNo: '', note: '', gst: '', bt: '', vmob: '', pay: '', paid: '', ...(D0.head || {}), date: (D0.head && D0.head.date) || todayStr() });
+  const [lines, setLines] = useState(D0.lines || []), [bills, setBills] = useState([]), [pending, setPending] = useState(D0.pending || []), [msg, setMsg] = useState(null);
   const [dup, setDup] = useState(null);
+  /* half-made purchase: comes back as it was (bill photos are too big to keep, they are picked again) */
+  const empty = !(lines.length || pending.length || head.vendor || head.billNo || head.bt || head.note);
+  const draft = useDraft('pur', PF.current.dr, () => empty ? null : { rid: PF.current.rid, head: { ...head, date: head.date === todayStr() ? '' : head.date }, lines, pending, nb: Math.max(bills.length, D0.nb || 0) }, [head, lines, pending, bills.length], () => (head.vendor || 'Vendor vagar') + (head.billNo ? ' · ' + head.billNo : '') + ', ' + lines.length + ' product');
   useEffect(() => { window.ccDirty = !!(lines.length || head.billNo || head.vendor); }, [lines, head.billNo, head.vendor]);
   useEffect(() => () => { window.ccDirty = false; }, []);
   useEffect(() => { let on = true; const t = setTimeout(async () => { const d = await findDupBill(head.vendor, head.billNo); if (on) setDup(d); }, 500); return () => { on = false; clearTimeout(t); }; }, [head.billNo, head.vendor]);
@@ -215,7 +221,7 @@ function PurchaseForm({ params }) {
       if (big.length && !(await confirmBox('Bhav ma moto farak: ' + big.join(' | ') + '. Piece ni kimmat barabar chhe? Total lakhyu hoy to pachha jai ne dar piece ni kimmat lakho.'))) return; }
     const body = { vendor: head.vendor, billNo: head.billNo, date: head.date, note: [head.note, head.gst ? '[GST: price ma ' + head.gst + ']' : '', +head.bt > 0 ? '[BILLTOTAL: ' + (+head.bt) + ']' : '', String(head.vmob || '').replace(/\D/g, '').length >= 10 ? '[VMOB: ' + String(head.vmob).replace(/\D/g, '').slice(-10) + ']' : '', head.pay ? '[PAY: ' + head.pay + (head.pay !== 'Baki' && +head.paid > 0 ? ' ' + (+head.paid) : '') + ']' : ''].filter(Boolean).join(' '), bills: bills.map(b => ({ dataUrl: b.dataUrl })), lines: lines.map(l => ({ productId: l.productId, qtyOrdered: +l.qo, qtyReceived: +l.qr, price: +l.price, serials: splitSerials(l.ser) })) };
     const r = await api('pur.create', body, { rid: PF.current.rid, offq: true });
-    PF.current.rid = rid();
+    PF.current.rid = rid(); draft.finish();
     try { const vm = String(head.vmob || '').replace(/\D/g, '').slice(-10), vk = String(head.vendor || '').trim().toUpperCase(); if (vm.length === 10 && vk) { const m = JSON.parse(localStorage.getItem('ccVendMob') || '{}'); m[vk] = vm; localStorage.setItem('ccVendMob', JSON.stringify(m)); } } catch (e) { }
     if (r.offline) { toast('📴 Internet nathi. Purchase aa PC par save thayu (' + r.purchaseId + '). Internet aave tyare ERP ma chadhse. Tya sudhi stock ma nahi dekhay, ane Item ID/sticker pachhi male.', 'ok'); go('purchase'); return; }
     openDialog('✓ ' + LT('newpurchase') + ' ' + r.purchaseId, () => <><Alert severity="info">Status: <Pill s={r.status} /> · {r.items.length} item(s) registered</Alert>{r.items.length > 0 && <DataTable rows={r.items} cols={[{ h: LT('itemid'), k: i => i.itemId }, { h: LT('serialno'), k: i => i.serial || '-' }, { h: LT('products'), k: i => i.productName }]} />}</>, {
@@ -225,7 +231,8 @@ function PurchaseForm({ params }) {
   const tot = a ? 'Total received: ' + inr(lines.reduce((s, l) => s + (+l.qr || 0) * (+l.price || 0), 0)) : 'Total pieces received: ' + lines.reduce((s, l) => s + (+l.qr || 0), 0);
   const H = (k, v) => setHead(h => ({ ...h, [k]: v }));
   return <Box>
-    <PageHead title={LI('newpurchase')}><Button variant="outlined" onClick={() => go('purchase')}>{LT('cancel')}</Button></PageHead>
+    <PageHead title={LI('newpurchase')}><Button variant="outlined" onClick={() => cancelDraft(draft, empty, 'purchase', 'purchase')}>{LT('cancel')}</Button></PageHead>
+    <DraftNote dr={PF.current.dr} what="purchase" route="purchase" extra={D0.nb ? 'Bill no photo / PDF farithi pasand karo, te sachvato nathi.' : ''} />
     <Card><CardContent><Stack gap={2}>
       <Stack direction={{ xs: 'column', sm: 'row' }} gap={2}><VendorBox value={head.vendor} onChange={v => H('vendor', v)} /><TextField fullWidth label={LT('billno') + ' *'} value={head.billNo} onChange={e => H('billNo', e.target.value)} /><TextField fullWidth type="date" label={LT('date')} InputLabelProps={{ shrink: true }} value={head.date} onChange={e => H('date', e.target.value)} /></Stack>
       <TextField fullWidth label="Vendor mobile number (marji)" type="tel" inputProps={{ maxLength: 12, inputMode: 'numeric' }} value={head.vmob} onChange={e => H('vmob', e.target.value.replace(/[^\d]/g, ''))} sx={{ mt: 2 }} />

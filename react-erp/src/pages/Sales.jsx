@@ -13,6 +13,7 @@ import { hisabParse } from '../lib/hisab.js';
 import { piPdfPages } from '../docs/pdfparse.js';
 import { openBrec } from './BuildRec.jsx';
 import SerialBox from '../lib/SerialBox.jsx';
+import { startDraft, useDraft, cancelDraft, DraftNote, DraftBar } from '../lib/draft.jsx';
 import { printInvoice, invoiceHtml, docPdfWa, askGst, driveBill, markBill } from '../docs/invoice.jsx';
 
 export const of_ = { q: '', status: '', page: 1 };
@@ -21,7 +22,7 @@ const FREE = {}, FREE_PART = {};
 export async function freeItems(pid) { if (!FREE[pid]) FREE[pid] = await api('serial.free', { productId: pid }); return FREE[pid]; }
 
 export default function Sales({ params }) {
-  if (params.new) return <OrderForm params={params} />;
+  if (params.new) return <OrderForm key={params.k || 'new'} params={params} />;
   return <SalesList />;
 }
 /* Admin: delete straight from the list. Not cancelled yet -> cancel first (stock goes back), then remove from list. Record stays safe for audit. */
@@ -126,6 +127,7 @@ function SalesList() {
       <Select value={f.status} displayEmpty onChange={e => set('status', e.target.value)} sx={{ minWidth: 150, bgcolor: '#fff' }}><MenuItem value="">{LT('all')}</MenuItem>{ORD_ST.map(s => <MenuItem key={s} value={s}>{s}</MenuItem>)}</Select>
       {isAdmin() && <Button variant="contained" color="success" onClick={() => bulkDelivered()} sx={{ fontWeight: 800 }}>✓ Badha Delivered</Button>}
     </Stack>
+    <DraftBar kind="sale" what="bill" route="sales" />
     {r && !r.rows.length && !f.status && <BrecHits q={f.q} />}
     {!r ? <Skel /> : <><DataTable rows={r.rows} empty="No orders found" onRow={o => openOrder(o.orderId)} cols={[
       { h: '', k: o => <Thumb id={o.productIds[0]} /> }, { h: 'Order ID', k: o => <><b>{o.orderId}</b><br /><small>{dtm(o.date, o.at)}</small></> },
@@ -141,16 +143,29 @@ function SalesList() {
 
 /* ---------- new order ---------- */
 function OrderForm({ params }) {
-  const RID = useRef(rid());
-  const [c, setC] = useState({ mobile: '', name: '', address: '', id: null }), [found, setFound] = useState(null);
+  /* half-made bill: comes back as it was after visiting another page */
+  const DR = useRef(null); if (!DR.current) DR.current = startDraft('sale', params, params.brecFill || params.productId);
+  const D0 = DR.current.v || {}, [late, setLate] = useState([]);
+  const RID = useRef(D0.rid || rid());
+  const [c, setC] = useState(D0.c || { mobile: '', name: '', address: '', id: null }), [found, setFound] = useState(null);
   const cRef = useRef(c); cRef.current = c;
-  const [bdate, setBdate] = useState(todayStr()), [paid, setPaid] = useState(''), [pmode, setPmode] = useState('Cash');   // bill date (today unless changed) + part payment
-  const [lines, setLines] = useState([]), [st, setSt] = useState('Reserved'), [note, setNote] = useState(''), [pay, setPay] = useState(''), [gsel, setGsel] = useState(''), [cgst, setCgst] = useState(''), [, setN] = useState(0), [hb, setHb] = useState(null), [bf, setBf] = useState(null);
+  const [bdate, setBdate] = useState(D0.bdate || todayStr()), [paid, setPaid] = useState(D0.paid || ''), [pmode, setPmode] = useState(D0.pmode || 'Cash');   // bill date (today unless changed) + part payment
+  const [lines, setLines] = useState(D0.lines || []), [st, setSt] = useState(D0.st || 'Reserved'), [note, setNote] = useState(D0.note || ''), [pay, setPay] = useState(D0.pay || ''), [gsel, setGsel] = useState(D0.gsel || ''), [cgst, setCgst] = useState(D0.cgst || ''), [, setN] = useState(0), [hb, setHb] = useState(null), [bf, setBf] = useState(D0.bf || null);
   const linesRef = useRef(lines); linesRef.current = lines;
   /* a new ERP version must not reload the page while a bill is half made */
   useEffect(() => { window.ccDirty = !!(lines.length || c.name || c.mobile); }, [lines, c.name, c.mobile]);
   useEffect(() => () => { window.ccDirty = false; }, []);
   useEffect(() => { Object.keys(FREE).forEach(k => delete FREE[k]); Object.keys(FREE_PART).forEach(k => delete FREE_PART[k]); }, []);
+  /* restored bill: load the present stock, so new serials are in the list and a serial sold meanwhile is not kept */
+  useEffect(() => {
+    const ls = D0.lines || [], pids = [...new Set(ls.filter(l => l.tr !== 'QTY').map(l => l.productId))]; if (!pids.length) return;
+    let on = true; Promise.all(pids.map(pid => freeItems(pid).then(() => pid, () => null))).then(ok => {
+      if (!on) return; const gone = [];
+      setLines(cur => cur.map(l => { if (!l.itemId || l.tr === 'QTY' || !ok.includes(l.productId) || (FREE[l.productId] || []).some(f => f.itemId === l.itemId)) return { ...l }; const m = l.name + ': serial ' + (l.sn || l.itemId) + ' have stock ma nathi (vechai gayo hase). Bijo pasand karo.'; if (!gone.includes(m)) gone.push(m); return { ...l, itemId: '', sn: '' }; }));
+      setTimeout(() => { if (on) setLate(gone); }, 0);
+    });
+    return () => { on = false; };
+  }, []);
   /* whole PC: scan the Build Record barcode (CC-BRC-xxxxx) -> all parts with their serials come into the bill */
   const addBuild = async code => {
     try {
@@ -220,7 +235,10 @@ function OrderForm({ params }) {
       } catch (e) { toast(e.message, 'bad'); } finally { busy(false); }
     })();
   }, []);
-  const [fixTot, setFixTot] = useState('');
+  const [fixTot, setFixTot] = useState(D0.fixTot || '');
+  const empty = !(lines.length || c.name || c.mobile || note);
+  const draft = useDraft('sale', DR.current, () => empty ? null : { rid: RID.current, c, bdate: bdate !== todayStr() ? bdate : '', paid, pmode, lines: lines.map(l => { const f = l.itemId && (FREE[l.productId] || []).find(x => x.itemId === l.itemId); return f ? { ...l, sn: f.serial || '' } : l; }), st, note, pay, gsel, cgst, fixTot, bf },
+    [c, lines, bdate, paid, pmode, st, note, pay, gsel, cgst, fixTot, bf], () => (c.name || c.mobile || 'Naam vagar') + ', ' + lines.length + ' product');
   const upd = (i, k, v) => setLines(ls => ls.map((l, j) => j === i ? { ...l, [k]: v } : l));
   const photo = async i => {
     const l = lines[i]; const fs = await pickFiles(true); if (!fs.length) return;
@@ -281,7 +299,7 @@ function OrderForm({ params }) {
     return work(async () => {
     const body = { customerId: c.id && c.name ? c.id : undefined, customer: { name: c.name, mobile: c.mobile, address: c.address }, status: st, date: bdate && bdate !== todayStr() ? bdate : undefined, note: ((isAdmin() || isAcct()) && pay) ? (note ? note + ' · ' : '') + 'Pay: ' + payTxt + (gsel === 'gst' ? ' · GST 18' : '') + (/^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(cgst) ? ' · GSTIN: ' + cgst : '') : note, lines: lines.map(l => ({ productId: l.productId, qty: +l.qty, itemId: l.itemId || undefined, unitPrice: l.price === '' ? undefined : +l.price })) };
     if (!lines.length) throw new Error('Add at least one product.');
-    const r = await api('ord.create', body, { rid: RID.current }); RID.current = rid(); S.thumbs = {};
+    const r = await api('ord.create', body, { rid: RID.current }); RID.current = rid(); S.thumbs = {}; draft.finish();
     let sm = '';
     if (!isAdmin() && isAcct() && r && r.orderId && lines.some(l => +l.price > 0)) {
       try { const o = await api('ord.get', { id: r.orderId }, { loader: false }); await api('ord.price', { orderId: r.orderId, lines: (o.lines || []).map((x, i) => ({ lineId: x.lineId, unitPrice: +(lines[i] || {}).price || 0 })) }, { rid: rid() }); }
@@ -314,7 +332,8 @@ function OrderForm({ params }) {
   }); };
   const tot = (isAdmin() || isAcct()) ? LT('total') + ': ' + inr(lines.reduce((a, l) => a + (+l.qty || 0) * (+l.price || 0), 0)) : 'Products: ' + lines.length + ' · Accounts will add the price';
   return <Box>
-    <PageHead title={LI('neworder')}>{(isAdmin() || isAcct()) && <Button variant="contained" color="success" onClick={hisabBill} sx={{ mr: 1 }}>📄 Hisab bill upload (PDF)</Button>}<Button variant="outlined" onClick={() => go('sales')}>{LT('cancel')}</Button></PageHead>
+    <PageHead title={LI('neworder')}>{(isAdmin() || isAcct()) && <Button variant="contained" color="success" onClick={hisabBill} sx={{ mr: 1 }}>📄 Hisab bill upload (PDF)</Button>}<Button variant="outlined" onClick={() => cancelDraft(draft, empty, 'bill', 'sales')}>{LT('cancel')}</Button></PageHead>
+    <DraftNote dr={DR.current} what="bill" route="sales" late={late} />
     {bf && <Alert severity={bf.done.length || bf.miss.length || bf.guess.length ? 'warning' : 'success'} sx={{ mb: 2 }} onClose={() => setBf(null)}><b>Build Record {bf.rec}: {bf.total} mathi {lines.length} line bill ma aavi. Bhav nakhi ne Save karo.</b>
       {bf.done.length > 0 && <><br /><b>Aa part nu bill pehla thi baneli chhe, etle farithi nathi umerya:</b><ul style={{ margin: '4px 0 0', paddingLeft: 18 }}>{bf.done.map((x, i) => <li key={i}>{x.name}{x.serial ? ' · SN ' + x.serial : ''} → <a style={{ textDecoration: 'underline', cursor: 'pointer', fontWeight: 700 }} onClick={() => openOrder(x.order)}>{x.order}</a></li>)}</ul></>}
       {bf.miss.length > 0 && <><br /><b>Aa jate joi lo:</b><ul style={{ margin: '4px 0 0', paddingLeft: 18 }}>{bf.miss.map((m, i) => <li key={i}>{m}</li>)}</ul></>}
@@ -337,7 +356,7 @@ function OrderForm({ params }) {
         <Stack direction="row" gap={1.5} alignItems="center"><Thumb id={l.productId} /><Box sx={{ flex: 1 }}><b>{l.name}</b><br /><Chip size="small" label={TRK[l.tr]} /></Box><IconButton color="error" onClick={() => setLines(ls => ls.filter((x, j) => j !== i))}><CloseIcon /></IconButton></Stack>
         <Stack direction={{ xs: 'column', sm: 'row' }} gap={1.5} sx={{ mt: 1.5 }} alignItems={{ sm: 'center' }}>
           {l.tr === 'QTY' ? <><TextField type="number" label={LT('qty')} inputProps={{ min: 1 }} value={l.qty} onChange={e => upd(i, 'qty', e.target.value)} />{(isAdmin() || isAcct()) && <TextField label="Serial number (hoy to)" value={l.ser || ''} onChange={e => upd(i, 'ser', e.target.value)} helperText="Stock ma ferfar nahi thay" sx={{ minWidth: 240 }} />}{(isAdmin() || isAcct()) && <TextField label="Note (shu kaam karyu)" value={l.note || ''} onChange={e => upd(i, 'note', e.target.value.slice(0, 200))} placeholder="jem ke: Windows install, RAM saaf" sx={{ minWidth: 300, flex: 1 }} />}</>
-            : <><SerialBox label={`${LT('serialno')} / ${LT('itemid')}`} name={l.name} value={l.itemId} free={FREE[l.productId] || []} taken={used.filter(Boolean)} onPick={v => upd(i, 'itemId', v)} onMany={ids => { const q = ids.slice(), nl = linesRef.current.map((x, j) => (x.productId === l.productId && x.tr !== 'QTY' && (j === i || (j > i && !x.itemId)) && q.length) ? { ...x, itemId: q.shift() } : x); setLines(nl); return q.length; }} />
+            : <><SerialBox label={`${LT('serialno')} / ${LT('itemid')}`} name={l.name} value={l.itemId} free={FREE[l.productId] || []} current={!FREE[l.productId] && l.itemId ? { itemId: l.itemId, serial: l.sn || '' } : null} taken={used.filter(Boolean)} onPick={v => upd(i, 'itemId', v)} onMany={ids => { const q = ids.slice(), nl = linesRef.current.map((x, j) => (x.productId === l.productId && x.tr !== 'QTY' && (j === i || (j > i && !x.itemId)) && q.length) ? { ...x, itemId: q.shift() } : x); setLines(nl); return q.length; }} />
               <Stack direction="row" gap={1}><IconButton onClick={() => scan(i)}><QrCodeScannerIcon /></IconButton><Button size="small" variant="outlined" onClick={() => photo(i)}>Photo</Button></Stack></>}
           {(isAdmin() || isAcct()) && <TextField type="number" label={LT('price') + ' ₹'} inputProps={{ min: 0, step: 0.01, inputMode: 'decimal' }} value={l.price} onChange={e => upd(i, 'price', e.target.value)} />}
         </Stack>
