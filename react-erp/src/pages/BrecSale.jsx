@@ -8,6 +8,9 @@ import { go, refresh } from '../lib/nav.js';
 import { openOrder, editBill } from './Sales.jsx';
 import { cleanPart, queriesOf, bestOf, canon, plain } from '../lib/partmatch.js';
 
+/* price typed per part in the Build Record: kept on this device, used as the starting price when the Sales Entry is made */
+export const brPriceGet = id => { try { return (JSON.parse(localStorage.getItem('ccBrPrice') || '{}')[id]) || ''; } catch (e) { return ''; } };
+export const brPriceSet = (id, v) => { try { const m = JSON.parse(localStorage.getItem('ccBrPrice') || '{}'); if (String(v).trim()) m[id] = String(v).trim(); else delete m[id]; localStorage.setItem('ccBrPrice', JSON.stringify(m)); } catch (e) { } };
 const QC = {};
 const quick = q => { const k = q.toLowerCase(); const c = QC[k]; if (c && Date.now() - c.at < 120000) return c.p; const pr = api('prod.quick', { q }, { loader: false }).catch(() => null); QC[k] = { at: Date.now(), p: pr }; return pr; };
 async function suggest(x) {
@@ -67,6 +70,7 @@ export async function brecLines(b, tick) {
   const worker = async () => { for (;;) { const t = q.shift(); if (!t) return; try { await one(t[0], t[1]); } catch (e) { errs.push(e); } step(); } };
   await Promise.all([worker(), worker(), worker(), worker()]);
   if (errs.length) throw new Error('ERP mathi badha part tapasi na shakaya: ' + (errs[0].message || '') + '. Farithi dabavo.');   /* a half check could bill a part twice */
+  parts.forEach((x, i) => { const pr = x.partId && brPriceGet(x.partId); if (pr && out[i]) out[i].price = pr; });
   /* quantity parts without a serial: if the bill that already has the other parts also has this product, it is billed too */
   const ords = [...new Set(done.map(d => d.order))];
   if (ords.length && out.some(l => l && l.src)) for (const id of ords) { const o = await api('ord.get', { id }, L0), left = (o.lines || []).filter(l => !l.itemId && !l.serial); out.forEach((l, i) => { if (!l || !l.src) return; const k = left.findIndex(z => z.productId === l.productId); if (k >= 0) { left.splice(k, 1); done.push({ i, name: l.name, serial: '', order: id }); out[i] = null; } }); }
