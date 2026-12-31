@@ -41,7 +41,7 @@ var SCHEMA = {
   QUOTE_TEMPLATES: 'TplID,Name,Kind,Json,CreatedBy,CreatedAt',
   LICENSES:        'LID,Customer,Mobile,Software,Version,LicType,LicKey,PurchaseDate,ActivationDate,ExpiryDate,NoExpiry,PCName,PCSerial,SysType,Amount#,Notes,Status,CreatedBy,CreatedAt,UpdatedAt',
   LICENSES_PHOTOS: 'LPID,LID,Kind,FileID,Hash,Thumb,CreatedBy,CreatedAt',
-  ONSITE_VISITS:   'OnID,VisitDate,CustName,CustMobile,Address,Problem,WorkDone,Amount#,Staff,Sign,CreatedAt,JobID,JobSid,Status,SignedAt,SentAt,SentBy',
+  ONSITE_VISITS:   'OnID,VisitDate,CustName,CustMobile,Address,Problem,WorkDone,Amount#,Staff,Sign,CreatedAt,JobID,JobSid,Status,SignedAt,SentAt,SentBy,MapLink,PlanAt,AssignedBy,AssignedAt,Lat,Lng,LocAcc',
   WORK_TASKS:      'WTID,GroupID,Title,Detail,Category,Priority,DueAt,Status,Staff,CreatedBy,CreatedAt,UpdatedAt,AcceptedAt,StartedAt,DoneAt,Notify,Remark',
   WORK_NOTES:      'WNID,Staff,WTID,Kind,Text,Read,CreatedAt,Key',
   WORK_COMMENTS:   'WCID,WTID,By,Text,CreatedAt',
@@ -130,7 +130,7 @@ function doPost(e) {
 }
 function include(name) { return HtmlService.createHtmlOutputFromFile(name).getContent(); }
 
-var ACCT_OK = { 'onsite.list': 1, 'onsite.get': 1, 'onsite.save': 1, 'onsite.sent': 1, 'dash': 1, 'dash.ops': 1, 'brec.cust': 1, 'ledger.sum': 1, 'search': 1, 'tasks.list': 1, 'tasks.save': 1, 'tasks.done': 1, 'quote.list': 1, 'quote.get': 1, 'quote.dash': 1, 'quote.cfg': 1, 'quote.status': 1, 'quote.log': 1, 'quote.dup': 1, 'quote.convert': 1, 'quote.tpl.list': 1, 'quote.tpl.save': 1, 'prod.all': 1, 'lic.list': 1, 'lic.photos': 1, 'lic.photo.full': 1, 'part.fit': 1, 'part.serial': 1, 'part.list': 1, 'part.edit': 1, 'part.pending': 1, 'brec.ai': 1, 'brec.list': 1, 'brec.get': 1, 'brec.photo': 1, 'brec.hisab': 1, 'brec.setphoto': 1, 'sheet.sales': 1, 'cash.list': 1, 'cash.add': 1, 'cash.transfer': 1, 'prod.rename': 1, 'stock.trkitem': 1, 'stock.serialize': 1, 'stock.serializemany': 1, 'stock.syncreq': 1, 'logout': 1, 'bootstrap': 1, 'changePin': 1, 'ord.list': 1, 'ord.get': 1, 'ord.price': 1, 'ord.qty': 1, 'ord.edit': 1, 'ord.pay': 1, 'ord.date': 1, 'ord.lineserial': 1, 'ord.soldlines': 1, 'prod.quick': 1, 'serial.free': 1, 'serial.list': 1, 'serial.item': 1, 'serial.photo': 1, 'scan': 1, 'cust.search': 1, 'cust.list': 1, 'photo.thumbs': 1, 'photo.full': 1, 'photo.upload': 1, 'prod.quickadd': 1, 'pur.edit': 1, 'pur.addlines': 1, 'pur.list': 1, 'pur.get': 1, 'pur.bill': 1, 'pur.delete': 1, 'pur.create': 1, 'pur.receive': 1, 'pur.scan': 1, 'print.data': 1, 'print.log': 1, 'print.history': 1, 'tor.list': 1, 'tor.save': 1, 'tor.status': 1, 'tor.photo.add': 1, 'tor.photos': 1, 'tor.photo.full': 1, 'wt.list': 1, 'wt.status': 1, 'wt.comment': 1, 'wt.detail': 1, 'wt.photo.add': 1, 'wt.photo.full': 1, 'wt.notes': 1, 'wt.read': 1 };
+var ACCT_OK = { 'onsite.list': 1, 'onsite.get': 1, 'onsite.save': 1, 'onsite.sent': 1, 'onsite.assign': 1, 'onsite.cancel': 1, 'onsite.photo': 1, 'onsite.photofull': 1, 'dash': 1, 'dash.ops': 1, 'brec.cust': 1, 'ledger.sum': 1, 'search': 1, 'tasks.list': 1, 'tasks.save': 1, 'tasks.done': 1, 'quote.list': 1, 'quote.get': 1, 'quote.dash': 1, 'quote.cfg': 1, 'quote.status': 1, 'quote.log': 1, 'quote.dup': 1, 'quote.convert': 1, 'quote.tpl.list': 1, 'quote.tpl.save': 1, 'prod.all': 1, 'lic.list': 1, 'lic.photos': 1, 'lic.photo.full': 1, 'part.fit': 1, 'part.serial': 1, 'part.list': 1, 'part.edit': 1, 'part.pending': 1, 'brec.ai': 1, 'brec.list': 1, 'brec.get': 1, 'brec.photo': 1, 'brec.hisab': 1, 'brec.setphoto': 1, 'sheet.sales': 1, 'cash.list': 1, 'cash.add': 1, 'cash.transfer': 1, 'prod.rename': 1, 'stock.trkitem': 1, 'stock.serialize': 1, 'stock.serializemany': 1, 'stock.syncreq': 1, 'logout': 1, 'bootstrap': 1, 'changePin': 1, 'ord.list': 1, 'ord.get': 1, 'ord.price': 1, 'ord.qty': 1, 'ord.edit': 1, 'ord.pay': 1, 'ord.date': 1, 'ord.lineserial': 1, 'ord.soldlines': 1, 'prod.quick': 1, 'serial.free': 1, 'serial.list': 1, 'serial.item': 1, 'serial.photo': 1, 'scan': 1, 'cust.search': 1, 'cust.list': 1, 'photo.thumbs': 1, 'photo.full': 1, 'photo.upload': 1, 'prod.quickadd': 1, 'pur.edit': 1, 'pur.addlines': 1, 'pur.list': 1, 'pur.get': 1, 'pur.bill': 1, 'pur.delete': 1, 'pur.create': 1, 'pur.receive': 1, 'pur.scan': 1, 'print.data': 1, 'print.log': 1, 'print.history': 1, 'tor.list': 1, 'tor.save': 1, 'tor.status': 1, 'tor.photo.add': 1, 'tor.photos': 1, 'tor.photo.full': 1, 'wt.list': 1, 'wt.status': 1, 'wt.comment': 1, 'wt.detail': 1, 'wt.photo.add': 1, 'wt.photo.full': 1, 'wt.notes': 1, 'wt.read': 1 };
 // ---------- API router ----------
 // r: PUBLIC | USER (admin + staff) | ADMIN ; w: write action (takes lock)
 function routes_() {
@@ -252,6 +252,10 @@ function routes_() {
     'onsite.get':     { r: 'USER',   f: Ons_get_ },
     'onsite.save':    { r: 'USER',   w: true, f: Ons_save_ },
     'onsite.sent':    { r: 'USER',   w: true, f: Ons_sent_ },
+    'onsite.assign':  { r: 'USER',   w: true, f: Ons_assign_ },
+    'onsite.cancel':  { r: 'USER',   w: true, f: Ons_cancel_ },
+    'onsite.photo':   { r: 'USER',   w: true, f: Ons_photoAdd_ },
+    'onsite.photofull': { r: 'USER', f: Ons_photoFull_ },
     'wt.list':        { r: 'USER',   f: Wt_list_ },
     'wt.save':        { r: 'ADMIN',  w: true, f: Wt_save_ },
     'wt.reassign':    { r: 'ADMIN',  w: true, f: Wt_reassign_ },
@@ -437,8 +441,8 @@ function sh_(name) {
     s.getRange(1, 1, 1, cols.length).setValues([cols]).setFontWeight('bold').setBackground('#0b1f4b').setFontColor('#ffffff'); s.setFrozenRows(1);
   }
   if (!s) throw new Error('Missing sheet ' + name);
-  if (name === 'BREC_MAIN' && !G.hdrOk) {   // new columns added later: make room + write their headings once per request
-    G.hdrOk = 1; var cl = TB[name].cols;
+  if ((name === 'BREC_MAIN' && !G.hdrOk) || (name === 'ONSITE_VISITS' && !G.hdrOn)) {   // new columns added later: make room + write their headings once per request
+    if (name === 'BREC_MAIN') G.hdrOk = 1; else G.hdrOn = 1; var cl = TB[name].cols;
     if (s.getMaxColumns() < cl.length) s.insertColumnsAfter(s.getMaxColumns(), cl.length - s.getMaxColumns());
     var hv = s.getRange(1, 1, 1, cl.length).getValues()[0];
     for (var hi = 0; hi < cl.length; hi++) if (hv[hi] === '') s.getRange(1, hi + 1).setValue(cl[hi]).setFontWeight('bold').setBackground('#0b1f4b').setFontColor('#ffffff');
