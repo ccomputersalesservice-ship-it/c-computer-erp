@@ -6,6 +6,7 @@ import { doPrint } from './Print.jsx';
 import { PageHead, Skel, Pager, DataTable, openDialog, openScanner } from '../lib/ui.jsx';
 import { useList, useFilter, useDebounced } from '../lib/hooks.js';
 import { refresh, go } from '../lib/nav.js';
+import { slabPrice, SLAB_TXT } from '../lib/pricing.js';
 
 /* ---------- CRM (existing service CRM, opened inside the ERP) ---------- */
 export function Crm() {
@@ -135,9 +136,8 @@ async function svcSale(j, close, orEmpty) {
       if (isAdmin()) {
         const cost = {}; await Promise.all([...new Set(lines.map(l => l.productId))].map(async id => { try { cost[id] = +((await api('prod.get', { id }, { loader: false })) || {}).CostPrice || 0; } catch (e) { cost[id] = 0; } }));
         if (lines.every(l => cost[l.productId] > 0)) {
-          const base = lines.reduce((t, l) => t + cost[l.productId], 0), want = base + 3000; let used = 0;
-          lines.forEach((l, i) => { const sh = i === lines.length - 1 ? want - used : Math.round(cost[l.productId] * want / base); used += sh; l.price = String(sh); });
-          priceNote = 'Price auto: kharidi ₹' + Math.round(base) + ' + ₹3000 = ₹' + Math.round(want) + '. Jarur hoy to price badli shako.';
+          lines.forEach(l => { l.price = String(slabPrice(cost[l.productId])); });
+          priceNote = 'Price auto: ' + SLAB_TXT + '. Jarur hoy to price badli shako.';
         }
       }
     } catch (e) { }

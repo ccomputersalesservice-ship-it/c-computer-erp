@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import { Alert, Button, Paper, Stack, Typography } from '@mui/material';
 import { api, toast, inr, S, isAdmin } from '../lib/core.js';
+import { slabPrice, SLAB_TXT } from '../lib/pricing.js';
 import { openDialog, closeDialogs } from '../lib/ui.jsx';
 import { go, refresh } from '../lib/nav.js';
 import { openOrder, editBill } from './Sales.jsx';
@@ -11,7 +12,6 @@ import { cleanPart, queriesOf, bestOf, canon, plain } from '../lib/partmatch.js'
 /* price typed per part in the Build Record: kept on this device, used as the starting price when the Sales Entry is made */
 export const brPriceGet = id => { try { return (JSON.parse(localStorage.getItem('ccBrPrice') || '{}')[id]) || ''; } catch (e) { return ''; } };
 export const brPriceSet = (id, v) => { try { const m = JSON.parse(localStorage.getItem('ccBrPrice') || '{}'); if (String(v).trim()) m[id] = String(v).trim(); else delete m[id]; localStorage.setItem('ccBrPrice', JSON.stringify(m)); } catch (e) { } };
-const BR_MARKUP = 3000;   // owner's rule: sale = purchase + 3000
 const QC = {};
 const quick = q => { const k = q.toLowerCase(); const c = QC[k]; if (c && Date.now() - c.at < 120000) return c.p; const pr = api('prod.quick', { q }, { loader: false }).catch(() => null); QC[k] = { at: Date.now(), p: pr }; return pr; };
 async function suggest(x) {
@@ -84,9 +84,8 @@ export async function brecLines(b, tick) {
       const pids = [...new Set(lines.map(l => l.productId))], cost = {};
       await Promise.all(pids.map(async id => { try { cost[id] = +((await api('prod.get', { id }, L0)) || {}).CostPrice || 0; } catch (e) { cost[id] = 0; } }));
       if (lines.every(l => cost[l.productId] > 0)) {
-        const base = lines.reduce((t, l) => t + cost[l.productId] * (+l.qty || 1), 0), want = base + BR_MARKUP; let used = 0;
-        lines.forEach((l, i) => { const q = +l.qty || 1, share = i === lines.length - 1 ? want - used : Math.round(cost[l.productId] * q * want / base); used += share; l.price = String(Math.round(share / q)); });
-        guess.push('Price auto: kharidi ₹' + Math.round(base) + ' + ₹' + BR_MARKUP + ' = ₹' + Math.round(want) + '. Jarur hoy to darek line no price badli shako.');
+        lines.forEach(l => { l.price = String(slabPrice(cost[l.productId])); });
+        guess.push('Price auto: ' + SLAB_TXT + '. Jarur hoy to darek line no price badli shako, ane neeche Total fix karo thi vahenchi shako.');
       }
     }
   } catch (e) { }

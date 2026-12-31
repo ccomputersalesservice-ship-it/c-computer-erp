@@ -346,6 +346,15 @@ function OrderForm({ params }) {
       } catch (e) { try { if (pw) pw.close(); } catch (e2) { } toast('Order save thayo. Bill mate order kholi ne Print / WhatsApp dabavo', 'bad'); openOrder(r.orderId); }
     } else if (pw) { try { pw.close(); } catch (e) { } }
   }); };
+  /* total typed by the owner is spread over the lines (also done by itself when he leaves the box) */
+  const applyTot = v => {
+    const T = Math.round(+v || 0); if (!(T > 0)) return toast('Total ₹ lakho', 'bad');
+    const w = lines.map(l => { const q = +l.qty || 1, p = +l.price || 0; return p > 0 ? p * q : 0; }), anyW = w.some(x => x > 0), W = anyW ? w : lines.map(l => (+l.qty || 1));
+    const base = anyW ? w.map((x, i) => x > 0 ? x : (+lines[i].qty || 1) * (w.filter(y => y > 0).reduce((a, b) => a + b, 0) / w.filter(y => y > 0).length)) : W, sum = base.reduce((a, b) => a + b, 0);
+    let amt = base.map(x => Math.round(T * x / sum)); amt[amt.length - 1] += T - amt.reduce((a, b) => a + b, 0);
+    setLines(ls => ls.map((l, i) => { const q = +l.qty || 1; return { ...l, price: String(Math.round(amt[i] / q * 100) / 100) }; }));
+    toast('Bhav vahenchai gaya. Dareke item no bhav check karo.', 'ok');
+  };
   const tot = (isAdmin() || isAcct()) ? LT('total') + ': ' + inr(lines.reduce((a, l) => a + (+l.qty || 0) * (+l.price || 0), 0)) : 'Products: ' + lines.length + ' · Accounts will add the price';
   return <Box>
     <PageHead title={LI('neworder')}>{(isAdmin() || isAcct()) && <Button variant="contained" color="success" onClick={hisabBill} sx={{ mr: 1 }}>📄 Hisab bill upload (PDF)</Button>}<Button variant="outlined" onClick={() => cancelDraft(draft, empty, 'bill', 'sales')}>{LT('cancel')}</Button></PageHead>
@@ -380,15 +389,8 @@ function OrderForm({ params }) {
       {(isAdmin() || isAcct()) && lines.length > 1 && <Paper variant="outlined" sx={{ p: 1.5, mt: 1, bgcolor: '#ecfdf5', borderColor: '#16a34a' }}>
         <b>🧮 Total fix karo - bhav auto vahenchay</b>
         <Stack direction={{ xs: 'column', sm: 'row' }} gap={1.5} sx={{ mt: 1 }} alignItems={{ sm: 'center' }}>
-          <TextField type="number" label="Customer ne Total ₹ (without GST)" value={fixTot} onChange={e => setFixTot(e.target.value)} inputProps={{ inputMode: 'decimal' }} />
-          <Button variant="contained" color="success" onClick={() => {
-            const T = Math.round(+fixTot || 0); if (!(T > 0)) return toast('Total ₹ lakho', 'bad');
-            const w = lines.map(l => { const q = +l.qty || 1, p = +l.price || 0; return p > 0 ? p * q : 0; }), anyW = w.some(x => x > 0), W = anyW ? w : lines.map(l => (+l.qty || 1));
-            const base = anyW ? w.map((x, i) => x > 0 ? x : (+lines[i].qty || 1) * (w.filter(y => y > 0).reduce((a, b) => a + b, 0) / w.filter(y => y > 0).length)) : W, sum = base.reduce((a, b) => a + b, 0);
-            let amt = base.map(x => Math.round(T * x / sum)); amt[amt.length - 1] += T - amt.reduce((a, b) => a + b, 0);
-            setLines(ls => ls.map((l, i) => { const q = +l.qty || 1; return { ...l, price: String(Math.round(amt[i] / q * 100) / 100) }; }));
-            toast('Bhav vahenchai gaya. Dareke item no bhav check karo.', 'ok');
-          }}>Bhav vahencho</Button>
+          <TextField type="number" label="Customer ne Total ₹ (without GST)" value={fixTot} onChange={e => setFixTot(e.target.value)} onBlur={e => { if (+e.target.value > 0) applyTot(e.target.value); }} inputProps={{ inputMode: 'decimal' }} />
+          <Button variant="contained" color="success" onClick={() => applyTot(fixTot)}>Bhav vahencho</Button>
           <small>Je item ma bhav hoy te pramane (pramana ma) vahenchay, bhav na hoy to barabar. Badha item no total barabar aa j thashe.</small>
         </Stack>
       </Paper>}
