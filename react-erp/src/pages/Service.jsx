@@ -129,8 +129,20 @@ async function svcSale(j, close, orEmpty) {
       else bad.push(x.product + ' ' + x.serial);
     }
     if (!lines.length) { if (orEmpty) { blank(); return toast('Part na serial ERP ma malya nahi: ' + bad.join(', '), 'bad'); } return toast('Serial ERP ma malya nahi: ' + bad.join(', '), 'bad'); }
+    /* owner only: price = purchase (product cost) + 3000 for the whole bill, spread over the lines; changeable in the form */
+    let priceNote = '';
+    try {
+      if (isAdmin()) {
+        const cost = {}; await Promise.all([...new Set(lines.map(l => l.productId))].map(async id => { try { cost[id] = +((await api('prod.get', { id }, { loader: false })) || {}).CostPrice || 0; } catch (e) { cost[id] = 0; } }));
+        if (lines.every(l => cost[l.productId] > 0)) {
+          const base = lines.reduce((t, l) => t + cost[l.productId], 0), want = base + 3000; let used = 0;
+          lines.forEach((l, i) => { const sh = i === lines.length - 1 ? want - used : Math.round(cost[l.productId] * want / base); used += sh; l.price = String(sh); });
+          priceNote = 'Price auto: kharidi ₹' + Math.round(base) + ' + ₹3000 = ₹' + Math.round(want) + '. Jarur hoy to price badli shako.';
+        }
+      }
+    } catch (e) { }
     if (close) close();
-    go('sales', { new: 1, svcFill: { job: j.sid, customer: { name: j.name, mobile: j.phone || j.mobile || '' }, lines } });
+    go('sales', { new: 1, svcFill: { job: j.sid, customer: { name: j.name, mobile: j.phone || j.mobile || '' }, lines, priceNote } });
     if (bad.length || skip) toast('Dhyan: ' + (bad.length ? 'aa nathi aavya: ' + bad.join(', ') + '. ' : '') + (skip ? skip + ' part pending chhe, te nathi umerya.' : ''), 'bad');
   } catch (e) { toast(e.message || 'Error', 'bad'); }
 }

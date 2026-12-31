@@ -246,7 +246,8 @@ function OrderForm({ params }) {
   useEffect(() => {
     const f = params.svcFill; if (!f) return; params.svcFill = null; SVC.current = f.job || '';
     f.lines.forEach(l => { FREE[l.productId] = (FREE[l.productId] || []).filter(x => x.itemId !== l.itemId).concat([{ itemId: l.itemId, serial: l.serial || '', barcode: l.barcode || '' }]); });
-    setLines(f.lines.map(l => ({ productId: l.productId, name: l.name, tr: l.tr, qty: 1, price: '', itemId: l.itemId })));
+    setLines(f.lines.map(l => ({ productId: l.productId, name: l.name, tr: l.tr, qty: 1, price: l.price || '', itemId: l.itemId })));
+    if (f.priceNote) setBf({ rec: f.job || f.ref, total: f.lines.length, done: [], miss: [], guess: [f.priceNote], svc: 1 });
     const k = f.customer || {}; if (k.name) { setC({ id: null, name: k.name, mobile: mob10(k.mobile || ''), address: '' }); mobSearch(k.mobile || k.name); }
     setNote(f.job ? 'Service job ' + f.job : (f.ref ? 'Service ' + f.ref : ''));
   }, []);
@@ -349,7 +350,7 @@ function OrderForm({ params }) {
   return <Box>
     <PageHead title={LI('neworder')}>{(isAdmin() || isAcct()) && <Button variant="contained" color="success" onClick={hisabBill} sx={{ mr: 1 }}>📄 Hisab bill upload (PDF)</Button>}<Button variant="outlined" onClick={() => cancelDraft(draft, empty, 'bill', 'sales')}>{LT('cancel')}</Button></PageHead>
     <DraftNote dr={DR.current} what="bill" route="sales" late={late} />
-    {bf && <Alert severity={bf.done.length || bf.miss.length || bf.guess.length ? 'warning' : 'success'} sx={{ mb: 2 }} onClose={() => setBf(null)}><b>Build Record {bf.rec}: {bf.total} mathi {lines.length} line bill ma aavi. Bhav nakhi ne Save karo.</b>
+    {bf && <Alert severity={bf.done.length || bf.miss.length || bf.guess.length ? 'warning' : 'success'} sx={{ mb: 2 }} onClose={() => setBf(null)}><b>{bf.svc ? 'Service ' + bf.rec + ': ' + lines.length + ' part bill ma aavya. Price check karo ane Save karo.' : 'Build Record ' + bf.rec + ': ' + bf.total + ' mathi ' + lines.length + ' line bill ma aavi. Bhav nakhi ne Save karo.'}</b>
       {bf.done.length > 0 && <><br /><b>Aa part nu bill pehla thi baneli chhe, etle farithi nathi umerya:</b><ul style={{ margin: '4px 0 0', paddingLeft: 18 }}>{bf.done.map((x, i) => <li key={i}>{x.name}{x.serial ? ' · SN ' + x.serial : ''} → <a style={{ textDecoration: 'underline', cursor: 'pointer', fontWeight: 700 }} onClick={() => openOrder(x.order)}>{x.order}</a></li>)}</ul></>}
       {bf.miss.length > 0 && <><br /><b>Aa jate joi lo:</b><ul style={{ margin: '4px 0 0', paddingLeft: 18 }}>{bf.miss.map((m, i) => <li key={i}>{m}</li>)}</ul></>}
       {bf.guess.length > 0 && <><br /><b>Aa product andaaz thi lidha chhe, barabar chhe ke nahi te check karo:</b><ul style={{ margin: '4px 0 0', paddingLeft: 18 }}>{bf.guess.map((m, i) => <li key={i}>{m}</li>)}</ul></>}</Alert>}
