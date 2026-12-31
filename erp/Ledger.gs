@@ -55,14 +55,14 @@ function Ledger_sum_(ctx, p) {
   Object.keys(pay).forEach(function (k) { var x = pay[k]; x.list = x.open ? [{ id: 'OPEN', bill: 'Juno baki (Hisab)', date: cut, total: x.open, paid: 0 }] : []; });
   all_('PURCHASES').forEach(function (h) {
     if (h.Status === 'Deleted' || (cut && String(h.PurchaseDate) <= cut)) return;
-    var t = ledgerPurTotal_(h, lines[h.PurchaseID]), pd = ledgerPurPaid_(h, t); if (!(t - pd > 0)) return;
-    var x = get(pay, h.Vendor); if (!x) return; x.list = x.list || []; x.bills += t - pd; x.n++;
+    var t = ledgerPurTotal_(h, lines[h.PurchaseID]), pd = Math.min(ledgerPurPaid_(h, t), t); if (!(t > 0)) return;   // every bill is listed (paid ones too, for "Badha bill")
+    var x = get(pay, h.Vendor); if (!x) return; x.list = x.list || []; x.bills += t - pd; if (t - pd > 0) x.n++;
     x.list.push({ id: h.PurchaseID, bill: str_(h.BillNo), date: str_(h.PurchaseDate).slice(0, 10), total: t, paid: pd });
   });
   cashRows_().forEach(function (r) {
     if (!r.party || (cut && String(r.date) <= cut)) return;
     if (r.type === 'in' && r.cat === 'Customer Payment') { var a = rec[lnorm_(r.party)]; if (a) a.paid += num_(r.amount); }
-    if (r.type === 'out' && r.cat === 'Vendor') { var b = pay[lnorm_(r.party)]; if (b) { b.paid += num_(r.amount); (b.pays = b.pays || []).push({ ref: (str_(r.note).match(/CC-PUR-\d+|OPEN/) || [''])[0], amt: num_(r.amount) }); } }
+    if (r.type === 'out' && r.cat === 'Vendor') { var b = pay[lnorm_(r.party)]; if (b) { b.paid += num_(r.amount); (b.pays = b.pays || []).push({ ref: (str_(r.note).match(/CC-PUR-\d+|OPEN/) || [''])[0], amt: num_(r.amount), date: str_(r.date).slice(0, 10), mode: str_(r.mode), note: str_(r.note).slice(0, 120) }); } }
   });
   /* a payment that names a bill (note "CC-PUR-..." or "OPEN") goes to that bill; any other payment pays the oldest bills first */
   Object.keys(pay).forEach(function (k) {
@@ -70,8 +70,10 @@ function Ledger_sum_(ctx, p) {
     (x.pays || []).forEach(function (p) { var hit = p.ref && L.filter(function (b) { return b.id === p.ref; })[0]; if (hit) hit.paid += p.amt; else free += p.amt; });
     L.forEach(function (b) { var over = b.paid - b.total; if (over > 0) { free += over; b.paid = b.total; } });
     L.forEach(function (b) { var need = b.total - b.paid, use = Math.min(need, free); if (use > 0) { b.paid += use; free -= use; } });
-    x.list = L.map(function (b) { b.left = Math.round((b.total - b.paid) * 100) / 100; return b; }).filter(function (b) { return b.left > 0.5; });
-    delete x.pays;
+    L.forEach(function (b) { b.left = Math.round((b.total - b.paid) * 100) / 100; });
+    x.all = L.slice().reverse();                                   // newest first, paid bills too
+    x.list = L.filter(function (b) { return b.left > 0.5; });      // only bills with money left
+    x.paylog = (x.pays || []).sort(function (a, b) { return a.date < b.date ? 1 : -1; }); delete x.pays;
   });
   var fin = function (map) {
     var rows = Object.keys(map).map(function (k) { var x = map[k]; x.left = Math.round((x.open + x.bills - x.paid) * 100) / 100; return x; }).filter(function (x) { return x.left > 0.5; });

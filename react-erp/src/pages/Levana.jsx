@@ -2,24 +2,39 @@
    Server ledger.sum adds up: opening balances copied once from Hisab + ERP sales bills marked Baki / part-paid + ERP purchase bills not paid,
    minus Cash Book payments ("Customer Payment" in / "Vendor" out) by party name. Payments are saved in the Cash Book (cash.add); nothing old is changed. */
 import React, { useEffect, useState } from 'react';
-import { Alert, Autocomplete, Box, Button, MenuItem, Paper, Stack, TextField, Typography } from '@mui/material';
+import { Alert, Autocomplete, Box, Button, MenuItem, Paper, Stack, Tab, Tabs, TextField, Typography, Chip } from '@mui/material';
+import { openPurchase } from './Purchase.jsx';
 import { api, inr, isAdmin, rid, toast, work, todayStr } from '../lib/core.js';
 import { PageHead, Skel, DataTable, openDialog } from '../lib/ui.jsx';
 import { refresh } from '../lib/nav.js';
 
 const ACCTS = ['Cash', 'HDFC', 'IDBI', 'Wallet', 'Saving'];
+/* vendor box like Hisab: tabs Baki bill / Badha bill / Payment / Vigat; a click on a bill opens the full purchase (serials, invoice, lines) */
+function VendorBox({ x }) {
+  const [t, setT] = useState(0);
+  const billCols = [{ h: 'Date', k: b => b.date || '-' }, { h: 'Bill', k: b => <><b>{b.id === 'OPEN' ? b.bill : 'Bill ' + (b.bill || '-')}</b>{b.id !== 'OPEN' && <><br /><small>{b.id} · kholva click karo</small></>}</> },
+    { h: 'Rakam ₹', align: 'right', k: b => inr(b.total) }, { h: 'Baki ₹', align: 'right', k: b => b.left > 0.5 ? <b style={{ color: '#b91c1c' }}>{inr(b.left)}</b> : <Chip size="small" color="success" label="Chukvayu" /> },
+    { h: '', k: b => b.left > 0.5 ? <Button size="small" variant="contained" color="error" onClick={e => { e.stopPropagation(); payBox('PAY', x.name, null, b); }}>Aapya</Button> : null }];
+  const open = b => { if (b.id && b.id !== 'OPEN') openPurchase(b.id); };
+  const all = x.all || x.list || [], pl = x.paylog || [];
+  return <Box>
+    <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 1 }}><Typography variant="h5" fontWeight={900} color="#b91c1c">{inr(x.left)}</Typography><Chip color="warning" label="Devana" /></Stack>
+    <Tabs value={t} onChange={(e, v) => setT(v)} variant="scrollable" sx={{ mb: 1 }}><Tab label={'Baki bill (' + (x.list || []).length + ')'} /><Tab label={'Badha bill (' + all.length + ')'} /><Tab label={'Payment (' + pl.length + ')'} /><Tab label="Vigat" /></Tabs>
+    {t === 0 && <DataTable rows={x.list || []} empty="Koi baki bill nathi 🎉" onRow={open} cols={billCols} />}
+    {t === 1 && <DataTable rows={all} empty="Koi bill nathi" onRow={open} cols={billCols} />}
+    {t === 2 && <DataTable rows={pl} empty="Haju koi payment nondhyu nathi" cols={[{ h: 'Date', k: p => p.date }, { h: 'Rakam ₹', align: 'right', k: p => <b>{inr(p.amt)}</b> }, { h: 'Khatu', k: p => p.mode }, { h: 'Bill', k: p => p.ref ? (p.ref === 'OPEN' ? 'Juno baki' : p.ref) : 'Juna bill ma' }, { h: 'Note', k: p => <small>{p.note}</small> }]} />}
+    {t === 3 && <Stack gap={0.5}><Typography>Juno baki (Hisab mathi): <b>{inr(x.open)}</b></Typography><Typography>ERP purchase bill baki: <b>{inr(x.bills)}</b></Typography><Typography>Aapelu payment: <b>− {inr(x.paid)}</b></Typography><Typography fontWeight={900}>Devana: {inr(x.left)}</Typography></Stack>}
+  </Box>;
+}
 function openParty(x, kind) {
+  if (kind === 'PAY') return openDialog(x.name, () => <VendorBox x={x} />, { maxWidth: 'md', actions: close => <><Button color="inherit" onClick={close}>Band</Button><Button variant="contained" color="error" onClick={() => { close(); payBox('PAY', x.name); }}>💸 Payment aapya (juna bill ma)</Button></> });
   openDialog(x.name + ' · ' + inr(x.left), () => <Stack gap={1} sx={{ pt: 1 }}>
     {x.mobile && <Typography>📞 {x.mobile}</Typography>}
     <Typography>Juno baki (Hisab mathi): <b>{inr(x.open)}</b></Typography>
-    <Typography>{kind === 'REC' ? 'ERP na baki bill' : 'ERP na purchase bill (chukavya vagar)'}: <b>{inr(x.bills)}</b> ({x.n} bill)</Typography>
-    <Typography>{kind === 'REC' ? 'Pachhi aavela payment' : 'Pachhi aapela payment'}: <b>− {inr(x.paid)}</b></Typography>
-    <Typography variant="h6" fontWeight={900} color={kind === 'REC' ? '#c2410c' : '#b91c1c'}>{kind === 'REC' ? 'Levana' : 'Devana'}: {inr(x.left)}</Typography>
-    {kind === 'PAY' && (x.list || []).length > 0 && <><Typography fontWeight={800} sx={{ mt: 1 }}>Bill pramane baki ({x.list.length} bill)</Typography>
-      <DataTable rows={x.list} cols={[{ h: 'Bill', k: b => <><b>{b.id === 'OPEN' ? b.bill : 'Bill ' + (b.bill || '-')}</b><br /><small>{b.date}{b.id !== 'OPEN' ? ' · ' + b.id : ''}</small></> },
-        { h: 'Bill ₹', align: 'right', k: b => inr(b.total) }, { h: 'Baki ₹', align: 'right', k: b => <b style={{ color: '#b91c1c' }}>{inr(b.left)}</b> },
-        { h: '', k: b => <Button size="small" variant="contained" color="error" onClick={() => payBox('PAY', x.name, null, b)}>Aapya</Button> }]} /></>}
-  </Stack>, { maxWidth: kind === 'PAY' ? 'md' : 'xs', actions: close => <><Button color="inherit" onClick={close}>Band</Button><Button variant="contained" onClick={() => { close(); payBox(kind, x.name); }}>{kind === 'REC' ? '💰 Payment aavya' : '💸 Payment aapya'}</Button></> });
+    <Typography>ERP na baki bill: <b>{inr(x.bills)}</b> ({x.n} bill)</Typography>
+    <Typography>Pachhi aavela payment: <b>− {inr(x.paid)}</b></Typography>
+    <Typography variant="h6" fontWeight={900} color="#c2410c">Levana: {inr(x.left)}</Typography>
+  </Stack>, { maxWidth: 'xs', actions: close => <><Button color="inherit" onClick={close}>Band</Button><Button variant="contained" onClick={() => { close(); payBox(kind, x.name); }}>💰 Payment aavya</Button></> });
 }
 function payBox(kind, party, names, bill) {   // bill: one vendor bill from the Devana list -> this payment goes to that bill
   const v = { party: party || '', amount: bill ? String(bill.left) : '', mode: 'Cash', date: todayStr(), note: '' };
