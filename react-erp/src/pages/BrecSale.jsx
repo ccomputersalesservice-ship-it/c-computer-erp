@@ -2,7 +2,7 @@
    Nothing is saved here. The owner enters prices and presses Save in the order form. */
 import React, { useState } from 'react';
 import { Alert, Button, Paper, Stack, Typography } from '@mui/material';
-import { api, toast, inr, S } from '../lib/core.js';
+import { api, toast, inr, S, isAdmin } from '../lib/core.js';
 import { openDialog, closeDialogs } from '../lib/ui.jsx';
 import { go, refresh } from '../lib/nav.js';
 import { openOrder, editBill } from './Sales.jsx';
@@ -11,6 +11,7 @@ import { cleanPart, queriesOf, bestOf, canon, plain } from '../lib/partmatch.js'
 /* price typed per part in the Build Record: kept on this device, used as the starting price when the Sales Entry is made */
 export const brPriceGet = id => { try { return (JSON.parse(localStorage.getItem('ccBrPrice') || '{}')[id]) || ''; } catch (e) { return ''; } };
 export const brPriceSet = (id, v) => { try { const m = JSON.parse(localStorage.getItem('ccBrPrice') || '{}'); if (String(v).trim()) m[id] = String(v).trim(); else delete m[id]; localStorage.setItem('ccBrPrice', JSON.stringify(m)); } catch (e) { } };
+const BR_MARKUP = 3000;   // owner's rule: sale = purchase + 3000
 const QC = {};
 const quick = q => { const k = q.toLowerCase(); const c = QC[k]; if (c && Date.now() - c.at < 120000) return c.p; const pr = api('prod.quick', { q }, { loader: false }).catch(() => null); QC[k] = { at: Date.now(), p: pr }; return pr; };
 async function suggest(x) {
@@ -77,6 +78,18 @@ export async function brecLines(b, tick) {
   /* same quantity product twice without serials = one line with qty 2 */
   const lines = []; out.filter(Boolean).forEach(l => { const s = l.src && lines.find(z => z.src && z.productId === l.productId); if (s) s.qty++; else lines.push(l); });
   lines.forEach(l => { delete l.src; }); done.sort((a, c) => a.i - c.i);
+  /* owner only: price = purchase (product cost) + MARKUP, spread over the lines. Skipped if a price was typed per part, or any line has no cost. Every price can still be changed in the form. */
+  try {
+    if (isAdmin() && lines.length && !parts.some(x => x.partId && brPriceGet(x.partId))) {
+      const pids = [...new Set(lines.map(l => l.productId))], cost = {};
+      await Promise.all(pids.map(async id => { try { cost[id] = +((await api('prod.get', { id }, L0)) || {}).CostPrice || 0; } catch (e) { cost[id] = 0; } }));
+      if (lines.every(l => cost[l.productId] > 0)) {
+        const base = lines.reduce((t, l) => t + cost[l.productId] * (+l.qty || 1), 0), want = base + BR_MARKUP; let used = 0;
+        lines.forEach((l, i) => { const q = +l.qty || 1, share = i === lines.length - 1 ? want - used : Math.round(cost[l.productId] * q * want / base); used += share; l.price = String(Math.round(share / q)); });
+        guess.push('Price auto: kharidi ₹' + Math.round(base) + ' + ₹' + BR_MARKUP + ' = ₹' + Math.round(want) + '. Jarur hoy to darek line no price badli shako.');
+      }
+    }
+  } catch (e) { }
   return { rec: b.recId, customer: b.customer || {}, total: parts.length, lines, done, miss, guess };
 }
 
