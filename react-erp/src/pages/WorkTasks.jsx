@@ -63,7 +63,7 @@ export function NotifBell() {
       if (!seen && fresh.length) {
         try { sessionStorage.setItem('ccWtLogin', '1'); } catch (e) { }
         openDialog('🔔 Tamara navi notification (' + fresh.length + ')', () => <Stack gap={1}>{fresh.slice(0, 8).map(x => <Paper key={x.id} variant="outlined" sx={{ p: 1 }}><Typography sx={{ fontWeight: 700 }}>{x.text}</Typography><Typography variant="caption" color="text.secondary">{x.at}</Typography></Paper>)}</Stack>,
-          { maxWidth: 'xs', actions: close => <><Button onClick={() => { api('wt.read', { all: true }).then(() => load()); close(); }}>Vanchyu</Button><Button variant="contained" onClick={() => { close(); go('worktasks'); }}>Task kholo</Button></> });
+          { maxWidth: 'xs', actions: close => <><Button onClick={() => { api('wt.read', { all: true }).then(() => load()); close(); }}>Vanchyu</Button><Button variant="contained" onClick={() => { close(); go(fresh.some(x => !/^CC-ONS-/.test(x.tid || '')) ? 'worktasks' : 'onsite'); }}>Kholo</Button></> });
       } else try { sessionStorage.setItem('ccWtLogin', '1'); } catch (e) { }
     }, () => { }), 25000);   /* wait so the first screen loads first */
     /* every minute: new task / Serial Pending -> sound + phone/PC system notification (works while the ERP is open, also in the background) */
@@ -90,7 +90,7 @@ export function NotifBell() {
     <Popover open={!!an} anchorEl={an} onClose={() => setAn(null)} anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }} transformOrigin={{ vertical: 'top', horizontal: 'right' }}>
       <Box sx={{ width: 330, maxWidth: '92vw' }}>
         <Stack direction="row" alignItems="center" sx={{ px: 1.5, py: 1, bgcolor: NAVY, color: '#fff' }}><Typography fontWeight={800} sx={{ flex: 1 }}>🔔 Notifications</Typography><Button size="small" sx={{ color: '#fff' }} onClick={mark}>Badhu vanchyu</Button></Stack>
-        <Box sx={{ maxHeight: 360, overflow: 'auto' }}>{!d.rows.length ? <Typography sx={{ p: 2 }} color="text.secondary">Koi notification nathi.</Typography> : d.rows.map(x => <Box key={x.id} onClick={() => { setAn(null); go('worktasks'); }} sx={{ px: 1.5, py: 1, borderBottom: '1px solid #eef1f7', cursor: 'pointer', bgcolor: x.read ? '#fff' : '#eff6ff' }}><Typography sx={{ fontSize: 13.5, fontWeight: x.read ? 500 : 800 }}>{x.text}</Typography><Typography variant="caption" color="text.secondary">{x.at}</Typography></Box>)}</Box>
+        <Box sx={{ maxHeight: 360, overflow: 'auto' }}>{!d.rows.length ? <Typography sx={{ p: 2 }} color="text.secondary">Koi notification nathi.</Typography> : d.rows.map(x => <Box key={x.id} onClick={() => { setAn(null); go(/^CC-ONS-/.test(x.tid || '') ? 'onsite' : 'worktasks'); }} sx={{ px: 1.5, py: 1, borderBottom: '1px solid #eef1f7', cursor: 'pointer', bgcolor: x.read ? '#fff' : '#eff6ff' }}><Typography sx={{ fontSize: 13.5, fontWeight: x.read ? 500 : 800 }}>{x.text}</Typography><Typography variant="caption" color="text.secondary">{x.at}</Typography></Box>)}</Box>
       <PushButton /></Box></Popover></>;
 }
 

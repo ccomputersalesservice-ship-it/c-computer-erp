@@ -1,8 +1,8 @@
 /* Onsite Visit: customer na ghare/dukan par su kaam karyu + customer ni sign (aangli thi) */
 import React, { useEffect, useRef, useState } from 'react';
-import { Box, Button, Paper, Stack, TextField, Typography, Chip } from '@mui/material';
-import { api, rid, toast, work, inr, esc, LOGO } from '../lib/core.js';
-import { openDialog } from '../lib/ui.jsx';
+import { Box, Button, MenuItem, Paper, Stack, TextField, Typography, Chip } from '@mui/material';
+import { api, rid, toast, work, inr, esc, LOGO, pickFile, shrinkImage } from '../lib/core.js';
+import { openDialog, confirmBox } from '../lib/ui.jsx';
 import { docPdfWa } from '../docs/invoice.jsx';
 
 /* '2026-12-31 20:05' -> '31-12-2026, 8:05 PM' */
@@ -46,17 +46,68 @@ h1{font-size:22px;letter-spacing:2px;background:#0b1f4b;color:#fff;padding:9px 1
 }
 export const slipMsg = o => `Namaste ${o.customer}, C COMPUTER ni onsite service ${dt(o.at)} e puri thai chhe. Slip No. ${o.id}. PDF sathe mokli chhe. Aabhar! - C COMPUTER, 8160088439`;
 
-function openNew(job) {
-  const v = { jobId: job ? job.id : '', customer: job ? job.name : '', mobile: job ? String(job.phone).replace(/\D/g, '').slice(-10) : '', address: '', problem: job ? [job.device, job.issue].filter(Boolean).join(' - ') : '', work: '', amount: '' }, pad = {}, _r = rid();
+/* where to go: the pasted Google Maps link, else a map search of the address */
+const mapOf = r => /^https:\/\//i.test(r.map || '') ? r.map : r.address ? 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(r.address + (/surat/i.test(r.address) ? '' : ', Surat')) : '';
+const gpsUrl = o => 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(o.lat + ',' + o.lng);
+const getGps = () => new Promise((ok, no) => { if (!navigator.geolocation) return no(new Error('no')); navigator.geolocation.getCurrentPosition(p => ok({ lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy }), no, { enableHighAccuracy: true, timeout: 20000, maximumAge: 60000 }); });
+
+/* office: give the visit to a staff member (r = change a visit already given, job = from a Service job) */
+function openAssign(staff, job, r) {
+  const v = r ? { id: r.id, customer: r.customer, mobile: r.mobile, address: r.address, map: r.map, problem: r.problem, plan: String(r.plan || '').replace(' ', 'T'), staff: r.staff }
+    : { jobId: job ? job.id : '', customer: job ? job.name : '', mobile: job ? String(job.phone).replace(/\D/g, '').slice(-10) : '', address: '', map: '', problem: job ? [job.device, job.issue].filter(Boolean).join(' - ') : '', plan: '', staff: '' }, _r = rid();
   const F = () => { const [, f] = useState(0); const set = (k, x) => { v[k] = x; f(n => n + 1); };
     return <Stack gap={1.4} sx={{ pt: .5 }}>
-      {job && <Chip color="info" label={'Service job ' + job.sid + ' · sign pachhi aa job pan Complete (Delivered) thashe'} sx={{ height: 'auto', py: .6, '& .MuiChip-label': { whiteSpace: 'normal' } }} />}
+      {job && <Chip color="info" label={'Service job ' + job.sid} />}
+      <TextField select label="Kone moklvo (staff) *" value={v.staff} onChange={e => set('staff', e.target.value)} fullWidth>{(staff || []).map(x => <MenuItem key={x} value={x}>{x}</MenuItem>)}</TextField>
+      <TextField label="Customer naam *" value={v.customer} onChange={e => set('customer', e.target.value)} fullWidth />
+      <TextField label="Mobile *" value={v.mobile} onChange={e => set('mobile', e.target.value.replace(/\D/g, '').slice(-10))} fullWidth inputProps={{ inputMode: 'numeric' }} />
+      <TextField label="Address / jagya" value={v.address} onChange={e => set('address', e.target.value)} fullWidth />
+      <TextField label="📍 Google Map location link" value={v.map} onChange={e => set('map', e.target.value)} fullWidth helperText="Customer e WhatsApp ma moklel location kholi, link copy kari ahiya paste karo (na hoy to Address chalse)" />
+      <TextField label="Su problem / su kaam karvanu *" value={v.problem} onChange={e => set('problem', e.target.value)} fullWidth multiline minRows={2} />
+      <TextField type="datetime-local" label="Kyare javanu (jaruri nathi)" value={v.plan} onChange={e => set('plan', e.target.value)} fullWidth InputLabelProps={{ shrink: true }} />
+    </Stack>; };
+  openDialog(r ? '✏️ Onsite kaam badlo' : '👤 Staff ne Onsite kaam aapo', () => <F />, { maxWidth: 'sm', sticky: true, actions: close => <><Button color="inherit" onClick={close}>Cancel</Button>
+    <Button variant="contained" size="large" onClick={() => {
+      if (!v.staff) return toast('Kone moklvo te staff pasand karo', 'bad');
+      if (v.customer.trim().length < 2) return toast('Customer naam lakho', 'bad');
+      if (v.mobile.length !== 10) return toast('Mobile 10 ank no lakho', 'bad');
+      if (v.problem.trim().length < 2) return toast('Su kaam karvanu te lakho', 'bad');
+      work(async () => { await api('onsite.assign', v, { rid: _r + (r ? Date.now() : '') }); toast('✅ ' + v.staff + ' ne kaam mokli didhu', 'ok'); close(); RELOAD(); });
+    }}>{r ? 'Save' : '📤 ' + 'Staff ne moklo'}</Button></> });
+}
+
+/* ---------- photos: CPU / machine and customer ---------- */
+const PH = [['CPU', '🖥️ CPU / machine photo'], ['Customer', '👤 Customer photo']];
+const phRead = async f => ({ dataUrl: await shrinkImage(f, 1100, 0.72), thumbUrl: await shrinkImage(f, 150, 0.6) });
+const phSend = (id, kind, x) => api('onsite.photo', { id, kind, ...x }, { rid: rid() });
+function openBig(fid) { const B = () => { const [u, setU] = useState(null), [e, setE] = useState(''); useEffect(() => { api('onsite.photofull', { fid }).then(setU, x => setE(x.message)); }, []); return e ? <Typography>{e}</Typography> : u ? <img src={u} alt="" style={{ width: '100%', borderRadius: 10 }} /> : <Typography>Load thay chhe…</Typography>; }; openDialog('Photo', () => <B />, { maxWidth: 'sm' }); }
+/* photos already saved + buttons to add more */
+function Photos({ id, list, onAdd }) {
+  const add = async k => { const f = await pickFile(false); if (!f) return; work(async () => { await phSend(id, k, await phRead(f)); toast('Photo save thayo ✓', 'ok'); onAdd && onAdd(); }); };
+  return <Box><Stack direction="row" gap={1} flexWrap="wrap">{(list || []).map(p => <Box key={p.fid} onClick={() => openBig(p.fid)} sx={{ textAlign: 'center', cursor: 'pointer' }}><img src={p.thumb} alt="" style={{ width: 84, height: 84, objectFit: 'cover', borderRadius: 10, border: '1px solid #cbd5e1', display: 'block' }} /><Typography variant="caption">{p.kind}</Typography></Box>)}</Stack>
+    <Stack direction="row" gap={1} flexWrap="wrap" sx={{ mt: .6 }}>{PH.map(([k, t]) => <Button key={k} size="small" variant="outlined" onClick={() => add(k)}>＋ {t}</Button>)}</Stack></Box>;
+}
+function openPhotos(r) { const B = () => { const [o, setO] = useState(null), load = () => api('onsite.get', { id: r.id }, { fresh: true }).then(setO, e => toast(e.message, 'bad')); useEffect(() => { load(); }, []); return o ? <Photos id={r.id} list={o.photos} onAdd={load} /> : <Typography>Load thai rahyu chhe…</Typography>; }; openDialog('📷 Photo · ' + r.customer, () => <B />, { maxWidth: 'sm' }); }
+
+/* staff at the customer's place: r = visit given by the office, job = Service job, none = new */
+function openDone(r, job) {
+  const v = r ? { id: r.id, customer: r.customer, mobile: r.mobile, address: r.address, problem: r.problem, work: '', amount: '' }
+    : { jobId: job ? job.id : '', customer: job ? job.name : '', mobile: job ? String(job.phone).replace(/\D/g, '').slice(-10) : '', address: '', problem: job ? [job.device, job.issue].filter(Boolean).join(' - ') : '', work: '', amount: '' }, pad = {}, _r = rid(), sid = r ? r.jobSid : job ? job.sid : '', loc = { d: null }, phs = [];
+  const F = () => { const [, f] = useState(0), [g, setG] = useState(isPhone() ? 'wait' : 'off'); const set = (k, x) => { v[k] = x; f(n => n + 1); };
+    const ask = () => { setG('wait'); getGps().then(x => { loc.d = x; setG('ok'); }, () => setG('no')); };
+    useEffect(() => { if (isPhone()) ask(); }, []);
+    return <Stack gap={1.4} sx={{ pt: .5 }}>
+      {sid && <Chip color="info" label={'Service job ' + sid + ' · sign pachhi aa job pan Complete (Delivered) thashe'} sx={{ height: 'auto', py: .6, '& .MuiChip-label': { whiteSpace: 'normal' } }} />}
+      {g !== 'off' && <Paper variant="outlined" sx={{ p: 1, borderRadius: 2, bgcolor: g === 'ok' ? '#f0fdf4' : '#fff7ed', display: 'flex', alignItems: 'center', gap: 1 }}><Typography sx={{ flex: 1, fontSize: 14, fontWeight: 700 }}>{g === 'ok' ? '📍 Location aavi gayu, Complete sathe office ma jashe' : g === 'wait' ? '📍 Location levay chhe… phone puchhe to Allow karo' : '📍 Location na malyu. Phone ma Location chalu kari Allow karo (vagar pan Complete thashe)'}</Typography>{g === 'no' && <Button size="small" onClick={ask}>Farithi</Button>}</Paper>}
       <TextField label="Customer naam *" value={v.customer} onChange={e => set('customer', e.target.value)} fullWidth />
       <TextField label="Mobile *" value={v.mobile} onChange={e => set('mobile', e.target.value.replace(/\D/g, '').slice(0, 10))} fullWidth inputProps={{ inputMode: 'numeric' }} />
       <TextField label="Address / jagya" value={v.address} onChange={e => set('address', e.target.value)} fullWidth />
       <TextField label="Su problem hati" value={v.problem} onChange={e => set('problem', e.target.value)} fullWidth multiline minRows={2} />
       <TextField label="Customer ne tya su kaam karyu *" value={v.work} onChange={e => set('work', e.target.value)} fullWidth multiline minRows={3} />
       <TextField label="Rakam ₹ (jo lidhi hoy to)" value={v.amount} onChange={e => set('amount', e.target.value.replace(/[^\d.]/g, ''))} fullWidth inputProps={{ inputMode: 'decimal' }} />
+      <Box><Typography fontWeight={800}>📷 Photo (jaruri nathi)</Typography>
+        <Stack direction="row" gap={1} flexWrap="wrap" sx={{ my: .6 }}>{phs.map((p, i) => <Box key={i} sx={{ position: 'relative', textAlign: 'center' }}><img src={p.thumbUrl} alt="" style={{ width: 84, height: 84, objectFit: 'cover', borderRadius: 10, border: '1px solid #cbd5e1', display: 'block' }} /><Typography variant="caption">{p.kind}</Typography><Button size="small" color="error" onClick={() => { phs.splice(i, 1); f(n => n + 1); }} sx={{ position: 'absolute', top: 0, right: 0, minWidth: 0, p: 0, width: 26, height: 26, bgcolor: '#fff' }}>✕</Button></Box>)}</Stack>
+        <Stack direction="row" gap={1} flexWrap="wrap">{PH.map(([k, t]) => <Button key={k} size="small" variant="outlined" onClick={async () => { const x = await pickFile(false); if (!x) return; if (phs.length >= 8) return toast('Vadhu ma vadhu 8 photo', 'bad'); try { phs.push({ kind: k, ...(await phRead(x)) }); f(n => n + 1); } catch (e) { toast('Photo vanchi na shakayo', 'bad'); } }}>＋ {t}</Button>)}</Stack></Box>
       <Typography fontWeight={800}>✍️ Customer ni sign (aangli thi) <small style={{ fontWeight: 500 }}>· {dt(nowS())}</small></Typography>
       <SignPad pad={pad} />
     </Stack>; };
@@ -66,24 +117,50 @@ function openNew(job) {
       if (v.mobile.length !== 10) return toast('Mobile 10 ank no lakho', 'bad');
       if (v.work.trim().length < 2) return toast('Su kaam karyu te lakho', 'bad');
       const sign = pad.get && pad.get(); if (!sign) return toast('Customer ni sign levi jaruri chhe', 'bad');
-      work(async () => { const r = await api('onsite.save', { ...v, sign }, { rid: _r }); toast('✅ Complete thayu · ' + dt(r.at) + (r.jobDone ? ' · Job ' + r.jobSid + ' pan Complete' : ''), 'ok'); close(); RELOAD(); });
+      work(async () => { const x = await api('onsite.save', { ...v, sign, ...(loc.d || {}) }, { rid: _r }); toast('✅ Complete thayu · ' + dt(x.at) + (x.jobDone ? ' · Job ' + x.jobSid + ' pan Complete' : ''), 'ok'); close(); RELOAD();
+        let bad = 0; for (const p of phs) try { await phSend(x.id, p.kind, { dataUrl: p.dataUrl, thumbUrl: p.thumbUrl }); } catch (e) { bad++; }
+        if (bad) toast(bad + ' photo save na thayo. Visit kholi ne farithi umero.', 'bad'); });
     }}>✅ Complete</Button></> });
+}
+
+/* a visit waiting to be done */
+function PendCard({ r, d }) {
+  const m = mapOf(r), late = r.plan && r.plan < nowS().replace('T', ' ');
+  return <Paper sx={{ p: 1.4, borderRadius: 3, borderLeft: '5px solid ' + (late ? '#dc2626' : '#f59e0b') }}>
+    <Stack direction="row" justifyContent="space-between" gap={1}><b>{r.customer}</b><Chip size="small" color="warning" label="⏳ Baki" /></Stack>
+    <Typography variant="body2" sx={{ mt: .3 }}>{r.problem}</Typography>
+    {r.address && <Typography variant="body2" color="text.secondary">🏠 {r.address}</Typography>}
+    <Typography variant="caption" color="text.secondary">👤 {r.staff}{r.plan ? ' · 🕒 ' + dt(r.plan) : ''}{r.jobSid ? ' · ' + r.jobSid : ''}{r.by ? ' · aapyu: ' + r.by + ', ' + dt(r.asgAt) : ''}</Typography>
+    <Stack direction="row" gap={1} flexWrap="wrap" sx={{ mt: 1 }}>
+      <Button size="small" variant="outlined" href={'tel:' + r.mobile}>📞 {r.mobile}</Button>
+      {m && <Button size="small" variant="outlined" href={m} target="_blank" rel="noopener noreferrer">📍 Rasto kholo</Button>}
+      <Button size="small" variant="contained" color="success" onClick={() => openDone(r)}>✍️ Kaam puru karo</Button>
+      <Button size="small" variant="outlined" onClick={() => openPhotos(r)}>📷 Photo</Button>
+      {d.office && <Button size="small" onClick={() => openAssign(d.staff, null, r)}>✏️ Badlo</Button>}
+      {d.office && <Button size="small" color="error" onClick={() => confirmBox('Aa onsite kaam cancel karvu? ' + r.customer).then(ok => { if (ok) work(async () => { await api('onsite.cancel', { id: r.id }, { rid: rid() }); toast('Cancel thayu', 'ok'); RELOAD(); }); })}>Cancel</Button>}
+    </Stack>
+  </Paper>;
 }
 
 function openView(r, office) {
   const cur = { o: null };
   const B = () => { const [o, setO] = useState(null);
-    useEffect(() => { api('onsite.get', { id: r.id }, { fresh: true }).then(x => { cur.o = x; setO(x); }, e => toast(e.message, 'bad')); }, []);
+    const load = () => api('onsite.get', { id: r.id }, { fresh: true }).then(x => { cur.o = x; setO(x); }, e => toast(e.message, 'bad'));
+    useEffect(() => { load(); }, []);
     if (!o) return <Typography>Load thai rahyu chhe…</Typography>;
     return <Stack gap={1}>
       <Typography><b>{o.customer}</b> {o.mobile && '· ' + o.mobile} <Chip size="small" color="success" label="✅ Complete" /></Typography>
-      {o.address && <Typography variant="body2">📍 {o.address}</Typography>}
+      {o.address && <Typography variant="body2">🏠 {o.address}</Typography>}
+      {o.lat && <Button size="small" variant="outlined" href={gpsUrl(o)} target="_blank" rel="noopener noreferrer" sx={{ alignSelf: 'flex-start' }}>📍 Staff e kya thi puru karyu (Map){o.acc ? ' · ±' + o.acc + ' m' : ''}</Button>}
+      {!o.lat && <Typography variant="caption" color="text.secondary">📍 Location nathi aavyu</Typography>}
+      {o.by && <Typography variant="caption" color="text.secondary">Kaam aapyu: {o.by}, {dt(o.asgAt)}</Typography>}
       <Typography variant="body2" color="text.secondary">{dt(o.at)} · {o.staff} · {o.id}{o.jobSid ? ' · Job ' + o.jobSid : ''}</Typography>
       {o.problem && <Paper variant="outlined" sx={{ p: 1.2, borderRadius: 2 }}><b>Problem:</b> {o.problem}</Paper>}
       <Paper variant="outlined" sx={{ p: 1.2, borderRadius: 2 }}><b>Kaam karyu:</b> {o.work}</Paper>
       {o.amount > 0 && <Typography><b>Rakam:</b> {inr(o.amount)}</Typography>}
       <Typography fontWeight={800}>Customer ni sign · {dt(o.at)}</Typography>
       {o.sign && <img src={o.sign} alt="sign" style={{ width: '100%', maxWidth: 420, border: '1px solid #cbd5e1', borderRadius: 10 }} />}
+      <Typography fontWeight={800}>📷 Photo</Typography><Photos id={o.id} list={o.photos} onAdd={load} />
       <Typography variant="body2" sx={{ fontWeight: 700, color: o.sentAt ? '#15803d' : '#b45309' }}>{o.sentAt ? '📲 PDF mokli didhi: ' + dt(o.sentAt) + ' · ' + o.sentBy : isPhone() || !office ? '📲 PDF office na PC thi customer ne jashe' : '📲 PDF haju mokalvani baki. "PDF mokalo" dabavo, WhatsApp ma mokli ne "Mokli didhi" dabavo.'}</Typography>
     </Stack>; };
   /* the PDF goes only from an office login on a computer (office WhatsApp Web), never from a phone */
@@ -99,21 +176,22 @@ export default function Onsite() {
   useEffect(() => { const t = setTimeout(load, q ? 400 : 0); return () => clearTimeout(t); }, [q]);
   /* office PC with this page open: a visit signed outside shows up by itself (only while the page is visible) */
   useEffect(() => { const t = setInterval(() => { if (!document.hidden) RELOAD(); }, 60000); return () => clearInterval(t); }, []);
-  const rows = d ? d.rows || [] : null, jobs = (d && d.jobs) || [], office = !!(d && d.office);
+  const all = d ? d.rows || [] : null, pend = (all || []).filter(r => r.status === 'Pending'), rows = all && all.filter(r => r.status !== 'Pending'), jobs = (d && d.jobs) || [], office = !!(d && d.office);
   return <Box sx={{ maxWidth: 720, mx: 'auto', pb: 4 }}>
     <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ mb: 1.5 }}>
       <Typography variant="h5" fontWeight={800}>📍 Onsite Visit</Typography>
-      <Button variant="contained" onClick={() => openNew()}>＋ Navi Visit</Button>
+      <Stack direction="row" gap={1} flexWrap="wrap" justifyContent="flex-end">{office && <Button variant="contained" onClick={() => openAssign(d.staff)}>👤 Staff ne kaam aapo</Button>}<Button variant={office ? 'outlined' : 'contained'} onClick={() => openDone()}>＋ Navi Visit</Button></Stack>
     </Stack>
     {office && d.toSend > 0 && <Paper sx={{ p: 1.3, mb: 1.5, borderRadius: 3, bgcolor: '#fff7ed', border: '1px solid #fdba74', fontWeight: 700 }}>📲 {d.toSend} slip customer ne mokalvani baki{isPhone() ? ' (office na PC thi mokalo)' : ''}</Paper>}
-    {jobs.length > 0 && !q && <Box sx={{ mb: 2 }}><Typography fontWeight={800} sx={{ mb: .8 }}>Baki Onsite job (dabavo etle vigat bharai jashe)</Typography><Stack gap={1}>{jobs.map(j => <Paper key={j.id} onClick={() => openNew(j)} sx={{ p: 1.3, borderRadius: 3, cursor: 'pointer', borderLeft: '5px solid #f59e0b' }}><Stack direction="row" justifyContent="space-between"><b>{j.name}</b><Chip size="small" color="warning" label={j.sid} /></Stack><Typography variant="body2">{j.device} · {j.issue}</Typography></Paper>)}</Stack></Box>}
+    {pend.length > 0 && <Box sx={{ mb: 2 }}><Typography fontWeight={800} sx={{ mb: .8 }}>⏳ {office ? 'Staff pase baki' : 'Tamare javanu chhe'} ({pend.length})</Typography><Stack gap={1}>{pend.map(r => <PendCard key={r.id} r={r} d={d} />)}</Stack></Box>}
+    {jobs.length > 0 && !q && <Box sx={{ mb: 2 }}><Typography fontWeight={800} sx={{ mb: .8 }}>Service na Onsite job, haju koi ne aapya nathi</Typography><Stack gap={1}>{jobs.map(j => <Paper key={j.id} onClick={() => office ? openAssign(d.staff, j) : openDone(null, j)} sx={{ p: 1.3, borderRadius: 3, cursor: 'pointer', borderLeft: '5px solid #f59e0b' }}><Stack direction="row" justifyContent="space-between"><b>{j.name}</b><Chip size="small" color="warning" label={j.sid} /></Stack><Typography variant="body2">{j.device} · {j.issue}</Typography></Paper>)}</Stack></Box>}
     <TextField size="small" fullWidth placeholder="Naam / Mobile / Address" value={q} onChange={e => setQ(e.target.value)} sx={{ mb: 1.5 }} />
     <Stack gap={1}>
-      {rows === null ? <Typography color="text.secondary">Load thai rahyu chhe…</Typography> : rows.length === 0 ? <Paper sx={{ p: 2, textAlign: 'center', borderRadius: 3 }}>Koi visit nathi. "＋ Navi Visit" dabavo.</Paper>
-        : rows.map(r => <Paper key={r.id} onClick={() => openView(r, office)} sx={{ p: 1.4, borderRadius: 3, cursor: 'pointer' }}>
+      {rows === null ? <Typography color="text.secondary">Load thai rahyu chhe…</Typography> : rows.length === 0 ? <Paper sx={{ p: 2, textAlign: 'center', borderRadius: 3 }}>Haju koi puri thayeli visit nathi.</Paper>
+        : rows.map(r => <Paper key={r.id} onClick={() => r.status === 'Cancelled' ? null : openView(r, office)} sx={{ p: 1.4, borderRadius: 3, cursor: 'pointer' }}>
           <Stack direction="row" justifyContent="space-between"><b>{r.customer}</b><Typography variant="body2" color="text.secondary">{dt(r.at)}</Typography></Stack>
-          <Typography variant="body2" sx={{ mt: .3 }}>{String(r.work || '').slice(0, 90)}</Typography>
-          <Stack direction="row" gap={1} flexWrap="wrap" sx={{ mt: .6 }}><Chip size="small" color="success" label="✅ Complete" /><Chip size="small" label={r.staff} />{r.jobSid && <Chip size="small" label={r.jobSid} />}{r.amount > 0 && <Chip size="small" label={inr(r.amount)} />}<Chip size="small" variant="outlined" color={r.sentAt ? 'success' : 'warning'} label={r.sentAt ? '📲 PDF mokli' : '📲 PDF baki'} /></Stack>
+          <Typography variant="body2" sx={{ mt: .3 }}>{String(r.work || r.problem || '').slice(0, 90)}</Typography>
+          <Stack direction="row" gap={1} flexWrap="wrap" sx={{ mt: .6 }}>{r.status === 'Cancelled' ? <Chip size="small" color="error" label="Cancelled" /> : <Chip size="small" color="success" label="✅ Complete" />}<Chip size="small" label={r.staff} />{r.jobSid && <Chip size="small" label={r.jobSid} />}{r.amount > 0 && <Chip size="small" label={inr(r.amount)} />}{r.lat && <Chip size="small" variant="outlined" label="📍 Location" />}{r.status !== 'Cancelled' && <Chip size="small" variant="outlined" color={r.sentAt ? 'success' : 'warning'} label={r.sentAt ? '📲 PDF mokli' : '📲 PDF baki'} />}</Stack>
         </Paper>)}
     </Stack>
   </Box>;
