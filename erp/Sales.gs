@@ -70,7 +70,8 @@ function reserveLine_(ctx, ln, prod, orderId, it) {
   }
 }
 function Ord_create_(ctx, p) {
-  var status = str_(p.status) === 'Pending' ? 'Pending' : 'Reserved';
+  var svcJob = str_(p.svcJob);   // bill of parts already fitted to a service job: stock was already taken then, so no second deduction
+  var status = svcJob ? 'Delivered' : (str_(p.status) === 'Pending' ? 'Pending' : 'Reserved');
   var lines = p.lines || [];
   must_(lines.length >= 1 && lines.length <= 60, 'Add 1 to 60 products.');
   var cust = null;
@@ -90,8 +91,10 @@ function Ord_create_(ctx, p) {
       must_(it && it.ProductID === prod.ProductID, 'Line ' + n + ': item not found for this product.');
       must_(!used[it.ItemID], 'Item ' + (it.MfrSerial || it.ItemID) + ' is added twice.');
       used[it.ItemID] = 1;
+      if (svcJob) must_(it.Status === 'Sold' && str_(it.OrderID) === svcJob, 'Line ' + n + ': serial ' + (it.MfrSerial || it.ItemID) + ' is not fitted to job ' + svcJob + '.');
     }
     if (status === 'Reserved' && prod.TrackingType !== 'QTY') must_(it, 'Line ' + n + ': choose the serial / item for ' + prod.Name + '.');
+    if (svcJob) must_(it, 'Line ' + n + ': serial needed for job bill.');
     clean.push({ prod: prod, qty: qty, price: price, it: it });
     total += qty * price;
   });

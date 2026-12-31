@@ -151,9 +151,9 @@ function SalesList() {
 /* ---------- new order ---------- */
 function OrderForm({ params }) {
   /* half-made bill: comes back as it was after visiting another page */
-  const DR = useRef(null); if (!DR.current) DR.current = startDraft('sale', params, params.brecFill || params.productId);
+  const DR = useRef(null); if (!DR.current) DR.current = startDraft('sale', params, params.brecFill || params.svcFill || params.productId);
   const D0 = DR.current.v || {}, [late, setLate] = useState([]);
-  const RID = useRef(D0.rid || rid());
+  const RID = useRef(D0.rid || rid()), SVC = useRef(D0.svcJob || '');   // service job whose fitted parts are billed here (stock already taken at fitting)
   const [c, setC] = useState(D0.c || { mobile: '', name: '', address: '', id: null }), [found, setFound] = useState(null);
   const cRef = useRef(c); cRef.current = c;
   const [bdate, setBdate] = useState(D0.bdate || todayStr()), [paid, setPaid] = useState(D0.paid || ''), [pmode, setPmode] = useState(D0.pmode || 'Cash');   // bill date (today unless changed) + part payment
@@ -242,9 +242,17 @@ function OrderForm({ params }) {
       } catch (e) { toast(e.message, 'bad'); } finally { busy(false); }
     })();
   }, []);
+  /* opened from a Service job: customer + the parts fitted to that job (already out of stock) are filled; price and Save are left to the person */
+  useEffect(() => {
+    const f = params.svcFill; if (!f) return; params.svcFill = null; SVC.current = f.job;
+    f.lines.forEach(l => { FREE[l.productId] = (FREE[l.productId] || []).filter(x => x.itemId !== l.itemId).concat([{ itemId: l.itemId, serial: l.serial || '', barcode: l.barcode || '' }]); });
+    setLines(f.lines.map(l => ({ productId: l.productId, name: l.name, tr: l.tr, qty: 1, price: '', itemId: l.itemId })));
+    const k = f.customer || {}; if (k.name) { setC({ id: null, name: k.name, mobile: mob10(k.mobile || ''), address: '' }); mobSearch(k.mobile || k.name); }
+    setNote('Service job ' + f.job);
+  }, []);
   const [fixTot, setFixTot] = useState(D0.fixTot || '');
   const empty = !(lines.length || c.name || c.mobile || note);
-  const draft = useDraft('sale', DR.current, () => empty ? null : { rid: RID.current, c, bdate: bdate !== todayStr() ? bdate : '', paid, pmode, lines: lines.map(l => { const f = l.itemId && (FREE[l.productId] || []).find(x => x.itemId === l.itemId); return f ? { ...l, sn: f.serial || '' } : l; }), st, note, pay, gsel, cgst, fixTot, bf },
+  const draft = useDraft('sale', DR.current, () => empty ? null : { rid: RID.current, c, bdate: bdate !== todayStr() ? bdate : '', paid, pmode, lines: lines.map(l => { const f = l.itemId && (FREE[l.productId] || []).find(x => x.itemId === l.itemId); return f ? { ...l, sn: f.serial || '' } : l; }), st, note, pay, gsel, cgst, fixTot, bf, svcJob: SVC.current },
     [c, lines, bdate, paid, pmode, st, note, pay, gsel, cgst, fixTot, bf], () => (c.name || c.mobile || 'Naam vagar') + ', ' + lines.length + ' product');
   const upd = (i, k, v) => setLines(ls => ls.map((l, j) => j === i ? { ...l, [k]: v } : l));
   const photo = async i => {
@@ -304,7 +312,7 @@ function OrderForm({ params }) {
     const payTxt = pay === 'Part' ? pmode + ' ' + pAmt + ' · BAKI ' + bAmt : pay;
     if (mode) { if (gsel === '') return stop('Pehla GST ke Without GST pasand karo'); gg = gsel === 'gst' ? 1 : 0; gp = pay === 'Baki' ? '' : pay === 'Part' ? '' : pay; }
     return work(async () => {
-    const body = { customerId: c.id && c.name ? c.id : undefined, customer: { name: c.name, mobile: c.mobile, address: c.address }, status: st, date: bdate && bdate !== todayStr() ? bdate : undefined, note: ((isAdmin() || isAcct()) && pay) ? (note ? note + ' · ' : '') + 'Pay: ' + payTxt + (gsel === 'gst' ? ' · GST 18' : '') + (/^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(cgst) ? ' · GSTIN: ' + cgst : '') : note, lines: lines.map(l => ({ productId: l.productId, qty: +l.qty, itemId: l.itemId || undefined, unitPrice: l.price === '' ? undefined : +l.price })) };
+    const body = { customerId: c.id && c.name ? c.id : undefined, customer: { name: c.name, mobile: c.mobile, address: c.address }, status: SVC.current ? 'Delivered' : st, svcJob: SVC.current || undefined, date: bdate && bdate !== todayStr() ? bdate : undefined, note: ((isAdmin() || isAcct()) && pay) ? (note ? note + ' · ' : '') + 'Pay: ' + payTxt + (gsel === 'gst' ? ' · GST 18' : '') + (/^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(cgst) ? ' · GSTIN: ' + cgst : '') : note, lines: lines.map(l => ({ productId: l.productId, qty: +l.qty, itemId: l.itemId || undefined, unitPrice: l.price === '' ? undefined : +l.price })) };
     if (!lines.length) throw new Error('Add at least one product.');
     const r = await api('ord.create', body, { rid: RID.current }); RID.current = rid(); S.thumbs = {}; draft.finish();
     let sm = '';
