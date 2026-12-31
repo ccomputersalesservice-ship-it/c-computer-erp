@@ -2,17 +2,26 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Alert, Box, Button, Chip, CircularProgress, IconButton, LinearProgress, MenuItem, Paper, Stack, TextField, Typography } from '@mui/material';
 import QrCodeScannerIcon from '@mui/icons-material/QrCodeScanner';
-import { api, rid, toast, work, shrinkImage, pickFile, debounce, mob10, S } from '../lib/core.js';
+import { api, rid, toast, work, shrinkImage, pickFile, debounce, mob10, S, isAdmin } from '../lib/core.js';
 import { openBrec } from './BuildRec.jsx';
 import { openDialog, confirmBox, PageHead, Skel, ProductPicker, openScanner, barcodeFromImage, Thumb } from '../lib/ui.jsx';
 
 const KINDS = [['SERVICE', '🛠 Service job'], ['BREC', '🖥 Build Record'], ['WALKIN', '🛒 Walk-in']];
 const F0 = () => ({ kind: '', pick: null, q: '', rows: null, name: '', mobile: '', code: '', photoMode: false, prod: null, photo: '', thumb: '', months: 12, note: '', price: '', pname: '', items: [], free: null });
 const KLAB = { SERVICE: 'Service job', BREC: 'Build Record', WALKIN: 'Walk-in' };
-/* WhatsApp group ma moklo: phone ma share menu khule (group pasand karo), nahi to WhatsApp khule */
-const shareText = async text => {
+/* Staff: message copy thay ane fixed group sidho khule (fakat Paste + Send). Admin: group athva koi pan jagya e moki shake. */
+const GROUP_LINK = 'https://chat.whatsapp.com/LRyjj5swRgN4dfajlenwYu';
+const shareGroup = text => {
+  try { navigator.clipboard.writeText(text).then(() => toast('✅ Message copy thayo. Group ma Paste karo ane Send dabavo', 'ok')).catch(() => toast('Copy na thayu. Message haath thi copy karo', 'bad')); } catch (e) { }
+  window.open(GROUP_LINK, '_blank');
+};
+const shareAny = async text => {
   try { if (navigator.share) { await navigator.share({ text }); return; } } catch (e) { if (e && e.name === 'AbortError') return; }
   window.open('https://wa.me/?text=' + encodeURIComponent(text), '_blank');
+};
+const shareSmart = text => {
+  if (!isAdmin()) return shareGroup(text);
+  const d = openDialog('📲 Kya moklo?', () => <Box sx={{ whiteSpace: 'pre-wrap', fontSize: 14 }}>{text}</Box>, { maxWidth: 'xs', actions: () => <Stack direction="row" gap={1} flexWrap="wrap"><Button onClick={() => d.close()}>Pachi</Button><Button variant="outlined" onClick={() => { shareAny(text); d.close(); }}>Biji jagya</Button><Button variant="contained" color="success" onClick={() => { shareGroup(text); d.close(); }}>📲 Staff Group</Button></Stack> });
 };
 const partMsg = (staff, target, rows) => '🔧 *Part lagavyo* - C COMPUTER\n' + (target ? target + '\n' : '') + (staff ? 'Staff: ' + staff + '\n' : '') + '\n' + rows.map((r, i) => (rows.length > 1 ? (i + 1) + '. ' : '') + r.name + '\n   Serial: ' + (r.serial || 'PENDING (serial baki)')).join('\n');
 const dtShort = s => String(s || '').slice(0, 16).replace('T', ' ');
@@ -125,7 +134,7 @@ export default function PartFit() {
     if (left.length) { setF(x => ({ ...x, items: left, code: '', prod: null, photo: '', thumb: '', note: '', price: '', pname: '' })); toast((ok + pendN ? ok + pendN + ' part thaya. ' : '') + left.length + ' baki: ' + msg, 'bad'); }
     else if (offN && !ok && !pendN) { toast('📴 Internet nathi. ' + offN + ' part aa PC par save thaya, internet aave tyare Build Record ma lagi jase.', 'ok'); setF(F0()); }
     else { toast('✅ ' + ok + ' part lagavya' + (pendN ? ' · ⏳ ' + pendN + ' Pending (Serial / Purchase)' : '') + ' · Biju part lagavo to niche nakho, job te j che', ok ? 'ok' : 'bad'); setF(x => ({ ...F0(), kind: x.kind, pick: x.pick, name: x.name, mobile: x.mobile }));
-      if (fitted.length) { const txt = partMsg((S.user && (S.user.name || S.user.loginId)) || '', tgtTxt, fitted); const dd = openDialog('📲 WhatsApp group ma moklo?', () => <Box sx={{ whiteSpace: 'pre-wrap', fontSize: 14 }}>{txt}</Box>, { maxWidth: 'xs', actions: () => <Stack direction="row" gap={1}><Button onClick={() => dd.close()}>Pachi</Button><Button variant="contained" color="success" onClick={() => { shareText(txt); dd.close(); }}>📲 Group ma moklo</Button></Stack> }); } }
+      if (fitted.length) { const txt = partMsg((S.user && (S.user.name || S.user.loginId)) || '', tgtTxt, fitted); const dd = openDialog('📲 WhatsApp group ma moklo?', () => <Box sx={{ whiteSpace: 'pre-wrap', fontSize: 14 }}>{txt}</Box>, { maxWidth: 'xs', actions: () => <Stack direction="row" gap={1}><Button onClick={() => dd.close()}>Pachi</Button><Button variant="contained" color="success" onClick={() => { dd.close(); shareSmart(txt); }}>📲 Group ma moklo</Button></Stack> }); } }
     load(); setBusy(false); setProg(0);
   };
   const opn = p => { if (p.target === 'BREC' && p.targetId) openBrec(p.targetId); };
@@ -179,6 +188,6 @@ export default function PartFit() {
     <Typography fontWeight={800} sx={{ mb: 1 }}>Chhella lagavela part</Typography>
     {!list ? <Skel /> : !list.length ? <Typography color="text.secondary">Haju kai nathi.</Typography> : list.slice(0, 30).map(p => <Paper key={p.id} variant="outlined" onClick={() => opn(p)} sx={{ p: 1.2, mb: .8, cursor: p.target === 'BREC' ? 'pointer' : 'default' }}>
       <b>{p.product}</b> <Chip size="small" label={p.status} color={p.status === 'Done' ? 'success' : 'error'} /><br /><Typography variant="caption">{p.serial || 'serial pending'} → {p.target} {p.targetId} {p.cust} · {p.until ? 'warranty ' + p.until : 'warranty nathi'} · {p.staff} · {dtShort(p.date)}</Typography>
-      <Button size="small" sx={{ ml: 1 }} onClick={e => { e.stopPropagation(); shareText(partMsg(p.staff, (p.target || '') + ' ' + (p.targetId || '') + ' ' + (p.cust || ''), [{ name: p.product, serial: p.serial }])); }}>📲 Group</Button></Paper>)}
+      <Button size="small" sx={{ ml: 1 }} onClick={e => { e.stopPropagation(); shareSmart(partMsg(p.staff, (p.target || '') + ' ' + (p.targetId || '') + ' ' + (p.cust || ''), [{ name: p.product, serial: p.serial }])); }}>📲 Group</Button></Paper>)}
   </Box>;
 }
