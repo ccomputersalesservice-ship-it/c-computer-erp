@@ -51,6 +51,8 @@ const mapOf = r => /^https:\/\//i.test(r.map || '') ? r.map : r.address ? 'https
 const gpsUrl = o => 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(o.lat + ',' + o.lng);
 const getGps = () => new Promise((ok, no) => { if (!navigator.geolocation) return no(new Error('no')); navigator.geolocation.getCurrentPosition(p => ok({ lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy }), no, { enableHighAccuracy: true, timeout: 20000, maximumAge: 60000 }); });
 
+/* pasted text -> map link: a Google Maps link is taken out of the text; "21.22, 72.83" becomes a map link */
+const mapIn = t => { const s = String(t || '').trim(), u = s.match(/https?:\/\/[^\s"'<>]+/), c = s.match(/^\(?\s*(-?\d{1,2}\.\d{3,})\s*[, ]\s*(-?\d{1,3}\.\d{3,})\s*\)?$/); return u ? u[0].replace(/^http:/, 'https:') : c ? 'https://www.google.com/maps/search/?api=1&query=' + c[1] + ',' + c[2] : s; };
 /* office: give the visit to a staff member (r = change a visit already given, job = from a Service job) */
 function openAssign(staff, job, r) {
   const v = r ? { id: r.id, customer: r.customer, mobile: r.mobile, address: r.address, map: r.map, problem: r.problem, plan: String(r.plan || '').replace(' ', 'T'), staff: r.staff }
@@ -62,11 +64,13 @@ function openAssign(staff, job, r) {
       <TextField label="Customer naam *" value={v.customer} onChange={e => set('customer', e.target.value)} fullWidth />
       <TextField label="Mobile *" value={v.mobile} onChange={e => set('mobile', e.target.value.replace(/\D/g, '').slice(-10))} fullWidth inputProps={{ inputMode: 'numeric' }} />
       <TextField label="Address / jagya" value={v.address} onChange={e => set('address', e.target.value)} fullWidth />
-      <TextField label="📍 Google Map location link" value={v.map} onChange={e => set('map', e.target.value)} fullWidth helperText="Customer e WhatsApp ma moklel location kholi, link copy kari ahiya paste karo (na hoy to Address chalse)" />
+      <TextField label="📍 Google Map location link" value={v.map} onChange={e => set('map', mapIn(e.target.value))} fullWidth helperText="Customer ni WhatsApp location ni link copy karo, pachhi Paste dabavo (link na hoy to Address chalse)" InputProps={{ endAdornment: <Button size="small" variant="contained" sx={{ flexShrink: 0 }} onClick={async () => { try { const t = await navigator.clipboard.readText(); if (!t.trim()) return toast('Pehla location link copy karo', 'bad'); set('map', mapIn(t)); } catch (e) { toast('Box ma click kari Ctrl+V dabavo', 'bad'); } }}>📋 Paste</Button> }} />
+      {/^https:/.test(v.map) && <Button size="small" variant="outlined" href={v.map} target="_blank" rel="noopener noreferrer" sx={{ alignSelf: 'flex-start' }}>📍 Location kholi ne juo</Button>}
       <TextField label="Su problem / su kaam karvanu *" value={v.problem} onChange={e => set('problem', e.target.value)} fullWidth multiline minRows={2} />
       <TextField type="datetime-local" label="Kyare javanu (jaruri nathi)" value={v.plan} onChange={e => set('plan', e.target.value)} fullWidth InputLabelProps={{ shrink: true }} />
     </Stack>; };
-  openDialog(r ? '✏️ Onsite kaam badlo' : '👤 Staff ne Onsite kaam aapo', () => <F />, { maxWidth: 'sm', sticky: true, actions: close => <><Button color="inherit" onClick={close}>Cancel</Button>
+  openDialog(r ? '✏️ Onsite kaam badlo' : '📍 Navi Onsite Visit - staff ne aapo', () => <F />, { maxWidth: 'sm', sticky: true, actions: close => <><Button color="inherit" onClick={close}>Cancel</Button>
+    {!r && <Button variant="outlined" color="success" onClick={() => { close(); openDone(null, job); }}>✍️ Hu j puru karu (sign)</Button>}
     <Button variant="contained" size="large" onClick={() => {
       if (!v.staff) return toast('Kone moklvo te staff pasand karo', 'bad');
       if (v.customer.trim().length < 2) return toast('Customer naam lakho', 'bad');
@@ -180,7 +184,7 @@ export default function Onsite() {
   return <Box sx={{ maxWidth: 720, mx: 'auto', pb: 4 }}>
     <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ mb: 1.5 }}>
       <Typography variant="h5" fontWeight={800}>📍 Onsite Visit</Typography>
-      <Stack direction="row" gap={1} flexWrap="wrap" justifyContent="flex-end">{office && <Button variant="contained" onClick={() => openAssign(d.staff)}>👤 Staff ne kaam aapo</Button>}<Button variant={office ? 'outlined' : 'contained'} onClick={() => openDone()}>＋ Navi Visit</Button></Stack>
+      <Stack direction="row" gap={1} flexWrap="wrap" justifyContent="flex-end"><Button variant="contained" disabled={!d} onClick={() => office ? openAssign(d.staff) : openDone()}>＋ Navi Visit</Button></Stack>
     </Stack>
     {office && d.toSend > 0 && <Paper sx={{ p: 1.3, mb: 1.5, borderRadius: 3, bgcolor: '#fff7ed', border: '1px solid #fdba74', fontWeight: 700 }}>📲 {d.toSend} slip customer ne mokalvani baki{isPhone() ? ' (office na PC thi mokalo)' : ''}</Paper>}
     {pend.length > 0 && <Box sx={{ mb: 2 }}><Typography fontWeight={800} sx={{ mb: .8 }}>⏳ {office ? 'Staff pase baki' : 'Tamare javanu chhe'} ({pend.length})</Typography><Stack gap={1}>{pend.map(r => <PendCard key={r.id} r={r} d={d} />)}</Stack></Box>}

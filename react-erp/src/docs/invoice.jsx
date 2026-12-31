@@ -3,6 +3,7 @@ import { LOGO, qLoadJs, toast, esc, api } from '../lib/core.js';
 import { openDialog } from '../lib/ui.jsx';
 import React from 'react';
 import qrgen from 'qrcode-generator';
+import HEAD from '../lib/billhead.js';
 const REVIEW_URL = 'https://ccomputersalesservice-ship-it.github.io/c-computer-erp/review/';
 const reviewQr = () => { const q = qrgen(0, 'M'); q.addData(REVIEW_URL); q.make(); return q.createSvgTag({ cellSize: 3, margin: 0, scalable: true }); };
 import { Button } from '@mui/material';
@@ -37,64 +38,64 @@ export function invoiceHtml(o, g, payOv) {
   const payM = (note.match(/Pay:\s*([^·]+)/i) || [])[1] || '', pay = (payOv != null && payOv !== '' ? String(payOv) : payM.trim()).toLowerCase();
   const disc = +((note.match(/Disc\s+([\d.]+)/i) || [])[1] || 0), gst = g === 0 || g === 1 ? !!g : /GST\s*18/i.test(note);
   const lines = (o.lines || []).map(l => ({ d: l.name + (l.model && !String(l.name).includes(l.model) ? ' ' + l.model : ''), sn: l.serial || '', nt: l.note || '', hsn: invHsn(l.productId), q: +l.qty || 0, r: +l.unitPrice || 0 }));
-  const rows = []; for (let i = 0; i < Math.max(10, lines.length); i++) rows.push(lines[i] || null);
+  const rows = lines.slice(), fill = Math.max(0, 15 - lines.length - lines.filter(l => l.nt || l.d.length > 44).length); for (let i = 0; i < fill; i++) rows.push(null);   /* empty lines; fit() below removes the ones that would push the bill to a 2nd page */
   const cust = o.customer || {}, dt = String(o.date || '').slice(0, 10).split('-').reverse().join('-');
   const pays = [['Cash', /cash/], ['UPI', /upi/]];
-  const cats = [['💻', 'Laptops'], ['🖥️', 'Desktops'], ['🖨️', 'Printers'], ['🎧', 'Accessories'], ['📹', 'CCTV'], ['🛠️', 'Sales &amp; Service']];
+  const ic = { user: '<circle cx="12" cy="8" r="4.5"/><path d="M3 22c0-6 4-8.500 9-8.500s9 2.500 9 8.500z"/>', doc: '<path fill="none" stroke="#fff" stroke-width="2" d="M5 2h10l4 4v16H5zM8 9h8M8 13h8M8 17h5"/>', gear: '<path d="M12 7.500a4.500 4.500 0 1 0 0 9 4.500 4.500 0 0 0 0-9zm0 6.500a2 2 0 1 1 0-4 2 2 0 0 1 0 4z"/><path fill="none" stroke="#fff" stroke-width="3" d="M12 1.500v4M12 18.500v4M1.500 12h4M18.500 12h4M4.600 4.600l2.800 2.800M16.600 16.600l2.800 2.800M4.600 19.400l2.800-2.800M16.600 7.400l2.800-2.800"/>' };
+  const svg = (k, w) => `<svg viewBox="0 0 24 24" width="${w || 18}" height="${w || 18}" fill="#fff">${ic[k]}</svg>`;
+  const pin = '<svg viewBox="0 0 24 24" width="21" height="21" fill="#d40000"><path d="M12 1a8 8 0 0 0-8 8c0 6 8 14 8 14s8-8 8-14a8 8 0 0 0-8-8zm0 11a3.200 3.200 0 1 1 0-6.400 3.200 3.200 0 0 1 0 6.400z"/></svg>', tel = '<svg viewBox="0 0 24 24" width="19" height="19" fill="#d40000"><path d="M6.600 1.500 3 4c-1.500 3 1 8.500 4.500 12S16 22 19.500 21l2.500-3.500-5-3.500-2.500 2c-2-.8-5-3.800-6-6l2-2.500z"/></svg>';
   return `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Invoice ${e(o.orderId)}</title><style>
-@page{size:A4;margin:8mm}*{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}
-body{margin:0;font-family:Arial,Helvetica,sans-serif;color:#0b1f4b;background:#e5e7eb}
-.pg{width:194mm;min-height:281mm;margin:10px auto;background:#fff;border:2px solid #0b1f4b;display:flex;flex-direction:column}
-.gsel{display:none!important}.hd{display:flex;align-items:stretch;background:#0b1f4b;color:#fff}.hd .lg{background:#fff;padding:8px 14px;display:flex;align-items:center;border-bottom-right-radius:40px}
-.hd .lg img{height:54px}.hd .ct{flex:1;padding:10px 16px;text-align:right;font-size:12.5px;line-height:1.6}.hd .ct b{color:#f5b800;font-size:17px}#hdg .ct{font-size:11.5px;line-height:1.5}#hdg .ct b{font-size:12px}#hdg .ct b:first-child{font-size:17px}
-.bar{height:6px;background:#f5b800}.ban{display:flex;align-items:center;justify-content:space-between;padding:8px 14px}
-.ban h1{margin:0;background:#0b1f4b;color:#f5b800;padding:6px 26px;letter-spacing:4px;font-size:24px;border-radius:4px}
-.ck{display:inline-flex;align-items:center;gap:6px;font-weight:700;font-size:13px;margin-left:14px;cursor:pointer}.ck i{width:15px;height:15px;border:2px solid #0b1f4b;display:inline-block;text-align:center;font-style:normal;line-height:12px;font-size:12px}
-.cats{display:flex;justify-content:space-around;margin:0 14px;padding:6px 0;border-top:1px solid #cbd5e1;border-bottom:1px solid #cbd5e1}
-.cats div{text-align:center;font-size:10.5px;font-weight:700}.cats span{display:block;width:28px;height:28px;margin:0 auto 2px;border-radius:50%;background:#f5b800;line-height:28px;font-size:15px}
-.box2{display:flex;gap:10px;margin:10px 14px}.bx{flex:1;border:1.5px solid #0b1f4b;border-radius:4px;overflow:hidden}.bx h3{margin:0;background:#0b1f4b;color:#fff;font-size:12px;padding:5px 8px;letter-spacing:1px}
-.bx table{width:100%;font-size:12px;border-collapse:collapse}.bx td{padding:4px 8px;vertical-align:top}.bx td:first-child{width:92px;font-weight:700}
-table.it{width:calc(100% - 28px);margin:0 14px;border-collapse:collapse;font-size:12px}.it th{background:#0b1f4b;color:#fff;padding:6px 5px;border:1px solid #0b1f4b}
-.it td{border:1px solid #94a3b8;padding:2px 5px;height:23px}.it td.n{text-align:right}.it td.c{text-align:center}.it small{color:#475569}
-.bt{display:flex;gap:10px;margin:10px 14px}.bl{flex:1.2;font-size:12px}.bl .pm{border:1.5px solid #0b1f4b;border-radius:4px;padding:6px 8px;margin-bottom:8px}.bl .pm b{display:block;margin-bottom:5px}
-.bl .pm .ck{margin:0 12px 4px 0;font-size:12px}.aw{border:1.5px solid #0b1f4b;border-radius:4px;padding:6px 8px;min-height:44px}
-.tt{flex:1;border:1.5px solid #0b1f4b;border-radius:4px;overflow:hidden}.tt table{width:100%;border-collapse:collapse;font-size:12.5px}.tt td{padding:3px 8px;border-bottom:1px solid #cbd5e1}.tt td:last-child{text-align:right;font-weight:700}
-.tt tr.g td{background:#f5b800;color:#0b1f4b;font-size:15px;font-weight:800;border:0}
-.tc{margin:10px 14px 0;border:1.5px solid #0b1f4b;border-radius:4px;font-size:11px}.tc h3{margin:0;background:#0b1f4b;color:#f5b800;font-size:11.5px;padding:4px 8px;letter-spacing:1px}.tc ol{margin:5px 0 6px;padding-left:22px;line-height:1.5}
-.sg{display:flex;justify-content:space-between;margin:auto 14px 0;padding:26px 0 6px;font-size:12px}.sg div{width:44%;text-align:center;border-top:1.5px solid #0b1f4b;padding-top:5px;font-weight:700}
-.ft{background:#0b1f4b;color:#fff;text-align:center;padding:8px;font-size:13px}.ft b{color:#f5b800}
+@page{size:A4;margin:8mm 0}@page :first{margin:0}*{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+body{margin:0;font-family:"Segoe UI","Open Sans",Arial,Helvetica,sans-serif;color:#111;background:#e5e7eb}
+.pg{width:210mm;min-height:296mm;margin:10px auto;background:#fff;display:flex;flex-direction:column}
+.gsel{display:none!important}.hdi{display:block;width:100%}
+.ad{display:flex;align-items:center;gap:7px;padding:5px 22px 4px;font-size:12px;font-weight:700;line-height:1.3}.ad .t{flex:1}.ad .p{font-size:15px;white-space:nowrap;font-weight:800;display:flex;align-items:center;gap:5px}.ad svg{flex:none}
+.rb{display:flex;align-items:center;margin:2px 20px 0}.rb i{flex:1;height:2.5px;background:#1558b0}.rb u{display:block;width:13px;height:34px;background:#2f9bf0;transform:skewX(-27deg);margin:0 2px}.rb div{transform:skewX(-27deg);background:#0b2a66;margin:0 7px}.rb b{display:block;transform:skewX(27deg);color:#fff;font-size:25px;line-height:34px;padding:0 34px;letter-spacing:.5px;white-space:nowrap}
+.r3{display:flex;gap:10px;margin:9px 20px 0}.r3 div{border:1.5px solid #0b2a66;border-radius:8px;padding:6px 12px;font-size:12.5px;font-weight:700;white-space:nowrap}.r3 .a{flex:1;white-space:normal}
+.box2{display:flex;gap:10px;margin:9px 20px 0}.bx{flex:1;border:1.5px solid #0b2a66;border-radius:9px;overflow:hidden}.bx h3,.tc h3{margin:0;background:#0b2a66;color:#fff;font-size:15px;padding:4px 14px;display:flex;align-items:center;gap:10px}
+.bx table{width:100%;font-size:12.5px;border-collapse:collapse;margin:3px 0}.bx td{padding:2px 6px 2px 16px;vertical-align:top;font-weight:700}.bx td:first-child{width:104px}.bx td:nth-child(2){width:14px;padding:2px 0}
+.itw{margin:9px 20px 0;border:1.5px solid #0b2a66;border-radius:9px;overflow:hidden}table.it{width:100%;border-collapse:collapse;font-size:12.5px}.tight .it td{height:22px;font-size:11.5px;line-height:1.02;padding:0 8px}.tight .it small{font-size:9.5px}.tight .bx td{padding-top:1px;padding-bottom:1px;font-size:12px}.tight .bx table{margin:1px 0}.tight .tc ol{line-height:1.25;font-size:10.5px;margin-top:4px}.tight .tc .q{margin:6px 0}.tight .sg{padding:24px 0 6px}.tight .tt td{padding-top:1px;padding-bottom:1px}.tight .box2,.tight .itw,.tight .bt,.tight .tc,.tight .r3{margin-top:6px}.it th{background:#0b2a66;color:#fff;padding:6px 4px;border-left:1px solid #fff;font-size:12px;line-height:1.15}.it th:first-child{border-left:0}
+.it td{border-top:1px solid #5b7bb0;border-left:1px solid #5b7bb0;padding:1px 8px;height:25.5px;font-weight:600;line-height:1.12}.it td:first-child{border-left:0}.it td.n{text-align:right;white-space:nowrap}.it td.c{text-align:center}.it b{font-weight:800}.it small{font-size:10.5px;font-style:italic;color:#222}
+.bt{display:flex;gap:22px;margin:9px 20px 0;align-items:center}.bl{flex:1.45}.aw{border:1.5px solid #0b2a66;border-radius:9px;padding:9px 12px;display:flex;gap:12px;align-items:center;font-size:13.5px;min-height:62px}.aw i{flex:none;width:36px;height:36px;border-radius:50%;background:#0b2a66;color:#fff;font-style:normal;font-weight:800;font-size:22px;line-height:36px;text-align:center}.aw b{color:#0b1fa8;font-size:15px}
+.tt{flex:1;border:1.5px solid #0b2a66;border-radius:9px;overflow:hidden}.tt table{width:100%;border-collapse:collapse;font-size:13.5px}.tt td{padding:3px 14px;border-bottom:1px solid #5b7bb0;font-weight:700}.tt td:last-child{text-align:right;border-left:1px solid #5b7bb0;white-space:nowrap}
+.tt tr.g td{background:#ffd21a;font-size:19px;font-weight:800;border-bottom:0;padding:5px 14px}
+.tc{display:flex;margin:10px 20px 0;border:1.5px solid #0b2a66;border-radius:9px;overflow:hidden;font-size:11.5px;align-items:stretch}.tc .l{flex:1;padding-bottom:4px}.tc h3{padding:5px 14px;clip-path:polygon(0 0,100% 0,96% 100%,0 100%);font-size:14px}.tc ol{margin:6px 0 2px;padding-left:34px;padding-right:12px;line-height:1.42}
+.tc .q{display:flex;align-items:center;gap:14px;border-left:1.5px solid #0b2a66;margin:12px 0;padding:0 18px}.tc .q .s{width:92px;height:92px}.tc .q .x{text-align:center;font-size:15px;font-weight:800;line-height:1.35}.tc .q .x span{color:#ffb000;font-size:21px;letter-spacing:1px}
+.sg{display:flex;justify-content:space-between;align-items:flex-start;margin:auto 34px 0;padding:32px 0 10px;font-size:13px;font-weight:700;text-align:center}.sg .z{width:33%;border-top:1.5px solid #0b2a66;padding-top:6px}.sg .m{padding:4px 34px;border-left:1.5px solid #0b2a66;border-right:1.5px solid #0b2a66;margin-top:4px}
+.ft{background:#0b2a66;color:#fff;display:flex;justify-content:space-around;align-items:center;padding:12px 8px;font-size:12.5px;font-weight:600;border-top:5px solid #2f9bf0}.ft i{width:1.5px;height:16px;background:#fff}
+.ck{display:inline-flex;align-items:center;gap:5px;font-weight:700;margin-right:12px;cursor:pointer}.ck i{width:14px;height:14px;border:1.5px solid #0b2a66;display:inline-block;text-align:center;font-style:normal;line-height:11px;font-size:11px}
 [contenteditable]:hover{outline:1px dashed #f5b800}
 .tb{position:sticky;top:0;background:#0b1f4b;padding:8px;text-align:center;z-index:5}.tb button{font-size:16px;padding:10px 22px;border:0;border-radius:6px;background:#f5b800;color:#0b1f4b;font-weight:800;margin:0 4px}
 .tb small{display:block;color:#cbd5e1;margin-top:4px}
-.pa{display:inline-block;min-width:60px;margin-left:4px;padding:0 4px;border-bottom:1.5px dashed #0b1f4b;font-weight:800;font-size:13px;cursor:text}
-@media print{body{background:#fff}.tb{display:none}.pg{margin:0;border-width:2px;min-height:279mm}[contenteditable]:hover{outline:0}}
+.pa{display:inline-block;min-width:50px;margin-left:3px;padding:0 4px;border-bottom:1.5px dashed #0b2a66;font-weight:800;cursor:text}
+.it tr,.bt,.tc,.sg{break-inside:avoid}
+@media print{body{background:#fff}.tb{display:none}.pg{margin:0}[contenteditable]:hover{outline:0}}
 @media screen and (max-width:760px){body{zoom:.5}}
 </style></head><body>
-<div class="tb"><button onclick="window.print()">🖨 Print / Save PDF (A4)</button><button onclick="window.close()">✖ Close</button><small>GST / Without GST badlo · Cash / UPI par click karo (2 pan chalse), baju ma amount lakho (GST vala box print ma nahi aave) · lakhan par click kari sudharo</small></div>
+<div class="tb"><button onclick="window.print()">🖨 Print / Save PDF (A4)</button><button onclick="window.close()">✖ Close</button><small>Cash / UPI par click karo (2 pan chalse), baju ma amount lakho · lakhan par click kari sudharo</small></div>
 <div class="pg">
- <div class="hd" id="hdn"${gst ? ' style="display:none"' : ''}><div class="lg"><img src="${LOGO}" alt="C COMPUTER"></div><div class="ct"><b>C COMPUTER</b> – THE COMPUTER HOUSE<br>📞 +91 81600 88439<br>📍 C-5, Near Business Fair, Laxmi Nagar Society,<br>Katargam Road, Surat – 395004</div></div>
- <div class="hd" id="hdg"${gst ? '' : ' style="display:none"'}><div class="lg"><img src="${LOGO}" alt="C COMPUTER"></div><div class="ct"><b>C COMPUTER SALES &amp; SERVICE</b><br>B. NO. C/05, GR, Laxmi Nagar Society, KATARGAM TO KANTARESHWER MAHADEV ROAD, B/H GRAM PANCHAYAT, Katargam, Surat, Surat, 395004, Gujarat<br><b>GSTIN:</b> 24BEMPC0588L2Z9 &nbsp;&nbsp; <b>PAN:</b> BEMPC0588L<br>📞 +91 81600 88439</div></div>
- <div class="bar"></div>
- <div class="ban"><h1>INVOICE</h1><div class="gsel"><span class="ck" data-g="1"><i>${gst ? '✔' : ''}</i>GST Invoice</span><span class="ck" data-g="0"><i>${gst ? '' : '✔'}</i>Without GST</span></div></div>
- <div class="cats">${cats.map(c => `<div><span>${c[0]}</span>${c[1]}</div>`).join('')}</div>
+ <img class="hdi" src="${HEAD}" alt="C COMPUTER">
+ <div class="ad" id="hdn"${gst ? ' style="display:none"' : ''}>${pin}<div class="t">C-5, Near Business Fair, Laxmi Nagar Society, Katargam Road, Surat – 395004</div><div class="p">${tel}+91 81600 88439</div></div>
+ <div class="ad" id="hdg"${gst ? '' : ' style="display:none"'}>${pin}<div class="t">B. NO. C/05, GR, Laxmi Nagar Society, KATARGAM TO KANTARESHWER MAHADEV ROAD, B/H GRAM PANCHAYAT, Katargam, Surat, 395004, Gujarat</div><div class="p">${tel}+91 81600 88439</div></div>
+ <div class="rb"><i></i><u></u><u></u><div><b>THE COMPUTER HOUSE</b></div><u></u><u></u><i></i></div>
+ <div class="gsel"><span class="ck" data-g="1"><i>${gst ? '✔' : ''}</i>GST Invoice</span><span class="ck" data-g="0"><i>${gst ? '' : '✔'}</i>Without GST</span></div>
+ <div class="r3"><div class="a">State : Gujarat (Code : 24)<span class="gx"${gst ? '' : ' style="display:none"'}><br>GSTIN : 24BEMPC0588L2Z9 &nbsp; PAN : BEMPC0588L</span></div><div>Invoice No. &nbsp;: &nbsp;${e(o.orderId)}</div><div>📅 Date : &nbsp;<span contenteditable>${e(dt)}</span></div></div>
  <div class="box2">
-  <div class="bx"><h3>CUSTOMER DETAILS</h3><table><tr><td>Name</td><td contenteditable>${e(cust.name)}</td></tr><tr><td>Mobile</td><td contenteditable>${e(cust.mobile)}</td></tr><tr><td>Address</td><td contenteditable>${e(cust.address)}</td></tr><tr class="go"${gst ? '' : ' style="display:none"'}><td>Customer GSTIN</td><td contenteditable>${e((note.match(/GSTIN:\s*([0-9A-Z]{15})/) || [])[1] || '')}</td></tr></table></div>
-  <div class="bx"><h3>INVOICE DETAILS</h3><table><tr><td>Invoice No.</td><td>${e(o.orderId)}</td></tr><tr><td>Date</td><td contenteditable>${e(dt)}</td></tr><tr><td>Ref. No.</td><td contenteditable></td></tr></table></div>
+  <div class="bx"><h3>${svg('user', 20)}Bill To</h3><table><tr><td>Name</td><td>:</td><td contenteditable>${e(cust.name)}</td></tr><tr><td>Mobile</td><td>:</td><td contenteditable>${e(cust.mobile)}</td></tr><tr><td>Address</td><td>:</td><td contenteditable>${e(cust.address)}</td></tr><tr class="go"${gst ? '' : ' style="display:none"'}><td>GSTIN</td><td>:</td><td contenteditable>${e((note.match(/GSTIN:\s*([0-9A-Z]{15})/) || [])[1] || '')}</td></tr></table></div>
+  <div class="bx"><h3>${svg('doc', 20)}Invoice Details</h3><table><tr><td>Payment</td><td>:</td><td class="pm">${pays.map(p => `<span class="ck"><i>${p[1].test(pay) ? '✔' : ''}</i>${p[0]}</span>`).join('')}${/hdfc|idbi/.test(pay) ? `<small> (${e(payM.trim())})</small>` : ''}</td></tr><tr><td>Warranty</td><td>:</td><td contenteditable>As Per Item</td></tr><tr><td>Ref. No.</td><td>:</td><td contenteditable></td></tr><tr><td>Terms</td><td>:</td><td contenteditable>E &amp; O.E</td></tr></table></div>
  </div>
- <table class="it"><thead><tr><th style="width:40px">Sr No</th><th>Item Description</th><th style="width:80px">HSN/SAC</th><th style="width:44px">Qty</th><th style="width:90px">Rate ₹</th><th style="width:100px">Amount ₹</th></tr></thead><tbody>
- ${rows.map((l, i) => l ? `<tr><td class="c">${i + 1}</td><td contenteditable><b>${e(l.d)}</b>${l.sn ? `<br><small>S/N: ${e(l.sn)}</small>` : ''}${l.nt ? `<br><small>${e(l.nt)}</small>` : ''}</td><td class="c" contenteditable>${e(l.hsn)}</td><td class="c">${l.q}</td><td class="n">${money(l.r)}</td><td class="n">${money(l.q * l.r)}</td></tr>` : `<tr><td class="c"></td><td></td><td></td><td></td><td></td><td></td></tr>`).join('')}
- </tbody></table>
+ <div class="itw"><table class="it"><thead><tr><th style="width:42px">Sl.<br>No.</th><th>Description of Goods &amp; Serial No.</th><th style="width:74px">HSN/<br>SAC</th><th class="gx" style="width:48px${gst ? '' : ';display:none'}">GST<br>Rate</th><th style="width:66px">Warranty<br>(Yr)</th><th style="width:54px">Qty</th><th style="width:86px">Rate (₹)</th><th style="width:92px">Amount (₹)</th></tr></thead><tbody>
+ ${rows.map((l, i) => l ? `<tr><td class="c"><b>${i + 1}</b></td><td contenteditable><b>${e(l.d)}</b>${l.sn ? `<br><small>S/N: ${e(l.sn)}</small>` : ''}${l.nt ? `<br><small>${e(l.nt)}</small>` : ''}</td><td class="c" contenteditable>${e(l.hsn)}</td><td class="c gx"${gst ? '' : ' style="display:none"'}>18 %</td><td class="c" contenteditable></td><td class="c">${l.q} Nos</td><td class="n">${money(l.r)}</td><td class="n">${money(l.q * l.r)}</td></tr>` : `<tr class="fl"><td></td><td></td><td></td><td class="gx"${gst ? '' : ' style="display:none"'}></td><td></td><td></td><td></td><td></td></tr>`).join('')}
+ </tbody></table></div>
  <div class="bt">
-  <div class="bl"><div class="pm"><b>PAYMENT MODE</b>${pays.map(p => `<span class="ck"><i>${p[1].test(pay) ? '✔' : ''}</i>${p[0]}</span>`).join('')}${/hdfc|idbi/.test(pay) ? `<small> (${e(payM.trim())})</small>` : ''}</div>
-   <div class="aw"><b>AMOUNT IN WORDS:</b><br><span id="aw"></span></div></div>
+  <div class="bl"><div class="aw"><i>₹</i><div><b>Amount in Words :</b><br>INR <span id="aw"></span></div></div></div>
   <div class="tt"><table>
-   <tr><td>Sub Total</td><td id="sub"></td></tr><tr><td>Discount</td><td id="dis"></td></tr><tr class="gr"><td>Taxable Amount</td><td id="tax"></td></tr>
-   <tr class="gr"><td>CGST @ 9%</td><td id="cg"></td></tr><tr class="gr"><td>SGST @ 9%</td><td id="sg"></td></tr><tr class="g"><td>GRAND TOTAL ₹</td><td id="gt"></td></tr></table></div>
+   <tr><td>Sub Total</td><td>₹ <span id="sub"></span></td></tr><tr class="ds"><td>Discount</td><td id="dis"></td></tr><tr class="gr ds"><td>Taxable Amount</td><td>₹ <span id="tax"></span></td></tr>
+   <tr class="gr"><td>SGST @ 9%</td><td>₹ <span id="sg"></span></td></tr><tr class="gr"><td>CGST @ 9%</td><td>₹ <span id="cg"></span></td></tr><tr class="g"><td>Grand Total</td><td>₹ <span id="gt"></span></td></tr></table></div>
  </div>
- <div class="tc"><h3>TERMS &amp; CONDITIONS</h3><ol id="tcl" contenteditable></ol></div>
- <div class="sg"><div>Customer Signature</div><div>For C COMPUTER<br><br>Authorized Signature</div></div>
- <div style="display:flex;align-items:center;gap:12px;justify-content:center;margin:8px 0;border:1px dashed #94a3b8;border-radius:8px;padding:6px"><div style="width:70px;height:70px">${reviewQr()}</div><div style="font-size:12px;line-height:1.4"><b>⭐ Tamaro anubhav Google par lakho</b><br>QR scan karo, 1 minute ma review aapo.<br><b>Thank you! Fari padharjo 🙏</b></div></div>
- <div class="ft">Thank you for choosing <b>C COMPUTER!</b> &nbsp;•&nbsp; Technology You Can Trust.</div>
+ <div class="tc"><div class="l"><h3>${svg('gear', 20)}Terms &amp; Conditions / Service &amp; Warranty Details :</h3><ol id="tcl" contenteditable></ol></div><div class="q"><div class="s">${reviewQr()}</div><div class="x">Scan &amp; Review<br>on Google<br><span>★★★★★</span></div></div></div>
+ <div class="sg"><div class="z">Receiver's Signature</div><div class="m">E. &amp; O. E.</div><div class="z">For C COMPUTER<br>Authorised Signature</div></div>
+ <div class="ft"><span>SUBJECT TO SURAT JURISDICTION</span><i></i><span>THIS INVOICE IS COMPUTER GENERATED</span>${lines.length <= 15 ? '<i class="p1"></i><span class="p1">Page 1 of 1</span>' : ''}</div>
 </div>
 <script>
 var SUB=${lines.reduce((a, l) => a + l.q * l.r, 0)},DIS=${disc},GST=${gst ? 1 : 0};
@@ -102,7 +103,7 @@ function m(v){return (Math.round(v*100)/100).toLocaleString('en-IN',{minimumFrac
 var W=${invWords.toString()};
 function calc(){var t=Math.max(0,SUB-DIS),g=GST?Math.round(t*0.09*100)/100:0,G=Math.round(t+2*g);
  document.getElementById('sub').textContent=m(SUB);document.getElementById('dis').textContent=DIS?'- '+m(DIS):m(0);document.getElementById('tax').textContent=m(t);
- document.getElementById('cg').textContent=m(g);document.getElementById('sg').textContent=m(g);document.getElementById('gt').textContent=m(G);document.getElementById('aw').textContent=W(G);document.querySelectorAll('tr.gr').forEach(function(r){r.style.display=GST?'':'none'});document.querySelectorAll('tr.go').forEach(function(r){r.style.display=GST?'':'none'});document.getElementById('hdg').style.display=GST?'':'none';document.getElementById('hdn').style.display=GST?'none':'';}
+ document.getElementById('cg').textContent=m(g);document.getElementById('sg').textContent=m(g);document.getElementById('gt').textContent=m(G);document.getElementById('aw').textContent=W(G);document.querySelectorAll('tr.gr').forEach(function(r){r.style.display=GST?'':'none'});document.querySelectorAll('.gx').forEach(function(r){r.style.display=GST?'':'none'});if(!DIS)document.querySelectorAll('tr.ds').forEach(function(r){r.style.display='none'});document.querySelectorAll('tr.go').forEach(function(r){r.style.display=GST?'':'none'});document.getElementById('hdg').style.display=GST?'':'none';document.getElementById('hdn').style.display=GST?'none':'';}
 document.addEventListener('click',function(ev){var c=ev.target.closest('.ck');if(!c)return;
  if(c.dataset.g!=null){GST=+c.dataset.g;document.querySelectorAll('[data-g]').forEach(function(x){x.querySelector('i').textContent=(+x.dataset.g===GST)?'✔':''});calc();return;}
  if(c.closest('.pm')){if(ev.target.closest('.pa'))return;var j=c.querySelector('i'),on=!j.textContent;j.textContent=on?'✔':'';var pa=c.querySelector('.pa');if(!pa){pa=document.createElement('span');pa.className='pa';pa.contentEditable='true';pa.title='Amount lakho';c.appendChild(pa);}pa.style.display=on?'':'none';if(on&&!pa.textContent.trim()){pa.textContent='₹ ';}return;}
@@ -112,6 +113,8 @@ var TL=document.getElementById('tcl'),TS=null;try{TS=JSON.parse(localStorage.get
 (TS||TCD).forEach(function(t){var li=document.createElement('li');li.textContent=t;TL.appendChild(li)});
 TL.addEventListener('blur',function(){try{localStorage.setItem('ccInvTerms',JSON.stringify([].map.call(TL.querySelectorAll('li'),function(l){return l.textContent.trim()}).filter(Boolean)))}catch(e){}});
 calc();
+function fit(){var pg=document.querySelector('.pg'),mx=pg.offsetWidth*296/210+3,f=document.querySelectorAll('tr.fl'),i=f.length;while(i>0&&pg.offsetHeight>mx){i--;f[i].remove();}if(pg.offsetHeight>mx){pg.classList.add('tight');if(pg.offsetHeight<=mx){pg.style.minHeight='0';var ex=mx-3-pg.offsetHeight,rs=document.querySelectorAll('.it tbody tr');pg.style.minHeight='';if(ex>6)rs.forEach(function(r){r.style.height=Math.min(30,r.offsetHeight+Math.floor(ex/rs.length))+'px'});}if(pg.offsetHeight>mx)document.querySelectorAll('.it tbody tr').forEach(function(r){r.style.height=''});if(pg.offsetHeight>mx){pg.classList.remove('tight');document.querySelectorAll('.p1').forEach(function(x){x.remove()});}}}
+fit();window.addEventListener('load',fit);
 document.querySelectorAll('.pm .ck').forEach(function(c){if(c.querySelector('i').textContent){var pa=document.createElement('span');pa.className='pa';pa.contentEditable='true';pa.title='Amount lakho';pa.textContent='₹ ';c.appendChild(pa);}});
 <\/script></body></html>`;
 }
