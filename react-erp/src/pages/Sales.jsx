@@ -112,6 +112,20 @@ function BulkDel({ rows, close }) {
     <Button variant="contained" color="success" disabled={!sel.length} onClick={go2}>✓ {sel.length} bill Delivered karo</Button>
   </Stack>;
 }
+/* one-click print: GST / Without GST and payment are taken from the bill itself; asked only when the bill does not say */
+async function printBill(o, full) {
+  const g = gstOf(o.note);
+  if (full && g === null) { await printInvoice(o); return true; }
+  let g2 = g, w = null, pay = null;
+  if (g === null) { const a = await askGst(true); if (!a) return false; g2 = a.g; w = a.win; pay = a.pay; } else try { w = window.open('', '_blank'); } catch (e) { }   /* opened inside the click, so the browser does not block it */
+  if (!w) { toast('Popup block thayu. Browser ma popups allow karo', 'bad'); return false; }
+  try {
+    if (!full) { w.document.write('<p style="font:18px Arial;padding:30px">Bill khule chhe…</p>'); o = await addNotes(await api('ord.get', { id: o.orderId }, { loader: true })); }
+    const h = invoiceHtml(o, g2, pay);
+    w.document.open(); w.document.write(h); w.document.close();
+    driveBill(o, h); markBill(o.orderId, 'print'); return true;
+  } catch (e) { try { w.close(); } catch (x) { } toast(e.message, 'bad'); return false; }
+}
 /* list: amount the customer pays (GST bills with 18%) and which kind of bill it is */
 function GstTotal({ o }) {
   const g = gstOf(o.note);
@@ -142,7 +156,7 @@ function SalesList() {
       { h: 'Payment', k: o => { const m = String(o.note || '').match(/Pay:\s*([^·|]+)/i), v = m ? m[1].trim() : ''; const chip = v ? <Chip size="small" color={/baki/i.test(v) ? 'warning' : 'success'} label={v} /> : <span style={{ color: '#aaa' }}>—</span>;
         return (isAdmin() || isAcct()) && o.status !== 'Deleted' ? <Box onClick={e => { e.stopPropagation(); payChange(o, v, refresh); }} sx={{ cursor: 'pointer', display: 'inline-block' }} title="Payment badlo">{chip} <small style={{ color: '#7c3aed' }}>✎</small></Box> : chip; } },
       { h: LT('total'), k: o => seesPrice() ? (o.pricePending ? <Chip size="small" color="warning" label="Price pending" /> : <GstTotal o={o} />) : (o.pricePending ? <Chip size="small" color="warning" label="Waiting for Accounts" /> : <Chip size="small" color="success" label="Priced" />), align: 'right' },
-      { h: 'Bill', k: o => { const m = marks[o.orderId] || {}; return <Stack gap={.3} alignItems="flex-start"><Chip size="small" color={m.wa ? 'success' : 'default'} variant={m.wa ? 'filled' : 'outlined'} label={m.wa ? 'WhatsApp ✓' : 'WhatsApp ✗'} /><Chip size="small" color={m.print ? 'success' : 'default'} variant={m.print ? 'filled' : 'outlined'} label={m.print ? 'Print ✓' : 'Print ✗'} /></Stack>; } },
+      ...(seesPrice() ? [{ h: 'Bill', k: o => o.pricePending || ['Cancelled', 'Deleted'].includes(o.status) ? '—' : <Button size="small" variant={(marks[o.orderId] || {}).print ? 'contained' : 'outlined'} color={(marks[o.orderId] || {}).print ? 'success' : 'primary'} title="Bill print karo" onClick={e => { e.stopPropagation(); printBill(o).then(k => { if (k) setMarks(x => ({ ...x, [o.orderId]: { ...(x[o.orderId] || {}), print: 1 } })); }); }} sx={{ whiteSpace: 'nowrap', fontWeight: 700 }}>🖨 Print{(marks[o.orderId] || {}).print ? ' ✓' : ''}</Button> }] : []),
       { h: 'Entry by', k: o => o.staff }, { h: LT('status'), k: o => <Pill s={o.status} /> },
       ...(isAdmin() ? [{ h: '', k: o => <IconButton size="small" color="error" title="Delete" onClick={e => { e.stopPropagation(); delOrder(o); }}>🗑</IconButton> }] : [])]} /><Pager res={r} onPage={p => set('page', p)} /></>}
   </Box>;
@@ -429,8 +443,7 @@ export async function openOrder(id) {
   openDialog(<>{o.orderId} <Pill s={o.status} /></>, () => <OrderView o={o} v={v} needAssign={needAssign} free={free} canQty={canQty} />, {
     maxWidth: 'lg', actions: close => <>
       {seesPrice() && o.status !== 'Cancelled' && <>
-        <Button variant="contained" sx={{ bgcolor: '#16a34a' }} onClick={async () => { const a = await askGst(); if (!a) return; work(() => { driveBill(o, invoiceHtml(o, a.g, a.pay)); return docPdfWa(invoiceHtml(o, a.g, a.pay), ((o.customer || {}).name ? o.customer.name + ' - ' : '') + 'Invoice ' + o.orderId, (o.customer || {}).mobile, `Namaste ${(o.customer || {}).name || ''}, C COMPUTER thi tamaru bill (${o.orderId}) mokli chhe. Total ₹${gstCalc(o.total, o.note, a.g).grand}. Aabhar! – C COMPUTER, 8160088439`, o.orderId); }); }}>📲 WhatsApp PDF</Button>
-        <Button variant="contained" sx={{ bgcolor: '#0b1f4b', color: '#f5b800' }} onClick={() => printInvoice(o)}>🖨 Print Invoice (A4)</Button>
+        <Button variant="contained" sx={{ bgcolor: '#0b1f4b', color: '#f5b800' }} onClick={() => printBill(o, true)}>🖨 Print Invoice (A4)</Button>
       {(isAdmin() || isAcct()) && !['Cancelled', 'Deleted'].includes(o.status) && <Button variant="outlined" onClick={() => dateChange(o, () => { close(); S.thumbs = {}; if (S.route === 'sales' || S.route === 'dash') refresh(); openOrder(o.orderId); })}>📅 Date badlo</Button>}
       {canQty && <Button variant="contained" sx={{ bgcolor: '#7c3aed' }} onClick={() => { close(); editBill(o, () => { S.thumbs = {}; if (S.route === 'sales' || S.route === 'dash') refresh(); }); }}>✏️ Edit bill</Button>}
       {canQty && <Button variant="contained" color="warning" onClick={() => work(async () => { const lines = o.lines.filter(l => l.tracking === 'QTY' && +v.qty[l.lineId] !== +l.qty).map(l => ({ lineId: l.lineId, qty: +v.qty[l.lineId] })); if (!lines.length) return toast('Qty badli nathi', 'bad'); await api('ord.qty', { orderId: o.orderId, lines }, { rid: _rid + 'Q' + Date.now() }); toast('Qty saved', 'ok'); after(close); })}>✏️ Save qty</Button>}
