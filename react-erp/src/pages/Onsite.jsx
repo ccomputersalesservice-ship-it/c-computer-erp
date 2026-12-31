@@ -53,6 +53,9 @@ const getGps = () => new Promise((ok, no) => { if (!navigator.geolocation) retur
 
 /* pasted text -> map link: a Google Maps link is taken out of the text; "21.22, 72.83" becomes a map link */
 const mapIn = t => { const s = String(t || '').trim(), u = s.match(/https?:\/\/[^\s"'<>]+/), c = s.match(/^\(?\s*(-?\d{1,2}\.\d{3,})\s*[, ]\s*(-?\d{1,3}\.\d{3,})\s*\)?$/); return u ? u[0].replace(/^http:/, 'https:') : c ? 'https://www.google.com/maps/search/?api=1&query=' + c[1] + ',' + c[2] : s; };
+const isMap = u => /^https:\/\/(maps\.app\.goo\.gl|goo\.gl|maps\.google\.[a-z.]+|(www\.)?google\.[a-z.]+\/maps)([\/?]|$)/i.test(u || '');   /* same rule as the server */
+/* only a Google Maps link is sent as the link; any other text (e.g. "Katargam") is kept in the address, so the visit is never stopped by the location */
+export const locFix = v => { const m = String(v.map || '').trim(), a = String(v.address || '').trim(); return isMap(m) ? { ...v, map: m, address: a } : { ...v, map: '', address: !m || a.toLowerCase().includes(m.toLowerCase()) ? a : a ? a + ', ' + m : m }; };
 /* office: give the visit to a staff member (r = change a visit already given, job = from a Service job) */
 function openAssign(staff, job, r) {
   const v = r ? { id: r.id, customer: r.customer, mobile: r.mobile, address: r.address, map: r.map, problem: r.problem, plan: String(r.plan || '').replace(' ', 'T'), staff: r.staff }
@@ -64,8 +67,8 @@ function openAssign(staff, job, r) {
       <TextField label="Customer naam *" value={v.customer} onChange={e => set('customer', e.target.value)} fullWidth />
       <TextField label="Mobile *" value={v.mobile} onChange={e => set('mobile', e.target.value.replace(/\D/g, '').slice(-10))} fullWidth inputProps={{ inputMode: 'numeric' }} />
       <TextField label="Address / jagya" value={v.address} onChange={e => set('address', e.target.value)} fullWidth />
-      <TextField label="📍 Google Map location link" value={v.map} onChange={e => set('map', mapIn(e.target.value))} fullWidth helperText="Customer ni WhatsApp location ni link copy karo, pachhi Paste dabavo (link na hoy to Address chalse)" InputProps={{ endAdornment: <Button size="small" variant="contained" sx={{ flexShrink: 0 }} onClick={async () => { try { const t = await navigator.clipboard.readText(); if (!t.trim()) return toast('Pehla location link copy karo', 'bad'); set('map', mapIn(t)); } catch (e) { toast('Box ma click kari Ctrl+V dabavo', 'bad'); } }}>📋 Paste</Button> }} />
-      {/^https:/.test(v.map) && <Button size="small" variant="outlined" href={v.map} target="_blank" rel="noopener noreferrer" sx={{ alignSelf: 'flex-start' }}>📍 Location kholi ne juo</Button>}
+      <TextField label="📍 Location (jaruri nathi)" value={v.map} onChange={e => set('map', mapIn(e.target.value))} fullWidth helperText="Google Map ni link Paste karo, ke fakt jagya nu naam lakho (jem ke Katargam), ke khali rakho" InputProps={{ endAdornment: <Button size="small" variant="contained" sx={{ flexShrink: 0 }} onClick={async () => { try { const t = await navigator.clipboard.readText(); if (!t.trim()) return toast('Pehla location link copy karo', 'bad'); set('map', mapIn(t)); } catch (e) { toast('Box ma click kari Ctrl+V dabavo', 'bad'); } }}>📋 Paste</Button> }} />
+      {isMap(v.map) && <Button size="small" variant="outlined" href={v.map} target="_blank" rel="noopener noreferrer" sx={{ alignSelf: 'flex-start' }}>📍 Location kholi ne juo</Button>}
       <TextField label="Su problem / su kaam karvanu *" value={v.problem} onChange={e => set('problem', e.target.value)} fullWidth multiline minRows={2} />
       <TextField type="datetime-local" label="Kyare javanu (jaruri nathi)" value={v.plan} onChange={e => set('plan', e.target.value)} fullWidth InputLabelProps={{ shrink: true }} />
     </Stack>; };
@@ -76,7 +79,7 @@ function openAssign(staff, job, r) {
       if (v.customer.trim().length < 2) return toast('Customer naam lakho', 'bad');
       if (v.mobile.length !== 10) return toast('Mobile 10 ank no lakho', 'bad');
       if (v.problem.trim().length < 2) return toast('Su kaam karvanu te lakho', 'bad');
-      work(async () => { await api('onsite.assign', v, { rid: _r + (r ? Date.now() : '') }); toast('✅ ' + v.staff + ' ne kaam mokli didhu', 'ok'); close(); RELOAD(); });
+      work(async () => { await api('onsite.assign', locFix(v), { rid: _r + (r ? Date.now() : '') }); toast('✅ ' + v.staff + ' ne kaam mokli didhu', 'ok'); close(); RELOAD(); });
     }}>{r ? 'Save' : '📤 ' + 'Staff ne moklo'}</Button></> });
 }
 
