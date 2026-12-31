@@ -486,7 +486,9 @@ export async function viewBill(id) {
 /* ---------- choose many products at once for one purchase ---------- */
 function MultiPickBody({ have, onDone, close }) {
   const [q, setQ] = useState(''), [rows, setRows] = useState([]), [sel, setSel] = useState({}), seq = useRef(0), [load, setLoad] = useState(false);
-  const [qd, setQd] = useState('');
+  const [qd, setQd] = useState(''), [allp, setAllp] = useState(null);
+  useEffect(() => { let on = true; api('prod.all', {}, { loader: false }).then(r => { if (on) setAllp(((r && r.rows) || (Array.isArray(r) ? r : [])).filter(x => x && x.ProductID)); }).catch(() => { if (on) setAllp([]); }); return () => { on = false; }; }, []);
+  const shown = qd.trim().length >= 2 ? rows : (allp || []).slice(0, 300);
   useEffect(() => { const t = setTimeout(() => setQd(q), 250); return () => clearTimeout(t); }, [q]);
   useEffect(() => { const my = ++seq.current; if (qd.trim().length < 2) { setRows([]); return; } setLoad(true); const tm = setTimeout(() => { if (my === seq.current) setLoad(false); }, 15000); api('prod.quick', { q: qd.trim() }, { loader: false }).then(r => { clearTimeout(tm); if (my === seq.current) { setRows(r || []); setLoad(false); } }, () => { clearTimeout(tm); setLoad(false); }); }, [qd]);
   const tog = p => setSel(s => { const n = { ...s }; if (n[p.ProductID]) delete n[p.ProductID]; else n[p.ProductID] = { p, qty: 1, price: '' }; return n; });
@@ -501,11 +503,11 @@ function MultiPickBody({ have, onDone, close }) {
     setSel(s0 => ({ ...s0, [p.ProductID]: { p, qty: 1, price: '' } })); setNw(null); setQ(''); toast('Navu product banyu ane tick thayu ✓', 'ok');
   });
   return <Stack gap={1.5}>
-    <TextField autoFocus size="small" placeholder="Product shodho (2 akshar lakho) - ek pachhi ek ghana tick karo" value={q} onChange={e => setQ(e.target.value)} />
+    <TextField autoFocus size="small" placeholder="Badha product niche chhe - shodhva 2 akshar lakho, ek pachhi ek ghana tick karo" value={q} onChange={e => setQ(e.target.value)} />
     <Box sx={{ maxHeight: 260, overflow: 'auto', border: '1px solid #e5e7eb', borderRadius: 2 }}>
-      {load && <Typography sx={{ p: 1 }} variant="body2">Shodhu chhu...</Typography>}
+      {(load || (allp === null && q.trim().length < 2)) && <Typography sx={{ p: 1 }} variant="body2">Shodhu chhu...</Typography>}
       {!load && q.trim().length >= 2 && !rows.length && <Typography sx={{ p: 1 }} variant="body2">Koi product nathi malyu</Typography>}
-      {rows.map(p => { const inList = have.includes(p.ProductID); return <Box key={p.ProductID} onClick={() => !inList && tog(p)} sx={{ display: 'flex', alignItems: 'center', gap: 1, p: 1, cursor: inList ? 'default' : 'pointer', opacity: inList ? .5 : 1, borderBottom: '1px solid #f1f5f9', bgcolor: sel[p.ProductID] ? '#e0f2fe' : 'transparent' }}>
+      {shown.map(p => { const inList = have.includes(p.ProductID); return <Box key={p.ProductID} onClick={() => !inList && tog(p)} sx={{ display: 'flex', alignItems: 'center', gap: 1, p: 1, cursor: inList ? 'default' : 'pointer', opacity: inList ? .5 : 1, borderBottom: '1px solid #f1f5f9', bgcolor: sel[p.ProductID] ? '#e0f2fe' : 'transparent' }}>
         <input type="checkbox" readOnly checked={!!sel[p.ProductID] || inList} disabled={inList} style={{ width: 18, height: 18 }} />
         <Box sx={{ flex: 1 }}><b>{p.Name}</b><Typography variant="caption" display="block" color="text.secondary">{p.Category} · {p.Brand} {p.Model}{inList ? ' · already list ma' : ''}</Typography></Box>
       </Box>; })}
