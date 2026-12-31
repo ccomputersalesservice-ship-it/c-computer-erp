@@ -15,23 +15,28 @@ function openParty(x, kind) {
     <Typography>{kind === 'REC' ? 'ERP na baki bill' : 'ERP na purchase bill (chukavya vagar)'}: <b>{inr(x.bills)}</b> ({x.n} bill)</Typography>
     <Typography>{kind === 'REC' ? 'Pachhi aavela payment' : 'Pachhi aapela payment'}: <b>− {inr(x.paid)}</b></Typography>
     <Typography variant="h6" fontWeight={900} color={kind === 'REC' ? '#c2410c' : '#b91c1c'}>{kind === 'REC' ? 'Levana' : 'Devana'}: {inr(x.left)}</Typography>
-  </Stack>, { maxWidth: 'xs', actions: close => <><Button color="inherit" onClick={close}>Band</Button><Button variant="contained" onClick={() => { close(); payBox(kind, x.name); }}>{kind === 'REC' ? '💰 Payment aavya' : '💸 Payment aapya'}</Button></> });
+    {kind === 'PAY' && (x.list || []).length > 0 && <><Typography fontWeight={800} sx={{ mt: 1 }}>Bill pramane baki ({x.list.length} bill)</Typography>
+      <DataTable rows={x.list} cols={[{ h: 'Bill', k: b => <><b>{b.id === 'OPEN' ? b.bill : 'Bill ' + (b.bill || '-')}</b><br /><small>{b.date}{b.id !== 'OPEN' ? ' · ' + b.id : ''}</small></> },
+        { h: 'Bill ₹', align: 'right', k: b => inr(b.total) }, { h: 'Baki ₹', align: 'right', k: b => <b style={{ color: '#b91c1c' }}>{inr(b.left)}</b> },
+        { h: '', k: b => <Button size="small" variant="contained" color="error" onClick={() => payBox('PAY', x.name, null, b)}>Aapya</Button> }]} /></>}
+  </Stack>, { maxWidth: kind === 'PAY' ? 'md' : 'xs', actions: close => <><Button color="inherit" onClick={close}>Band</Button><Button variant="contained" onClick={() => { close(); payBox(kind, x.name); }}>{kind === 'REC' ? '💰 Payment aavya' : '💸 Payment aapya'}</Button></> });
 }
-function payBox(kind, party, names) {
-  const v = { party: party || '', amount: '', mode: 'Cash', date: todayStr(), note: '' };
+function payBox(kind, party, names, bill) {   // bill: one vendor bill from the Devana list -> this payment goes to that bill
+  const v = { party: party || '', amount: bill ? String(bill.left) : '', mode: 'Cash', date: todayStr(), note: '' };
   openDialog(kind === 'REC' ? 'Customer pase thi payment aavya' : 'Vendor ne payment aapya', () => <Stack gap={1.5} sx={{ pt: 1 }}>
     <Autocomplete freeSolo options={names || []} defaultValue={v.party} onInputChange={(e, t) => { v.party = t; }} renderInput={p => <TextField {...p} label={kind === 'REC' ? 'Customer nu naam *' : 'Vendor nu naam *'} />} />
-    <TextField label="Rakam ₹ *" type="number" inputProps={{ inputMode: 'numeric', min: 0 }} onChange={e => { v.amount = e.target.value; }} />
+    {bill && <Alert severity="warning">Aa payment aa bill mate: <b>{bill.id === 'OPEN' ? bill.bill : 'Bill ' + (bill.bill || '-') + ' (' + bill.id + ')'}</b>, baki {inr(bill.left)}</Alert>}
+    <TextField label="Rakam ₹ *" type="number" defaultValue={v.amount} inputProps={{ inputMode: 'numeric', min: 0 }} onChange={e => { v.amount = e.target.value; }} />
     <TextField select label="Khatu" defaultValue="Cash" onChange={e => { v.mode = e.target.value; }}>{ACCTS.map(a => <MenuItem key={a} value={a}>{a}</MenuItem>)}</TextField>
     <TextField type="date" label="Date" defaultValue={v.date} InputLabelProps={{ shrink: true }} inputProps={{ max: todayStr() }} onChange={e => { v.date = e.target.value; }} />
     <TextField label="Note" onChange={e => { v.note = e.target.value; }} />
-    <Alert severity="info">Aa payment Cash Book ma pan nondhase ({kind === 'REC' ? 'Customer Payment' : 'Vendor'}). Naam {kind === 'REC' ? 'customer' : 'vendor'} jevu j lakho.</Alert>
+    <Alert severity="info">Aa payment Cash Book ma pan nondhase ({kind === 'REC' ? 'Customer Payment' : 'Vendor'}). Naam {kind === 'REC' ? 'customer' : 'vendor'} jevu j lakho.{kind === 'PAY' && !bill ? ' Bill pasand na karo to sauthi juna bill ma ganase.' : ''}</Alert>
   </Stack>, { maxWidth: 'xs', sticky: true, actions: close => <Button variant="contained" onClick={() => work(async () => {
     const amt = Math.round((+v.amount || 0) * 100) / 100;
     if (String(v.party).trim().length < 2) throw new Error('Naam lakho.');
     if (!(amt > 0)) throw new Error('Rakam lakho.');
     if (!v.date || v.date > todayStr()) throw new Error('Date barabar nathi.');
-    await api('cash.add', { type: kind === 'REC' ? 'in' : 'out', cat: kind === 'REC' ? 'Customer Payment' : 'Vendor', party: String(v.party).trim(), amount: amt, mode: v.mode, date: v.date, note: v.note }, { rid: rid(), loader: true });
+    await api('cash.add', { type: kind === 'REC' ? 'in' : 'out', cat: kind === 'REC' ? 'Customer Payment' : 'Vendor', party: String(v.party).trim(), amount: amt, mode: v.mode, date: v.date, note: bill ? [bill.id === 'OPEN' ? 'OPEN juno baki' : 'Bill ' + (bill.bill || '') + ' ' + bill.id, v.note].filter(Boolean).join(' · ') : v.note }, { rid: rid(), loader: true });
     toast('Payment nondhayu: ' + inr(amt), 'ok'); close(); refresh();
   })}>Save</Button> });
 }
@@ -70,7 +75,7 @@ function Side({ title, d, kind, col }) {
   return <Paper sx={{ p: 2, flex: 1, minWidth: 280 }}>
     <Stack direction="row" justifyContent="space-between" alignItems="center"><Box><Typography fontWeight={800}>{title}</Typography><Typography variant="h4" fontWeight={900} color={col}>{inr(d.total)}</Typography><Typography variant="caption">{d.count} naam</Typography></Box>
       <Button variant="contained" color={kind === 'REC' ? 'success' : 'error'} onClick={() => payBox(kind, '', names)}>{kind === 'REC' ? '💰 Payment aavya' : '💸 Payment aapya'}</Button></Stack>
-    <DataTable rows={d.rows} empty="Koi baki nathi 🎉" onRow={x => openParty(x, kind)} cols={[{ h: 'Naam', k: x => <><b>{x.name}</b>{x.mobile ? <><br /><small>{x.mobile}</small></> : null}</> }, { h: '₹', align: 'right', k: x => <b style={{ color: col }}>{inr(x.left)}</b> }]} />
+    <DataTable rows={d.rows} empty="Koi baki nathi 🎉" onRow={x => openParty(x, kind)} cols={[{ h: 'Naam', k: x => <><b>{x.name}</b>{x.mobile ? <><br /><small>{x.mobile}</small></> : null}{kind === 'PAY' && (x.list || []).length ? <><br /><small>{x.list.length} bill baki · click karo</small></> : null}</> }, { h: '₹', align: 'right', k: x => <b style={{ color: col }}>{inr(x.left)}</b> }]} />
   </Paper>;
 }
 export default function Levana() {
