@@ -2,10 +2,10 @@
 import { S, store, isAdmin, isAcct, CRM_URL } from './core.js';
 
 export const ADMIN_ONLY = ['problems', 'ledger', 'aisales', 'aipur', 'dbtest', 'users', 'settings', 'pcmp', 'fixed'];
-export const ROUTE_KEYS = ['shome', 'baki', 'levana', 'greview', 'problems', 'dash', 'sheetsales', 'ledger', 'aisales', 'aipur', 'products', 'purchase', 'sales', 'stock', 'serial', 'customers', 'reports', 'audit', 'build', 'brec', 'chal', 'replace', 'partfit', 'print', 'users', 'settings', 'scan', 'crm', 'service', 'quotes', 'quote', 'cash', 'pcmp', 'pos', 'fixed', 'dbtest', 'tasks', 'orders', 'lickeys', 'worktasks'];
+export const ROUTE_KEYS = ['shome', 'onsite', 'baki', 'levana', 'greview', 'problems', 'dash', 'sheetsales', 'ledger', 'aisales', 'aipur', 'products', 'purchase', 'sales', 'stock', 'serial', 'customers', 'reports', 'audit', 'build', 'brec', 'chal', 'replace', 'partfit', 'print', 'users', 'settings', 'scan', 'crm', 'service', 'quotes', 'quote', 'cash', 'pcmp', 'pos', 'fixed', 'dbtest', 'tasks', 'orders', 'lickeys', 'worktasks'];
 /* Which menus each staff member sees (by name). Admin sees everything. */
-export const STAFF_MENUS = { USTAV: ['shome', 'dash', 'tasks', 'worktasks', 'orders', 'quotes', 'service', 'partfit', 'replace', 'sales', 'brec', 'serial', 'products', 'greview', 'lickeys'], NAKUL: ['shome', 'dash', 'tasks', 'worktasks', 'orders', 'quotes', 'service', 'partfit', 'replace', 'cash', 'purchase', 'sales', 'stock', 'greview', 'lickeys'] };
-export const ACCT_MENUS = ['shome', 'dash', 'tasks', 'worktasks', 'orders', 'products', 'purchase', 'pos', 'sales', 'baki', 'levana', 'quotes', 'stock', 'serial', 'brec', 'partfit', 'replace', 'service', 'cash', 'customers', 'print', 'greview', 'lickeys'];
+export const STAFF_MENUS = { USTAV: ['shome', 'dash', 'onsite', 'tasks', 'worktasks', 'orders', 'quotes', 'service', 'partfit', 'replace', 'sales', 'brec', 'serial', 'products', 'greview', 'lickeys'], NAKUL: ['shome', 'dash', 'onsite', 'tasks', 'worktasks', 'orders', 'quotes', 'service', 'partfit', 'replace', 'cash', 'purchase', 'sales', 'stock', 'greview', 'lickeys'] };
+export const ACCT_MENUS = ['shome', 'dash', 'onsite', 'tasks', 'worktasks', 'orders', 'products', 'purchase', 'pos', 'sales', 'baki', 'levana', 'quotes', 'stock', 'serial', 'brec', 'partfit', 'replace', 'service', 'cash', 'customers', 'print', 'greview', 'lickeys'];
 /* Nakul (accounts login) also sees Staff Sheet Sales */
 export const isNakul = () => !!S.user && (String(S.user.name || '').trim().split(/\s+/)[0].toUpperCase() === 'NAKUL' || String(S.user.loginId || '').trim().toUpperCase() === 'NAKUL');
 export function userMenus() {
@@ -17,7 +17,7 @@ export function navItems() {
   const a = isAdmin();
   if (isAcct()) return ACCT_MENUS.concat(['sheetsales']);
   if (userMenus()) return userMenus();
-  const l = ['dash', 'greview', 'products', 'purchase', 'pcmp', 'pos', 'sales', 'baki', 'levana', 'sheetsales', 'aisales', 'aipur', 'chal', 'partfit', 'replace', 'quotes', 'stock', 'serial', 'customers', 'orders', 'lickeys', 'brec', 'audit', 'print', 'reports', 'service', 'cash', 'ledger', 'tasks', 'worktasks', 'fixed', 'crm'];
+  const l = ['dash', 'onsite', 'greview', 'products', 'purchase', 'pcmp', 'pos', 'sales', 'baki', 'levana', 'sheetsales', 'aisales', 'aipur', 'chal', 'partfit', 'replace', 'quotes', 'stock', 'serial', 'customers', 'orders', 'lickeys', 'brec', 'audit', 'print', 'reports', 'service', 'cash', 'ledger', 'tasks', 'worktasks', 'fixed', 'crm'];
   if (!a) { l.unshift('shome'); l.splice(l.indexOf('aisales'), 2); l.splice(l.indexOf('chal'), 1); l.splice(l.indexOf('crm'), 1); l.splice(l.indexOf('lickeys'), 1); }
   if (a) l.push('problems', 'users', 'settings');
   return l;
