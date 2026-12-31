@@ -115,19 +115,20 @@ function jobSticker(j) {
 }
 /* 29 Dec: job opens with the next step selected, except Delivered: Delivered is chosen by hand only (no mistake Delivered) */
 /* service job -> Sales entry: bills the parts already fitted to the job (stock was taken at fitting). Nothing is saved until Save in the form. */
-async function svcSale(j, close) {
+async function svcSale(j, close, orEmpty) {
   try {
     const r = await api('part.list', { q: j.sid }, { loader: true, fresh: true });
     const mine = (r || []).filter(x => String(x.targetId) === String(j.sid));
     const ok = mine.filter(x => x.status === 'Done' && x.serial), skip = mine.length - ok.length;
-    if (!ok.length) return toast('Aa job par bill thay tevo koi serial vado part nathi', 'bad');
+    const blank = () => { if (close) close(); go('sales', { new: 1, svcFill: { job: '', ref: j.sid, customer: { name: j.name, mobile: j.phone || '' }, lines: [] } }); };
+    if (!ok.length) return orEmpty ? blank() : toast('Aa job par bill thay tevo koi serial vado part nathi', 'bad');
     const lines = [], bad = [];
     for (const x of ok) {
       let sc = null; try { sc = await api('scan', { code: x.serial }, { loader: false }); } catch (e) { }
       if (sc && sc.kind === 'ITEM' && sc.product && sc.item) lines.push({ productId: sc.product.ProductID, name: sc.product.Name, tr: sc.product.TrackingType, itemId: sc.item.itemId, serial: sc.item.serial || x.serial, barcode: sc.item.barcode || '' });
       else bad.push(x.product + ' ' + x.serial);
     }
-    if (!lines.length) return toast('Serial ERP ma malya nahi: ' + bad.join(', '), 'bad');
+    if (!lines.length) { if (orEmpty) { blank(); return toast('Part na serial ERP ma malya nahi: ' + bad.join(', '), 'bad'); } return toast('Serial ERP ma malya nahi: ' + bad.join(', '), 'bad'); }
     if (close) close();
     go('sales', { new: 1, svcFill: { job: j.sid, customer: { name: j.name, mobile: j.phone || j.mobile || '' }, lines } });
     if (bad.length || skip) toast('Dhyan: ' + (bad.length ? 'aa nathi aavya: ' + bad.join(', ') + '. ' : '') + (skip ? skip + ' part pending chhe, te nathi umerya.' : ''), 'bad');
@@ -139,7 +140,7 @@ export async function openJob(id) {
   const v = { status: svNext(j.status) === 'Delivered' ? j.status : svNext(j.status), rd: '', w: '', say: '', est: '', bill: '', pay: '', mode: '', dto: j.name }, _rid = rid();
   openDialog(j.sid + ' · ' + j.name, () => <JobView j={j} v={v} adm={adm} due={due} />, {
     maxWidth: 'sm', actions: close => <>
-      <Button variant="outlined" href={svWa(j)} target="_blank" rel="noopener">💬 WhatsApp</Button><Button variant="outlined" onClick={() => jobSticker(j)}>🏷 Sticker</Button><Button variant="outlined" color="success" onClick={() => svcSale(j, close)}>🧾 Sales entry</Button><Button variant="outlined" color="primary" onClick={() => { close(); go('sales', { new: 1, svcFill: { job: '', ref: j.sid, customer: { name: j.name, mobile: j.phone || '' }, lines: [] } }); }}>🛒 Product order</Button><Button color="inherit" onClick={close}>Close</Button>
+      <Button variant="outlined" href={svWa(j)} target="_blank" rel="noopener">💬 WhatsApp</Button><Button variant="outlined" onClick={() => jobSticker(j)}>🏷 Sticker</Button><Button variant="outlined" color="success" onClick={() => svcSale(j, close)}>🧾 Sales entry</Button><Button variant="outlined" color="primary" onClick={() => svcSale(j, close, true)}>🛒 Product order</Button><Button color="inherit" onClick={close}>Close</Button>
       <Button variant="contained" color="success" onClick={() => work(async () => {
         const b = { id: j.id, status: v.status, w: v.w, say: v.say, est: +v.est || 0, bill: +v.bill || 0, pay: +v.pay || 0, mode: v.mode, rd: v.rd, dto: v.status === 'Delivered' ? v.dto : '' };
         if (b.pay && !b.mode) throw new Error('Payment kya aavyu te pasand karo (Cash / HDFC / IDBI).');
