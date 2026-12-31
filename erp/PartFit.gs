@@ -134,6 +134,38 @@ function pfLinkPurchase_(ctx) {
     });
   } catch (e) { }
 }
+// Owner edits a fitted part: warranty months, note, and (Service parts) which job it belongs to. Stock quantity is never touched here.
+function Part_edit_(ctx, p) {
+  must_(ctx.role === 'ADMIN', 'Faqat admin edit kari shake.');
+  var f = idx_('PARTFIT', 'FitID')[str_(p.id)];
+  must_(f, 'Part malyo nahi.');
+  var ch = [];
+  if (p.months !== undefined && p.months !== '') {
+    var m = Math.max(0, Math.min(60, Math.floor(num_(p.months))));
+    f.WarrantyMonths = m;
+    if (f.Status === 'Done') {
+      var b = new Date(String(f.DoneAt || f.CreatedAt).replace(' ', 'T')); if (isNaN(b.getTime())) b = new Date();
+      b.setMonth(b.getMonth() + m);
+      f.WarrantyUntil = m ? Utilities.formatDate(b, 'Asia/Kolkata', 'yyyy-MM-dd') : '';
+    }
+    ch.push('warranty ' + m);
+  }
+  if (p.note !== undefined) { f.Note = str_(p.note).slice(0, 200); ch.push('note'); }
+  var nj = str_(p.newJob);
+  if (nj && nj !== str_(f.TargetID)) {
+    must_(f.Target === 'SERVICE', 'Job faqat Service na part ma badli shakay.');
+    var old = str_(f.TargetID), it = f.ItemID ? findItem_(f.ItemID) : null;
+    if (it && it.Status === 'Sold' && str_(it.OrderID) === old) itemStatus_(it, 'Sold', { OrderID: nj });
+    f.TargetID = nj; f.RefID = nj;
+    if (str_(p.custName)) f.CustName = str_(p.custName);
+    if (str_(p.custMobile)) f.CustMobile = str_(p.custMobile);
+    ch.push('job ' + old + ' -> ' + nj);
+  }
+  must_(ch.length, 'Kai badlyu nathi.');
+  save_('PARTFIT', f);
+  audit_(ctx, 'PART_EDIT', 'PARTFIT', f.FitID, ch.join(', '));
+  return pfRow_(f);
+}
 function Part_list_(ctx, p) {
   pfLinkPurchase_(ctx);
   var q = str_(p.q).toLowerCase(), mine = ctx.role !== 'ADMIN';
