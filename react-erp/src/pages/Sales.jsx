@@ -14,6 +14,7 @@ import { piPdfPages } from '../docs/pdfparse.js';
 import { openBrec } from './BuildRec.jsx';
 import SerialBox from '../lib/SerialBox.jsx';
 import { startDraft, useDraft, cancelDraft, DraftNote, DraftBar } from '../lib/draft.jsx';
+import { gstOf, gstCalc } from '../lib/gst.js';
 import { printInvoice, invoiceHtml, docPdfWa, askGst, driveBill, markBill } from '../docs/invoice.jsx';
 
 export const of_ = { q: '', status: '', page: 1 };
@@ -111,6 +112,12 @@ function BulkDel({ rows, close }) {
     <Button variant="contained" color="success" disabled={!sel.length} onClick={go2}>✓ {sel.length} bill Delivered karo</Button>
   </Stack>;
 }
+/* list: amount the customer pays (GST bills with 18%) and which kind of bill it is */
+function GstTotal({ o }) {
+  const g = gstOf(o.note);
+  if (g === 1) return <><b>{inr(gstCalc(o.total, o.note, 1).grand)}</b><br /><Chip size="small" label="GST 18%" sx={{ bgcolor: '#1d4ed8', color: '#fff', fontWeight: 700, my: .3 }} /><br /><small style={{ color: '#64748b' }}>GST vagar {inr(o.total)}</small></>;
+  return <>{inr(o.total)}<br /><Chip size="small" variant="outlined" label={g === 0 ? 'Without GST' : 'GST lakhyu nathi'} sx={{ mt: .3 }} /></>;
+}
 function SalesList() {
   const [f, set] = useFilter(of_);
   const [r] = useList('ord.list', f);
@@ -134,7 +141,7 @@ function SalesList() {
       { h: LT('customers'), k: o => <>{o.customer}<br /><small>{o.mobile}</small></> }, { h: LT('products'), k: o => <>{o.first}{o.items > 1 && <Chip size="small" clickable label={'+' + (o.items - 1) + ' badha jovo'} onClick={e => allNames(e, o)} sx={{ ml: .8, fontWeight: 700 }} />}</> },
       { h: 'Payment', k: o => { const m = String(o.note || '').match(/Pay:\s*([^·|]+)/i), v = m ? m[1].trim() : ''; const chip = v ? <Chip size="small" color={/baki/i.test(v) ? 'warning' : 'success'} label={v} /> : <span style={{ color: '#aaa' }}>—</span>;
         return (isAdmin() || isAcct()) && o.status !== 'Deleted' ? <Box onClick={e => { e.stopPropagation(); payChange(o, v, refresh); }} sx={{ cursor: 'pointer', display: 'inline-block' }} title="Payment badlo">{chip} <small style={{ color: '#7c3aed' }}>✎</small></Box> : chip; } },
-      { h: LT('total'), k: o => seesPrice() ? (o.pricePending ? <Chip size="small" color="warning" label="Price pending" /> : inr(o.total)) : (o.pricePending ? <Chip size="small" color="warning" label="Waiting for Accounts" /> : <Chip size="small" color="success" label="Priced" />), align: 'right' },
+      { h: LT('total'), k: o => seesPrice() ? (o.pricePending ? <Chip size="small" color="warning" label="Price pending" /> : <GstTotal o={o} />) : (o.pricePending ? <Chip size="small" color="warning" label="Waiting for Accounts" /> : <Chip size="small" color="success" label="Priced" />), align: 'right' },
       { h: 'Bill', k: o => { const m = marks[o.orderId] || {}; return <Stack gap={.3} alignItems="flex-start"><Chip size="small" color={m.wa ? 'success' : 'default'} variant={m.wa ? 'filled' : 'outlined'} label={m.wa ? 'WhatsApp ✓' : 'WhatsApp ✗'} /><Chip size="small" color={m.print ? 'success' : 'default'} variant={m.print ? 'filled' : 'outlined'} label={m.print ? 'Print ✓' : 'Print ✗'} /></Stack>; } },
       { h: 'Entry by', k: o => o.staff }, { h: LT('status'), k: o => <Pill s={o.status} /> },
       ...(isAdmin() ? [{ h: '', k: o => <IconButton size="small" color="error" title="Delete" onClick={e => { e.stopPropagation(); delOrder(o); }}>🗑</IconButton> }] : [])]} /><Pager res={r} onPage={p => set('page', p)} /></>}
@@ -326,7 +333,7 @@ function OrderForm({ params }) {
         const o = await addNotes(await api('ord.get', { id: r.orderId }, { loader: false }));
         driveBill(o, invoiceHtml(o, gg, gp));
         if (mode === 'print') { if (pw) { pw.document.open(); pw.document.write(invoiceHtml(o, gg, gp)); pw.document.close(); markBill(o.orderId, 'print'); } else printInvoice(o); }
-        else await docPdfWa(invoiceHtml(o, gg, gp), ((o.customer || {}).name ? o.customer.name + ' - ' : '') + 'Invoice ' + o.orderId, (o.customer || {}).mobile, `Namaste ${(o.customer || {}).name || ''}, C COMPUTER thi tamaru bill (${o.orderId}) mokli chhe. Total ₹${Math.round(+o.total || 0)}. Aabhar! – C COMPUTER, 8160088439`, o.orderId);
+        else await docPdfWa(invoiceHtml(o, gg, gp), ((o.customer || {}).name ? o.customer.name + ' - ' : '') + 'Invoice ' + o.orderId, (o.customer || {}).mobile, `Namaste ${(o.customer || {}).name || ''}, C COMPUTER thi tamaru bill (${o.orderId}) mokli chhe. Total ₹${gstCalc(o.total, o.note, gg).grand}. Aabhar! – C COMPUTER, 8160088439`, o.orderId);
       } catch (e) { try { if (pw) pw.close(); } catch (e2) { } toast('Order save thayo. Bill mate order kholi ne Print / WhatsApp dabavo', 'bad'); openOrder(r.orderId); }
     } else if (pw) { try { pw.close(); } catch (e) { } }
   }); };
@@ -411,7 +418,7 @@ export async function openOrder(id) {
   openDialog(<>{o.orderId} <Pill s={o.status} /></>, () => <OrderView o={o} v={v} needAssign={needAssign} free={free} canQty={canQty} />, {
     maxWidth: 'lg', actions: close => <>
       {seesPrice() && o.status !== 'Cancelled' && <>
-        <Button variant="contained" sx={{ bgcolor: '#16a34a' }} onClick={async () => { const a = await askGst(); if (!a) return; work(() => { driveBill(o, invoiceHtml(o, a.g, a.pay)); return docPdfWa(invoiceHtml(o, a.g, a.pay), ((o.customer || {}).name ? o.customer.name + ' - ' : '') + 'Invoice ' + o.orderId, (o.customer || {}).mobile, `Namaste ${(o.customer || {}).name || ''}, C COMPUTER thi tamaru bill (${o.orderId}) mokli chhe. Total ₹${Math.round(+o.total || 0)}. Aabhar! – C COMPUTER, 8160088439`, o.orderId); }); }}>📲 WhatsApp PDF</Button>
+        <Button variant="contained" sx={{ bgcolor: '#16a34a' }} onClick={async () => { const a = await askGst(); if (!a) return; work(() => { driveBill(o, invoiceHtml(o, a.g, a.pay)); return docPdfWa(invoiceHtml(o, a.g, a.pay), ((o.customer || {}).name ? o.customer.name + ' - ' : '') + 'Invoice ' + o.orderId, (o.customer || {}).mobile, `Namaste ${(o.customer || {}).name || ''}, C COMPUTER thi tamaru bill (${o.orderId}) mokli chhe. Total ₹${gstCalc(o.total, o.note, a.g).grand}. Aabhar! – C COMPUTER, 8160088439`, o.orderId); }); }}>📲 WhatsApp PDF</Button>
         <Button variant="contained" sx={{ bgcolor: '#0b1f4b', color: '#f5b800' }} onClick={() => printInvoice(o)}>🖨 Print Invoice (A4)</Button>
       {(isAdmin() || isAcct()) && !['Cancelled', 'Deleted'].includes(o.status) && <Button variant="outlined" onClick={() => dateChange(o, () => { close(); S.thumbs = {}; if (S.route === 'sales' || S.route === 'dash') refresh(); openOrder(o.orderId); })}>📅 Date badlo</Button>}
       {canQty && <Button variant="contained" sx={{ bgcolor: '#7c3aed' }} onClick={() => { close(); editBill(o, () => { S.thumbs = {}; if (S.route === 'sales' || S.route === 'dash') refresh(); }); }}>✏️ Edit bill</Button>}
@@ -553,7 +560,11 @@ function OrderView({ o, v, needAssign, free, canQty }) {
     <DataTable rows={o.lines} cols={[{ h: '', k: l => <Thumb id={l.productId} /> }, { h: LT('products'), k: l => <><b>{l.name}</b><br /><small>{l.model}</small>{l.tracking === 'QTY' && <SoldNote o={o} l={l} can={(isAdmin() || isAcct()) && !['Cancelled', 'Deleted'].includes(o.status)} />}</> },
       { h: LT('serialno') + ' / ID', k: l => l.tracking === 'QTY' ? <SoldSer o={o} l={l} can={(isAdmin() || isAcct()) && !['Cancelled', 'Deleted'].includes(o.status)} /> : l.itemId ? <>{l.serial || l.itemId}<br /><small>{l.itemId}</small></> : needAssign ? <TextField select size="small" sx={{ minWidth: 160 }} value={v.assign[l.lineId] || ''} onChange={e => { v.assign[l.lineId] = e.target.value; setN(n => n + 1); }}><MenuItem value="">-- choose --</MenuItem>{(free[l.productId] || []).map(f => <MenuItem key={f.itemId} value={f.itemId}>{f.serial || f.itemId}</MenuItem>)}</TextField> : '-' },
       { h: LT('qty'), k: l => canQty && l.tracking === 'QTY' ? <TextField size="small" type="number" sx={{ width: 90 }} inputProps={{ min: 1, step: 1, inputMode: 'numeric', style: { textAlign: 'right' } }} value={v.qty[l.lineId]} onChange={e => { v.qty[l.lineId] = e.target.value; setN(n => n + 1); }} /> : nf(l.qty), align: 'right' }].concat(seesPrice() ? [{ h: LT('price') + ' ₹', k: l => <TextField size="small" type="number" sx={{ width: 120 }} inputProps={{ min: 0, step: 0.01, inputMode: 'decimal', style: { textAlign: 'right' } }} value={v.price[l.lineId]} placeholder={l.suggested ? String(l.suggested) : 'price'} onChange={e => { v.price[l.lineId] = e.target.value; setN(n => n + 1); }} />, align: 'right' }] : [])} />
-    {seesPrice() ? <Typography align="right" variant="h6" fontWeight={800} sx={{ mt: 1 }}>{LT('total')}: {inr(tot)}</Typography> : <Alert severity="info" sx={{ mt: 1 }}>Price will be added by Accounts.</Alert>}
+    {seesPrice() ? (gstOf(o.note) === 1 ? (() => { const g = gstCalc(tot, o.note, 1); return <Stack alignItems="flex-end" sx={{ mt: 1 }}>
+      <Typography>GST vagar: <b>{inr(tot)}</b></Typography>{g.disc > 0 && <Typography>Discount: <b>- {inr(g.disc)}</b></Typography>}
+      <Typography>CGST 9%: <b>{inr(g.half)}</b></Typography><Typography>SGST 9%: <b>{inr(g.half)}</b></Typography>
+      <Typography variant="h6" fontWeight={800} sx={{ color: '#1d4ed8' }}>GST sathe Total: {inr(g.grand)}</Typography></Stack>; })()
+      : <Typography align="right" variant="h6" fontWeight={800} sx={{ mt: 1 }}>{LT('total')}{gstOf(o.note) === 0 ? ' (Without GST)' : ''}: {inr(tot)}</Typography>) : <Alert severity="info" sx={{ mt: 1 }}>Price will be added by Accounts.</Alert>}
     {(isAdmin() || isAcct()) && o.status !== 'Deleted' && <Stack direction="row" gap={1} alignItems="center" flexWrap="wrap" sx={{ mt: 1.5 }}><b>Payment:</b>{['Cash', 'UPI', 'Baki'].map(p => <Button key={p} variant={curPay === p ? 'contained' : 'outlined'} color={p === 'Baki' ? 'warning' : 'success'} onClick={() => work(async () => { const r = await api('ord.pay', { orderId: o.orderId, pay: p }, { rid: rid() }); o.note = r.note; setN(n => n + 1); toast('Payment ' + p + ' thayu', 'ok'); if (S.route === 'sales' || S.route === 'dash') refresh(); })}>{p}</Button>)}</Stack>}
     {o.note && <Note>{o.note}</Note>}
   </>;
