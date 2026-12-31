@@ -244,11 +244,11 @@ function OrderForm({ params }) {
   }, []);
   /* opened from a Service job: customer + the parts fitted to that job (already out of stock) are filled; price and Save are left to the person */
   useEffect(() => {
-    const f = params.svcFill; if (!f) return; params.svcFill = null; SVC.current = f.job;
+    const f = params.svcFill; if (!f) return; params.svcFill = null; SVC.current = f.job || '';
     f.lines.forEach(l => { FREE[l.productId] = (FREE[l.productId] || []).filter(x => x.itemId !== l.itemId).concat([{ itemId: l.itemId, serial: l.serial || '', barcode: l.barcode || '' }]); });
     setLines(f.lines.map(l => ({ productId: l.productId, name: l.name, tr: l.tr, qty: 1, price: '', itemId: l.itemId })));
     const k = f.customer || {}; if (k.name) { setC({ id: null, name: k.name, mobile: mob10(k.mobile || ''), address: '' }); mobSearch(k.mobile || k.name); }
-    setNote('Service job ' + f.job);
+    setNote(f.job ? 'Service job ' + f.job : (f.ref ? 'Service ' + f.ref : ''));
   }, []);
   const [fixTot, setFixTot] = useState(D0.fixTot || '');
   const empty = !(lines.length || c.name || c.mobile || note);

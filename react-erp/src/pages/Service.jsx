@@ -139,7 +139,7 @@ export async function openJob(id) {
   const v = { status: svNext(j.status) === 'Delivered' ? j.status : svNext(j.status), rd: '', w: '', say: '', est: '', bill: '', pay: '', mode: '', dto: j.name }, _rid = rid();
   openDialog(j.sid + ' · ' + j.name, () => <JobView j={j} v={v} adm={adm} due={due} />, {
     maxWidth: 'sm', actions: close => <>
-      <Button variant="outlined" href={svWa(j)} target="_blank" rel="noopener">💬 WhatsApp</Button><Button variant="outlined" onClick={() => jobSticker(j)}>🏷 Sticker</Button><Button variant="outlined" color="success" onClick={() => svcSale(j, close)}>🧾 Sales entry</Button><Button color="inherit" onClick={close}>Close</Button>
+      <Button variant="outlined" href={svWa(j)} target="_blank" rel="noopener">💬 WhatsApp</Button><Button variant="outlined" onClick={() => jobSticker(j)}>🏷 Sticker</Button><Button variant="outlined" color="success" onClick={() => svcSale(j, close)}>🧾 Sales entry</Button><Button variant="outlined" color="primary" onClick={() => { close(); go('sales', { new: 1, svcFill: { job: '', ref: j.sid, customer: { name: j.name, mobile: j.phone || '' }, lines: [] } }); }}>🛒 Product order</Button><Button color="inherit" onClick={close}>Close</Button>
       <Button variant="contained" color="success" onClick={() => work(async () => {
         const b = { id: j.id, status: v.status, w: v.w, say: v.say, est: +v.est || 0, bill: +v.bill || 0, pay: +v.pay || 0, mode: v.mode, rd: v.rd, dto: v.status === 'Delivered' ? v.dto : '' };
         if (b.pay && !b.mode) throw new Error('Payment kya aavyu te pasand karo (Cash / HDFC / IDBI).');
