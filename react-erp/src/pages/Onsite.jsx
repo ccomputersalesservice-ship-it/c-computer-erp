@@ -40,7 +40,7 @@ export function slipHtml(o) {
 h1{font-size:22px;letter-spacing:2px;background:#0b1f4b;color:#fff;padding:9px 16px;margin:20px 0 14px;border-radius:6px}table{width:100%;border-collapse:collapse;font-size:15px}th,td{border:1px solid #cbd5e1;padding:10px 12px;text-align:left;vertical-align:top;line-height:1.45;word-break:break-word}th{width:190px;background:#f1f5f9}
 .sg{display:flex;justify-content:space-between;align-items:flex-end;margin-top:28px;gap:24px;font-size:14px;line-height:1.6}.sg img{width:320px;border:1px solid #cbd5e1;border-radius:8px;display:block;margin-bottom:6px}.ok{color:#15803d;font-weight:800;font-size:17px}.ft{margin-top:26px;border-top:2px solid #0b1f4b;padding-top:10px;text-align:center;font-size:13px}</style></head><body><div class="pg">
 <div class="hd"><img src="${LOGO}" alt=""><div><b>C COMPUTER</b><br>C-5, Laxmi Nagar Society, Katargam, Surat 395004<br>Mobile / WhatsApp: 81600 88439</div></div>
-<h1>ONSITE SERVICE SLIP</h1><table>${row('Slip No.', e(o.id) + (o.jobSid ? ' &nbsp; (Job ' + e(o.jobSid) + ')' : ''))}${row('Date &amp; Time', dt(o.at))}${row('Customer', '<b>' + e(o.customer) + '</b>')}${row('Mobile', e(o.mobile))}${row('Address', e(o.address))}${row('Problem', e(o.problem))}${row('Work Done', e(o.work))}${o.amount > 0 ? row('Amount', '&#8377; ' + (+o.amount).toLocaleString('en-IN')) : ''}${row('Engineer', e(o.staff))}</table>
+<h1>ONSITE SERVICE SLIP</h1><table>${row('Slip No.', e(o.id) + (o.jobSid ? ' &nbsp; (Job ' + e(o.jobSid) + ')' : ''))}${row('Date &amp; Time', dt(o.at))}${row('Customer', '<b>' + e(o.customer) + '</b>')}${row('Mobile', e(o.mobile))}${row('Address', e(o.address))}${row('Problem', e(o.problem))}${row('Work Done', e(o.work))}${o.amount > 0 ? row('Payment', '&#8377; ' + (+o.amount).toLocaleString('en-IN')) : ''}${row('Engineer', e(o.staff))}</table>
 <div class="sg"><div><img src="${o.sign}" alt=""><b>Customer Signature</b><br>${e(o.customer)}<br>Signed: ${dt(o.at)}</div><div class="ok">&#10004; WORK COMPLETED</div></div>
 <div class="ft">Thank you! &nbsp; C COMPUTER - The Computer House</div></div></body></html>`;
 }
@@ -90,7 +90,7 @@ const phSend = (id, kind, x) => api('onsite.photo', { id, kind, ...x }, { rid: r
 function openBig(fid) { const B = () => { const [u, setU] = useState(null), [e, setE] = useState(''); useEffect(() => { api('onsite.photofull', { fid }).then(setU, x => setE(x.message)); }, []); return e ? <Typography>{e}</Typography> : u ? <img src={u} alt="" style={{ width: '100%', borderRadius: 10 }} /> : <Typography>Load thay chhe…</Typography>; }; openDialog('Photo', () => <B />, { maxWidth: 'sm' }); }
 /* photos already saved + buttons to add more */
 function Photos({ id, list, onAdd }) {
-  const add = async k => { const f = await pickFile(false); if (!f) return; work(async () => { await phSend(id, k, await phRead(f)); toast('Photo save thayo ✓', 'ok'); onAdd && onAdd(); }); };
+  const add = async k => { const f = await pickFile(isPhone()); if (!f) return; work(async () => { await phSend(id, k, await phRead(f)); toast('Photo save thayo ✓', 'ok'); onAdd && onAdd(); }); };
   return <Box><Stack direction="row" gap={1} flexWrap="wrap">{(list || []).map(p => <Box key={p.fid} onClick={() => openBig(p.fid)} sx={{ textAlign: 'center', cursor: 'pointer' }}><img src={p.thumb} alt="" style={{ width: 84, height: 84, objectFit: 'cover', borderRadius: 10, border: '1px solid #cbd5e1', display: 'block' }} /><Typography variant="caption">{p.kind}</Typography></Box>)}</Stack>
     <Stack direction="row" gap={1} flexWrap="wrap" sx={{ mt: .6 }}>{PH.map(([k, t]) => <Button key={k} size="small" variant="outlined" onClick={() => add(k)}>＋ {t}</Button>)}</Stack></Box>;
 }
@@ -111,10 +111,10 @@ function openDone(r, job) {
       <TextField label="Address / jagya" value={v.address} onChange={e => set('address', e.target.value)} fullWidth />
       <TextField label="Su problem hati" value={v.problem} onChange={e => set('problem', e.target.value)} fullWidth multiline minRows={2} />
       <TextField label="Customer ne tya su kaam karyu *" value={v.work} onChange={e => set('work', e.target.value)} fullWidth multiline minRows={3} />
-      <TextField label="Rakam ₹ (jo lidhi hoy to)" value={v.amount} onChange={e => set('amount', e.target.value.replace(/[^\d.]/g, ''))} fullWidth inputProps={{ inputMode: 'decimal' }} />
+      <TextField label="Payment ₹ (jo lidhu hoy to)" value={v.amount} onChange={e => set('amount', e.target.value.replace(/[^\d.]/g, ''))} fullWidth inputProps={{ inputMode: 'decimal' }} />
       <Box><Typography fontWeight={800}>📷 Photo (jaruri nathi)</Typography>
         <Stack direction="row" gap={1} flexWrap="wrap" sx={{ my: .6 }}>{phs.map((p, i) => <Box key={i} sx={{ position: 'relative', textAlign: 'center' }}><img src={p.thumbUrl} alt="" style={{ width: 84, height: 84, objectFit: 'cover', borderRadius: 10, border: '1px solid #cbd5e1', display: 'block' }} /><Typography variant="caption">{p.kind}</Typography><Button size="small" color="error" onClick={() => { phs.splice(i, 1); f(n => n + 1); }} sx={{ position: 'absolute', top: 0, right: 0, minWidth: 0, p: 0, width: 26, height: 26, bgcolor: '#fff' }}>✕</Button></Box>)}</Stack>
-        <Stack direction="row" gap={1} flexWrap="wrap">{PH.map(([k, t]) => <Button key={k} size="small" variant="outlined" onClick={async () => { const x = await pickFile(false); if (!x) return; if (phs.length >= 8) return toast('Vadhu ma vadhu 8 photo', 'bad'); try { phs.push({ kind: k, ...(await phRead(x)) }); f(n => n + 1); } catch (e) { toast('Photo vanchi na shakayo', 'bad'); } }}>＋ {t}</Button>)}</Stack></Box>
+        <Stack direction="row" gap={1} flexWrap="wrap">{PH.map(([k, t]) => <Button key={k} size="small" variant="outlined" onClick={async () => { const x = await pickFile(isPhone()); if (!x) return; if (phs.length >= 8) return toast('Vadhu ma vadhu 8 photo', 'bad'); try { phs.push({ kind: k, ...(await phRead(x)) }); f(n => n + 1); } catch (e) { toast('Photo vanchi na shakayo', 'bad'); } }}>＋ {t}</Button>)}</Stack></Box>
       <Typography fontWeight={800}>✍️ Customer ni sign (aangli thi) <small style={{ fontWeight: 500 }}>· {dt(nowS())}</small></Typography>
       <SignPad pad={pad} />
     </Stack>; };
@@ -164,7 +164,7 @@ function openView(r, office) {
       <Typography variant="body2" color="text.secondary">{dt(o.at)} · {o.staff} · {o.id}{o.jobSid ? ' · Job ' + o.jobSid : ''}</Typography>
       {o.problem && <Paper variant="outlined" sx={{ p: 1.2, borderRadius: 2 }}><b>Problem:</b> {o.problem}</Paper>}
       <Paper variant="outlined" sx={{ p: 1.2, borderRadius: 2 }}><b>Kaam karyu:</b> {o.work}</Paper>
-      {o.amount > 0 && <Typography><b>Rakam:</b> {inr(o.amount)}</Typography>}
+      {o.amount > 0 && <Typography><b>Payment:</b> {inr(o.amount)}</Typography>}
       <Typography fontWeight={800}>Customer ni sign · {dt(o.at)}</Typography>
       {o.sign && <img src={o.sign} alt="sign" style={{ width: '100%', maxWidth: 420, border: '1px solid #cbd5e1', borderRadius: 10 }} />}
       <Typography fontWeight={800}>📷 Photo</Typography><Photos id={o.id} list={o.photos} onAdd={load} />
