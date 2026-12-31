@@ -197,7 +197,7 @@ export function ProductPicker({ onPick, placeholder, autoFocus, onBuild, seed })
   const run = useRef(debounce(async (v, my) => {
     if (v.length < 2) { setRows(null); setSers([]); return; }
     /* part of a serial / sticker code (e.g. C266107): show the matching pieces in the dropdown */
-    if (v.length >= 4 && /\d/.test(v) && /^[A-Za-z0-9\-_.\/]+$/.test(v)) {
+    if (v.length >= 4 && /^[A-Za-z0-9\-_.\/]+$/.test(v)) {   /* last letters / digits of a serial also find it (digit not needed any more) */
       api('serial.list', { q: v, status: 'Available', size: 8 }, { loader: false }).then(r => { if (my === seq.current) setSers((r && r.rows || []).filter(x => x.serial || x.itemId)); }).catch(() => { });
     } else setSers([]);
     const k = v.toLowerCase(), c = PQC[k];
