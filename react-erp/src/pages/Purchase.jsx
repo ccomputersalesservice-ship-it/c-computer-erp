@@ -142,7 +142,7 @@ function PurchaseForm({ params }) {
     const ex = linesRef.current.find(l => l.productId === p.ProductID);
     if (ex && p.TrackingType === 'SERIAL' && item) return toast('Scan the NEW serial number, not an item already in stock', 'bad');
     if (ex) return toast('Product already in list', '');
-    const l = { productId: p.ProductID, name: p.Name, tr: p.TrackingType, qo: (ex0 && ex0.qty) || 1, qr: (ex0 && ex0.qty) || 1, price: (ex0 && ex0.price) || '', ser: (ex0 && ex0.ser && p.TrackingType !== 'QTY') ? ex0.ser : (PF.current.preSerial && p.TrackingType === 'SERIAL' ? PF.current.preSerial : '') }; PF.current.preSerial = '';
+    const l = { productId: p.ProductID, name: p.Name, name0: p.Name, tr: p.TrackingType, qo: (ex0 && ex0.qty) || 1, qr: (ex0 && ex0.qty) || 1, price: (ex0 && ex0.price) || '', ser: (ex0 && ex0.ser && p.TrackingType !== 'QTY') ? ex0.ser : (PF.current.preSerial && p.TrackingType === 'SERIAL' ? PF.current.preSerial : '') }; PF.current.preSerial = '';
     setLines(x => x.concat([l]));
   };
   useEffect(() => { if (params.productId) { const id = params.productId; params.productId = ''; api('prod.get', { id }).then(p => addLine({ ProductID: p.ProductID, Name: p.Name, TrackingType: p.TrackingType, Category: p.Category })).catch(() => { }); } }, []);
@@ -164,7 +164,7 @@ function PurchaseForm({ params }) {
         if (r.vendor && !h.vendor) h.vendor = r.vendor;
         if (r.billNo && !h.billNo) h.billNo = r.billNo;
         if (r.date && ok === 1) h.date = r.date;
-        r.lines.forEach(l => { if (nl.find(x => x.productId === l.productId)) return; nl.push({ productId: l.productId, name: l.name, tr: l.tracking, qo: l.qty, qr: l.qty, price: l.price, ser: (l.serials || []).join('\n') }); add++; });
+        r.lines.forEach(l => { if (nl.find(x => x.productId === l.productId)) return; nl.push({ productId: l.productId, name: l.name, name0: l.name, tr: l.tracking, qo: l.qty, qr: l.qty, price: l.price, ser: (l.serials || []).join('\n') }); add++; });
         r.pending.forEach(u => np.push(u));
         info = `Vendor: ${h.vendor || '?'} · Bill no: ${h.billNo || '?'}`;
       } catch (e) { fail.push((f.name || 'file') + ': ' + (e.message || 'could not read')); }
@@ -175,7 +175,7 @@ function PurchaseForm({ params }) {
   const pushPending = (i, prod) => {
     const p = pending[i];
     if (linesRef.current.find(x => x.productId === prod.ProductID)) toast('Product already in list', '');
-    else setLines(ls => ls.concat([{ productId: prod.ProductID, name: prod.Name, tr: prod.TrackingType, qo: p.qty, qr: p.qty, price: p.price, ser: prod.TrackingType !== 'QTY' ? p.serials.join('\n') : '' }]));
+    else setLines(ls => ls.concat([{ productId: prod.ProductID, name: prod.Name, name0: prod.Name, tr: prod.TrackingType, qo: p.qty, qr: p.qty, price: p.price, ser: prod.TrackingType !== 'QTY' ? p.serials.join('\n') : '' }]));
     setPending(ps => ps.filter((x, j) => j !== i));
   };
   const newManual = () => {
@@ -220,6 +220,7 @@ function PurchaseForm({ params }) {
     { const big = []; for (const l of lines) { const pr = +l.price || 0, q = +l.qr || +l.qo || 0; if (!l.productId || pr <= 0) continue; let last = null; try { const r = await supaSelect('erp_purchase_items', { select: 'purchaseprice', filter: { productid: 'eq.' + l.productId, purchaseprice: 'gt.1' }, order: '_row.desc', limit: 1 }); last = r.rows[0] ? +r.rows[0].purchaseprice : null; } catch (e) { } if (last && pr >= last * 2) big.push((l.name || l.name0 || 'Product') + ': ₹' + Math.round(pr) + ' dar piece, chhelli kharidi ₹' + Math.round(last) + (q > 1 && Math.abs(pr / q - last) <= last * 0.25 ? ' (aa ' + q + ' nang nu total laage chhe)' : '')); }
       if (big.length && !(await confirmBox('Bhav ma moto farak: ' + big.join(' | ') + '. Piece ni kimmat barabar chhe? Total lakhyu hoy to pachha jai ne dar piece ni kimmat lakho.'))) return; }
     const body = { vendor: head.vendor, billNo: head.billNo, date: head.date, note: [head.note, head.gst ? '[GST: price ma ' + head.gst + ']' : '', +head.bt > 0 ? '[BILLTOTAL: ' + (+head.bt) + ']' : '', String(head.vmob || '').replace(/\D/g, '').length >= 10 ? '[VMOB: ' + String(head.vmob).replace(/\D/g, '').slice(-10) + ']' : '', head.pay ? '[PAY: ' + head.pay + (head.pay !== 'Baki' && +head.paid > 0 ? ' ' + (+head.paid) : '') + ']' : ''].filter(Boolean).join(' '), bills: bills.map(b => ({ dataUrl: b.dataUrl })), lines: lines.map(l => ({ productId: l.productId, qtyOrdered: +l.qo, qtyReceived: +l.qr, price: +l.price, serials: splitSerials(l.ser) })) };
+    for (const l of lines) if (l.name0 && String(l.name || '').trim().length >= 3 && String(l.name).trim() !== l.name0) { try { await api('prod.rename', { productId: l.productId, name: String(l.name).trim() }, { rid: rid(), offq: true }); S.thumbs = {}; } catch (e) { } }
     const r = await api('pur.create', body, { rid: PF.current.rid, offq: true });
     PF.current.rid = rid(); draft.finish();
     try { const vm = String(head.vmob || '').replace(/\D/g, '').slice(-10), vk = String(head.vendor || '').trim().toUpperCase(); if (vm.length === 10 && vk) { const m = JSON.parse(localStorage.getItem('ccVendMob') || '{}'); m[vk] = vm; localStorage.setItem('ccVendMob', JSON.stringify(m)); } } catch (e) { }
@@ -252,6 +253,7 @@ function PurchaseForm({ params }) {
       <Stack direction={{ xs: 'column', sm: 'row' }} gap={1} alignItems={{ sm: 'center' }}><ProductPicker placeholder="Search product or scan barcode to add" onPick={addLine} /><Button variant="contained" color="secondary" onClick={() => openMultiPick(linesRef.current.map(l => l.productId), sel => sel.forEach(x => addLine(x.p, null, { qty: x.qty, price: x.price, ser: x.ser })))}>☑ Ghana product ek sathe</Button>{canEditProd() && <Button variant="outlined" onClick={() => newManual()}>➕ Navu product (photo sathe)</Button>}</Stack>
       <Box sx={{ mt: 2 }}>{lines.length ? lines.map((l, i) => <Paper key={l.productId} variant="outlined" sx={{ p: 1.5, mb: 1.2 }}>
         <Stack direction="row" gap={1.5} alignItems="center"><Thumb id={l.productId} /><Box sx={{ flex: 1 }}><b>{l.name}</b><br /><Chip size="small" label={lineTrkNote(l.tr)} /></Box>{canEditProd() && <Button size="small" onClick={() => work(() => openEditProd(l, setLines))}>✏️ Name / Photo</Button>}<IconButton color="error" onClick={() => setLines(ls => ls.filter((x, j) => j !== i))}><CloseIcon /></IconButton></Stack>
+        <TextField fullWidth sx={{ mt: 1.5 }} label="Product nu naam" value={l.name || ''} onChange={e => updLine(i, 'name', e.target.value)} />
         <Stack direction={{ xs: 'column', sm: 'row' }} gap={1.5} sx={{ mt: 1.5 }}>
           <TextField fullWidth type="number" label="Qty ordered" inputProps={{ min: 1 }} value={l.qo} onChange={e => updLine(i, 'qo', e.target.value)} />
           <TextField fullWidth type="number" label="Qty received now" inputProps={{ min: 0 }} value={l.qr} onChange={e => updLine(i, 'qr', e.target.value)} />
