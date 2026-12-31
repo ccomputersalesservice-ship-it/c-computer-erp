@@ -131,6 +131,8 @@ export async function openJob(id) {
 function JobView({ j, v, adm, due }) {
   const [, setN] = useState(0); const set = (k, x) => { v[k] = x; setN(n => n + 1); };
   const log = (j.log || []).slice().reverse();
+  const [parts, setParts] = useState(null);
+  useEffect(() => { let on = true; api('part.list', { q: j.sid }, { loader: false, fresh: true }).then(r => { if (on) setParts((r || []).filter(x => String(x.targetId) === String(j.sid))); }).catch(() => { if (on) setParts([]); }); return () => { on = false; }; }, [j.sid]);
   return <Stack gap={1.5}>
     <Typography><b>{(j.brand + ' ' + j.device).trim()}</b> <SvPill s={j.status} />{j.urgent ? ' 🔥' : ''}<br />Mobile: <a href={'tel:' + j.phone}>{j.phone}</a> · Date: {j.date} {svT(j.time)}<br />Problem: {j.issue}<br />{j.acc && <>Accessories: {j.acc}<br /></>}{j.devpin && <>🔑 Password / PIN: <b>{j.devpin}</b><br /></>}
       {adm && <>Bill: {inr(j.total)} · Paid: {inr(j.paid)}{due ? <> · <b style={{ color: '#dc2626' }}>Baki {inr(due)}</b></> : null}<br /></>}{j.fu_next && <>Follow-up: {j.fu_next} {j.fu_note}<br /></>}Taken by: {j.by}</Typography>
@@ -142,6 +144,8 @@ function JobView({ j, v, adm, due }) {
       <Stack direction="row" gap={1.5}><TextField fullWidth type="number" label="Payment malyu ₹" inputProps={{ min: 0 }} value={v.pay} onChange={e => set('pay', e.target.value)} /><TextField select fullWidth label="Kya aavya" value={v.mode} onChange={e => set('mode', e.target.value)}><MenuItem value="">--</MenuItem>{['Cash', 'HDFC', 'IDBI', 'Wallet'].map(x => <MenuItem key={x} value={x}>{x}</MenuItem>)}</TextField></Stack>
       {v.status === 'Delivered' && <TextField label="Kone aapyu (Delivered to)" value={v.dto} onChange={e => set('dto', e.target.value)} />}
     </Stack></Paper>
+    {parts && parts.length > 0 && <Box><Typography variant="h6" fontWeight={800} sx={{ mb: .5 }}>🔧 Part lagavya</Typography>
+      {parts.map(x => <Box key={x.id} sx={{ py: .8, borderTop: '1px solid #eee' }}><b>{x.product}</b>{x.status !== 'Done' && <Chip size="small" color="error" label={x.status} sx={{ ml: 1 }} />}<br /><Typography variant="caption">Serial: {x.serial || 'pending'} · {x.until ? 'warranty ' + x.until : 'warranty nathi'} · {x.staff} · {String(x.date || '').slice(0, 16).replace('T', ' ')}</Typography></Box>)}</Box>}
     <Typography variant="h6" fontWeight={800}>History</Typography>
     {log.length ? log.map((l, i) => <Box key={i} sx={{ borderLeft: '3px solid #cbd5e1', px: 1.2, py: .3 }}><small>{l.t || ''} · {l.by || ''}</small><br /><SvPill s={l.s} />{l.w && <><br />{l.w}</>}{l.say && <><br /><i>{l.say}</i></>}{l.pk && <><br />Pickup: {l.pk}</>}{adm && l.est ? <><br />Estimate: {inr(l.est)}</> : null}{adm && l.bill ? <><br />Bill: {inr(l.bill)}</> : null}{adm && l.pay ? <><br />Paid: {inr(l.pay)}{l.mode ? ' (' + l.mode + ')' : ''}</> : null}{l.dto && <><br />Delivered to: {l.dto}</>}</Box>) : <small>No history</small>}
   </Stack>;
