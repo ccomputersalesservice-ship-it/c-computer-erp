@@ -134,9 +134,8 @@ function pfLinkPurchase_(ctx) {
     });
   } catch (e) { }
 }
-// Owner edits a fitted part: warranty months, note, and (Service parts) which job it belongs to. Stock quantity is never touched here.
+// Edits a fitted part: warranty months, note, job, and (Service parts) a wrong item swapped for the right one (old item goes back to stock). Stock quantity is never touched here.
 function Part_edit_(ctx, p) {
-  must_(ctx.role === 'ADMIN', 'Faqat admin edit kari shake.');
   var f = idx_('PARTFIT', 'FitID')[str_(p.id)];
   must_(f, 'Part malyo nahi.');
   var ch = [];
@@ -160,6 +159,24 @@ function Part_edit_(ctx, p) {
     if (str_(p.custName)) f.CustName = str_(p.custName);
     if (str_(p.custMobile)) f.CustMobile = str_(p.custMobile);
     ch.push('job ' + old + ' -> ' + nj);
+  }
+  var ns = str_(p.newSerial);
+  if (ns) {
+    must_(f.Target === 'SERVICE' && f.Status === 'Done' && f.ItemID, 'Item faqat Service na Done part ma badli shakay.');
+    var o0 = findItem_(f.ItemID), n0 = findItem_(ns);
+    must_(o0, 'Juno item malyo nahi.');
+    must_(o0.Status === 'Sold' && str_(o0.OrderID) === str_(f.TargetID), 'Juno item have aa job par nathi (' + o0.Status + ' ' + str_(o0.OrderID) + '). Badli na shakay.');
+    must_(n0, 'Navu serial stock ma nathi.');
+    must_(n0.ItemID !== o0.ItemID, 'Aa j serial chhe.');
+    must_(n0.Status === 'Available', 'Navo serial vaparai gayo chhe (' + n0.Status + ').');
+    var billed = all_('SALES_ITEMS').some(function (l) { var od = idx_('SALES_ORDERS', 'OrderID')[l.OrderID]; return l.ItemID === o0.ItemID && od && od.Status !== 'Cancelled' && od.Status !== 'Deleted' && od.Status !== 'Returned'; });
+    must_(!billed, 'Aa part nu bill bani gayu chhe. Pehla te bill Cancel / Return karo.');
+    var np = idx_('PRODUCT_MASTER', 'ProductID')[n0.ProductID];
+    stockOp_(ctx, { pid: o0.ProductID, type: 'PART_UNDO', qty: 1, itemId: o0.ItemID, mfr: o0.MfrSerial, ref: f.TargetID, note: 'Part Lagavyo badlyu (khotu item)' });
+    itemStatus_(o0, 'Available', { OrderID: '' });
+    pfAttach_(ctx, n0, np, { kind: 'SERVICE', id: f.TargetID, name: f.CustName, mobile: f.CustMobile }, {});
+    f.Serial = n0.MfrSerial || n0.ItemID; f.ItemID = n0.ItemID; f.ProductID = np.ProductID; f.ProductName = np.Name;
+    ch.push('item ' + (o0.MfrSerial || o0.ItemID) + ' -> ' + (n0.MfrSerial || n0.ItemID));
   }
   must_(ch.length, 'Kai badlyu nathi.');
   save_('PARTFIT', f);

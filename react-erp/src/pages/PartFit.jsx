@@ -4,6 +4,7 @@ import { Alert, Box, Button, Chip, CircularProgress, IconButton, LinearProgress,
 import QrCodeScannerIcon from '@mui/icons-material/QrCodeScanner';
 import { api, rid, toast, work, shrinkImage, pickFile, debounce, mob10, S, isAdmin } from '../lib/core.js';
 import { openBrec } from './BuildRec.jsx';
+import { go } from '../lib/nav.js';
 import { openDialog, confirmBox, PageHead, Skel, ProductPicker, openScanner, barcodeFromImage, Thumb } from '../lib/ui.jsx';
 
 const KINDS = [['SERVICE', '🛠 Service job'], ['BREC', '🖥 Build Record'], ['WALKIN', '🛒 Walk-in']];
@@ -139,7 +140,7 @@ export default function PartFit() {
   };
   /* owner: change warranty / note, and for Service parts the job. Stock is not touched. */
   const editPart = p => {
-    const v = { months: String(p.months === undefined || p.months === null ? '' : p.months), note: p.note || '', job: '', jobName: '', jobMobile: '', q: '' };
+    const v = { months: String(p.months === undefined || p.months === null ? '' : p.months), note: p.note || '', job: '', jobName: '', jobMobile: '', q: '', ns: '' };
     const Body = () => { const [, f] = useState(0), re = () => f(x => x + 1), [sug, setSug] = useState([]);
       const run = useRef(debounce(async q => { try { const r = await api('crm.jobs', { q, size: 6 }, { loader: false }); setSug((r.rows || []).map(j => ({ id: j.sid, label: j.sid + ' · ' + j.name + ' · ' + (j.device || ''), name: j.name, mobile: j.phone }))); } catch (e) { setSug([]); } }, 300)).current;
       return <Stack gap={1.5} sx={{ minWidth: 280, pt: .5 }}>
@@ -147,16 +148,24 @@ export default function PartFit() {
         <TextField size="small" type="number" label="Warranty (mahina)" value={v.months} onChange={e => { v.months = e.target.value; re(); }} />
         <TextField size="small" label="Note" value={v.note} onChange={e => { v.note = e.target.value; re(); }} />
         {p.target === 'SERVICE' && <>
+          <TextField size="small" label="Khotu item hatu? Sacha item no serial lakho / scan karo" value={v.ns} onChange={e => { v.ns = e.target.value.trim(); re(); }} InputProps={{ endAdornment: <IconButton size="small" onClick={() => openScanner(code => { v.ns = String(code || '').trim(); re(); })}><QrCodeScannerIcon fontSize="small" /></IconButton> }} />
+          {v.ns && <Alert severity="warning">Juno item ({p.serial}) stock ma pacho jase, ane {v.ns} aa job par jase.</Alert>}
           <TextField size="small" label={v.job ? 'Navi job: ' + v.job + ' · ' + v.jobName : 'Biji job par karvu hoy to shodho (naam / mobile / job no.)'} value={v.q} onChange={e => { v.q = e.target.value; re(); if (e.target.value.trim().length >= 2) run(e.target.value.trim()); else setSug([]); }} />
           {sug.map(j => <Button key={j.id} size="small" variant="outlined" sx={{ justifyContent: 'flex-start', textAlign: 'left' }} onClick={() => { v.job = j.id; v.jobName = j.name; v.jobMobile = j.mobile || ''; v.q = ''; setSug([]); re(); }}>{j.label}</Button>)}
           {v.job && <Alert severity="warning">Part {p.targetId} thi {v.job} par jase. Stock ma farak nahi padse.</Alert>}
         </>}
       </Stack>; };
     const d = openDialog('✎ Part edit', () => <Body />, { maxWidth: 'xs', actions: c => <><Button color="inherit" onClick={c}>Cancel</Button><Button variant="contained" onClick={() => work(async () => {
-      const b = { id: p.id, months: v.months, note: v.note }; if (v.job) { b.newJob = v.job; b.custName = v.jobName; b.custMobile = v.jobMobile; }
+      const b = { id: p.id, months: v.months, note: v.note }; if (v.job) { b.newJob = v.job; b.custName = v.jobName; b.custMobile = v.jobMobile; } if (v.ns) b.newSerial = v.ns;
       await api('part.edit', b, { rid: rid(), loader: true }); toast('Edit thayu ✓', 'ok'); c(); load();
     })}>Save</Button></> });
   };
+  /* Sales entry for one fitted Service part: serial is filled, stock is not taken again */
+  const salesFrom = p => work(async () => {
+    const sc = await api('scan', { code: p.serial }, { loader: false });
+    if (!(sc && sc.kind === 'ITEM' && sc.product && sc.item)) throw new Error('Serial ERP ma malyo nahi: ' + p.serial);
+    go('sales', { new: 1, svcFill: { job: p.targetId, customer: { name: p.cust, mobile: p.mobile || '' }, lines: [{ productId: sc.product.ProductID, name: sc.product.Name, tr: sc.product.TrackingType, itemId: sc.item.itemId, serial: sc.item.serial || p.serial, barcode: sc.item.barcode || '' }] } });
+  });
   const opn = p => { if (p.target === 'BREC' && p.targetId) openBrec(p.targetId); };
   const finish = p => { const code = window.prompt('Serial nakho: ' + p.product); if (!code) return; work(async () => { await api('part.serial', { id: p.id, code: code.trim() }, { rid: rid() }); toast('✅ Serial jodai gayo', 'ok'); load(); }); };
   return <Box>
@@ -208,6 +217,6 @@ export default function PartFit() {
     <Typography fontWeight={800} sx={{ mb: 1 }}>Chhella lagavela part</Typography>
     {!list ? <Skel /> : !list.length ? <Typography color="text.secondary">Haju kai nathi.</Typography> : list.slice(0, 30).map(p => <Paper key={p.id} variant="outlined" onClick={() => opn(p)} sx={{ p: 1.2, mb: .8, cursor: p.target === 'BREC' ? 'pointer' : 'default' }}>
       <b>{p.product}</b> <Chip size="small" label={p.status} color={p.status === 'Done' ? 'success' : 'error'} /><br /><Typography variant="caption">{p.serial || 'serial pending'} → {p.target} {p.targetId} {p.cust} · {p.until ? 'warranty ' + p.until : 'warranty nathi'} · {p.staff} · {dtShort(p.date)}</Typography>
-      {isAdmin() && p.status === 'Done' && <Button size="small" sx={{ ml: 1 }} onClick={e => { e.stopPropagation(); editPart(p); }}>✎ Edit</Button>}<Button size="small" sx={{ ml: 1 }} onClick={e => { e.stopPropagation(); shareSmart(partMsg(p.staff, (p.target || '') + ' ' + (p.targetId || '') + ' ' + (p.cust || ''), [{ name: p.product, serial: p.serial }])); }}>📲 Group</Button></Paper>)}
+      {p.status === 'Done' && <Button size="small" sx={{ ml: 1 }} onClick={e => { e.stopPropagation(); editPart(p); }}>✎ Edit</Button>}{p.status === 'Done' && p.target === 'SERVICE' && p.serial && <Button size="small" color="success" sx={{ ml: 1 }} onClick={e => { e.stopPropagation(); salesFrom(p); }}>🧾 Sales entry</Button>}<Button size="small" sx={{ ml: 1 }} onClick={e => { e.stopPropagation(); shareSmart(partMsg(p.staff, (p.target || '') + ' ' + (p.targetId || '') + ' ' + (p.cust || ''), [{ name: p.product, serial: p.serial }])); }}>📲 Group</Button></Paper>)}
   </Box>;
 }

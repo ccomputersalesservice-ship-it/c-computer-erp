@@ -19,7 +19,8 @@ var MOVE_DELTA = {
   BUILD_SOLD:      function (q) { return { Sold: q }; },
   ADJUST_PLUS:     function (q) { return { Available: q, Physical: q }; },
   ADJUST_MINUS:    function (q) { return { Available: -q, Physical: -q }; },
-  HISAB_OUT:       function (q) { return { Available: -q, Physical: -q, Sold: q }; }
+  HISAB_OUT:       function (q) { return { Available: -q, Physical: -q, Sold: q }; },
+  PART_UNDO:       function (q) { return { Available: q, Physical: q, Sold: -q }; }   // a part fitted by mistake goes back to stock (reverse of HISAB_OUT)
 };
 
 function stk_(pid) {
