@@ -157,6 +157,7 @@ function FullOps({ d, date, setDate, Card_, H, toSv, toCash }) {
     <H>Account Balances <small style={{ fontWeight: 400 }}>Total {inr(d.accounts.total)}</small></H>
     <Box sx={{ ...g, gridTemplateColumns: { xs: 'repeat(2,1fr)', md: 'repeat(5,1fr)' } }}>{['Cash', 'HDFC', 'IDBI', 'Wallet', 'Saving'].map(m => <Card_ key={m} lab={m + (m === 'HDFC' || m === 'IDBI' ? ' (Bank)' : '')} v={inr(d.accounts.balances[m] || 0)} onClick={() => acct(m)} />)}</Box>
     <H>Receivables &amp; Payables</H>
+    <Button variant="contained" color="warning" sx={{ mb: 1, fontWeight: 800 }} onClick={() => go('levana')}>📒 Levana / Devana (Hisab jevu, party pramane)</Button>
     <Grid cols={2}><Card_ lab={`Customer Receivables (${nf(d.receivables.count)} customers)`} v={inr(d.receivables.total)} col="#f59e0b" onClick={rec} />
       <Card_ lab={`Vendor Payables (${nf(d.payables.count)} bills${d.payables.overdueCount ? ' · ' + nf(d.payables.overdueCount) + ' overdue ' + inr(d.payables.overdueAmount) : ''})`} v={inr(d.payables.total)} col="#dc2626" onClick={pay} /></Grid>
   </>;

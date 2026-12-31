@@ -1,0 +1,89 @@
+/* Levana / Devana (31 Dec, owner): like Hisab's Contacts Receivable / Payable.
+   Server ledger.sum adds up: opening balances copied once from Hisab + ERP sales bills marked Baki / part-paid + ERP purchase bills not paid,
+   minus Cash Book payments ("Customer Payment" in / "Vendor" out) by party name. Payments are saved in the Cash Book (cash.add); nothing old is changed. */
+import React, { useEffect, useState } from 'react';
+import { Alert, Autocomplete, Box, Button, MenuItem, Paper, Stack, TextField, Typography } from '@mui/material';
+import { api, inr, isAdmin, rid, toast, work, todayStr } from '../lib/core.js';
+import { PageHead, Skel, DataTable, openDialog } from '../lib/ui.jsx';
+import { refresh } from '../lib/nav.js';
+
+const ACCTS = ['Cash', 'HDFC', 'IDBI', 'Wallet', 'Saving'];
+function openParty(x, kind) {
+  openDialog(x.name + ' · ' + inr(x.left), () => <Stack gap={1} sx={{ pt: 1 }}>
+    {x.mobile && <Typography>📞 {x.mobile}</Typography>}
+    <Typography>Juno baki (Hisab mathi): <b>{inr(x.open)}</b></Typography>
+    <Typography>{kind === 'REC' ? 'ERP na baki bill' : 'ERP na purchase bill (chukavya vagar)'}: <b>{inr(x.bills)}</b> ({x.n} bill)</Typography>
+    <Typography>{kind === 'REC' ? 'Pachhi aavela payment' : 'Pachhi aapela payment'}: <b>− {inr(x.paid)}</b></Typography>
+    <Typography variant="h6" fontWeight={900} color={kind === 'REC' ? '#c2410c' : '#b91c1c'}>{kind === 'REC' ? 'Levana' : 'Devana'}: {inr(x.left)}</Typography>
+  </Stack>, { maxWidth: 'xs', actions: close => <><Button color="inherit" onClick={close}>Band</Button><Button variant="contained" onClick={() => { close(); payBox(kind, x.name); }}>{kind === 'REC' ? '💰 Payment aavya' : '💸 Payment aapya'}</Button></> });
+}
+function payBox(kind, party, names) {
+  const v = { party: party || '', amount: '', mode: 'Cash', date: todayStr(), note: '' };
+  openDialog(kind === 'REC' ? 'Customer pase thi payment aavya' : 'Vendor ne payment aapya', () => <Stack gap={1.5} sx={{ pt: 1 }}>
+    <Autocomplete freeSolo options={names || []} defaultValue={v.party} onInputChange={(e, t) => { v.party = t; }} renderInput={p => <TextField {...p} label={kind === 'REC' ? 'Customer nu naam *' : 'Vendor nu naam *'} />} />
+    <TextField label="Rakam ₹ *" type="number" inputProps={{ inputMode: 'numeric', min: 0 }} onChange={e => { v.amount = e.target.value; }} />
+    <TextField select label="Khatu" defaultValue="Cash" onChange={e => { v.mode = e.target.value; }}>{ACCTS.map(a => <MenuItem key={a} value={a}>{a}</MenuItem>)}</TextField>
+    <TextField type="date" label="Date" defaultValue={v.date} InputLabelProps={{ shrink: true }} inputProps={{ max: todayStr() }} onChange={e => { v.date = e.target.value; }} />
+    <TextField label="Note" onChange={e => { v.note = e.target.value; }} />
+    <Alert severity="info">Aa payment Cash Book ma pan nondhase ({kind === 'REC' ? 'Customer Payment' : 'Vendor'}). Naam {kind === 'REC' ? 'customer' : 'vendor'} jevu j lakho.</Alert>
+  </Stack>, { maxWidth: 'xs', sticky: true, actions: close => <Button variant="contained" onClick={() => work(async () => {
+    const amt = Math.round((+v.amount || 0) * 100) / 100;
+    if (String(v.party).trim().length < 2) throw new Error('Naam lakho.');
+    if (!(amt > 0)) throw new Error('Rakam lakho.');
+    if (!v.date || v.date > todayStr()) throw new Error('Date barabar nathi.');
+    await api('cash.add', { type: kind === 'REC' ? 'in' : 'out', cat: kind === 'REC' ? 'Customer Payment' : 'Vendor', party: String(v.party).trim(), amount: amt, mode: v.mode, date: v.date, note: v.note }, { rid: rid(), loader: true });
+    toast('Payment nondhayu: ' + inr(amt), 'ok'); close(); refresh();
+  })}>Save</Button> });
+}
+/* owner: paste the Hisab contacts list (name and amount per line), saved as opening balances; the newest row per party counts */
+function openingBox() {
+  const v = { kind: 'REC', asOf: todayStr(), text: '' };
+  const parse = t => {   // "NAME  1,45,086.00" on one line, or the name on one line and "₹ 1,45,086.00" on the next (copied from Hisab)
+    const out = []; let name = '';
+    String(t || '').split(/\r?\n/).map(x => x.trim()).filter(Boolean).forEach(x => {
+      const one = x.match(/^(.*?[A-Za-z].*?)[\t ,]+(?:₹\s*)?(-?[\d,]+(?:\.\d+)?)\s*(?:Dr|Cr)?\s*$/i), amt = x.match(/^(?:₹\s*)?(-?[\d,]+(?:\.\d+)?)\s*(?:Dr|Cr)?$/i);
+      if (one) { out.push({ party: one[1].replace(/[\t ,]+$/, '').trim(), amount: +one[2].replace(/,/g, '') }); name = ''; }
+      else if (amt && name) { out.push({ party: name, amount: +amt[1].replace(/,/g, '') }); name = ''; }
+      else if (/[A-Za-z]/.test(x)) name = x;
+    });
+    return out.filter(r => r.party.length >= 2 && r.amount);
+  };
+  function Body() {
+    const [, setN] = useState(0), rows = parse(v.text), tot = rows.reduce((a, r) => a + r.amount, 0);
+    return <Stack gap={1.5} sx={{ pt: 1 }}>
+      <Alert severity="info">Hisab ma Contacts Receivable (levana) ke Payable (devana) ni yaadi kholo, naam ane rakam copy kari ahiya paste karo. Ek line ma ek naam ane teni rakam.</Alert>
+      <TextField select label="Kai yaadi?" defaultValue="REC" onChange={e => { v.kind = e.target.value; setN(n => n + 1); }}><MenuItem value="REC">Levana (customer pase)</MenuItem><MenuItem value="PAY">Devana (vendor ne)</MenuItem></TextField>
+      <TextField type="date" label="Kai date sudhi no baki?" defaultValue={v.asOf} InputLabelProps={{ shrink: true }} inputProps={{ max: todayStr() }} helperText="Aa date pachhi na ERP bill ane payment j umerase" onChange={e => { v.asOf = e.target.value; }} />
+      <TextField multiline minRows={6} label="Naam ane rakam (paste karo)" placeholder={'CUSTOMER NAME   5000\nBIJA NAAM   1200'} onChange={e => { v.text = e.target.value; setN(n => n + 1); }} />
+      <Typography fontWeight={800}>{rows.length} naam · kul {inr(tot)}</Typography>
+    </Stack>;
+  }
+  openDialog('Juna baki Hisab mathi nakho', () => <Body />, { maxWidth: 'sm', sticky: true, actions: close => <Button variant="contained" onClick={() => work(async () => {
+    const rows = parse(v.text);
+    if (!rows.length) throw new Error('Naam ane rakam mali nahi. Ek line ma naam pachhi rakam lakho.');
+    const r = await api('ledger.open.save', { kind: v.kind, asOf: v.asOf, rows }, { rid: rid(), loader: true });
+    toast((r && r.saved) + ' naam no juno baki nondhayo', 'ok'); close(); refresh();
+  })}>Save</Button> });
+}
+function Side({ title, d, kind, col }) {
+  const names = d.rows.map(x => x.name);
+  return <Paper sx={{ p: 2, flex: 1, minWidth: 280 }}>
+    <Stack direction="row" justifyContent="space-between" alignItems="center"><Box><Typography fontWeight={800}>{title}</Typography><Typography variant="h4" fontWeight={900} color={col}>{inr(d.total)}</Typography><Typography variant="caption">{d.count} naam</Typography></Box>
+      <Button variant="contained" color={kind === 'REC' ? 'success' : 'error'} onClick={() => payBox(kind, '', names)}>{kind === 'REC' ? '💰 Payment aavya' : '💸 Payment aapya'}</Button></Stack>
+    <DataTable rows={d.rows} empty="Koi baki nathi 🎉" onRow={x => openParty(x, kind)} cols={[{ h: 'Naam', k: x => <><b>{x.name}</b>{x.mobile ? <><br /><small>{x.mobile}</small></> : null}</> }, { h: '₹', align: 'right', k: x => <b style={{ color: col }}>{inr(x.left)}</b> }]} />
+  </Paper>;
+}
+export default function Levana() {
+  const [d, setD] = useState(null), [err, setErr] = useState('');
+  useEffect(() => { let on = true; api('ledger.sum', {}, { loader: false }).then(r => { if (on) setD(r); }, e => { if (on) setErr(e.message || 'Error'); }); return () => { on = false; }; }, []);
+  return <Box>
+    <PageHead title="Levana / Devana">{isAdmin() && <Button variant="outlined" onClick={openingBox}>📥 Juna baki Hisab mathi nakho</Button>}</PageHead>
+    {err ? <Alert severity="error">{err}</Alert> : !d ? <Skel /> : <>
+      {!d.openSet ? <Alert severity="warning" sx={{ mb: 2 }}>Juna baki (ERP pehla no) haju nakhyo nathi, etle atyare faqt ERP na bill ganay chhe ane total Hisab thi alag aavse.{isAdmin() ? ' Upar "Juna baki Hisab mathi nakho" dabavo.' : ''}</Alert>
+        : <Alert severity="info" sx={{ mb: 2 }}>Juno baki {d.asOf} sudhi no Hisab mathi, ane te pachhi na ERP bill ane payment umerya chhe.</Alert>}
+      <Stack direction={{ xs: 'column', md: 'row' }} gap={2}>
+        <Side title="Levana (customer pase)" d={d.receivable} kind="REC" col="#c2410c" />
+        <Side title="Devana (vendor ne)" d={d.payable} kind="PAY" col="#b91c1c" />
+      </Stack></>}
+  </Box>;
+}
