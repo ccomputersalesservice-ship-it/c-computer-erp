@@ -183,6 +183,29 @@ function Part_edit_(ctx, p) {
   audit_(ctx, 'PART_EDIT', 'PARTFIT', f.FitID, ch.join(', '));
   return pfRow_(f);
 }
+// Admin removes a part that was fitted by mistake (Service parts): the item goes back to stock, the row is kept as Deleted (never erased).
+function Part_delete_(ctx, p) {
+  must_(ctx.role === 'ADMIN', 'Faqat admin delete kari shake.');
+  var f = idx_('PARTFIT', 'FitID')[str_(p.id)];
+  must_(f && f.Status !== 'Deleted', 'Part malyo nahi.');
+  must_(f.Target === 'SERVICE', 'Delete faqat Service na part mate chhe.');
+  if (f.Status === 'Done') {
+    if (f.ItemID) {
+      var o0 = findItem_(f.ItemID);
+      must_(o0 && o0.Status === 'Sold' && str_(o0.OrderID) === str_(f.TargetID), 'Aa item have aa job par nathi. Delete na thay.');
+      var billed = all_('SALES_ITEMS').some(function (l) { var od = idx_('SALES_ORDERS', 'OrderID')[l.OrderID]; return l.ItemID === o0.ItemID && od && od.Status !== 'Cancelled' && od.Status !== 'Deleted' && od.Status !== 'Returned'; });
+      must_(!billed, 'Aa part nu bill bani gayu chhe. Pehla te bill Cancel / Return karo.');
+      stockOp_(ctx, { pid: o0.ProductID, type: 'PART_UNDO', qty: 1, itemId: o0.ItemID, mfr: o0.MfrSerial, ref: f.TargetID, note: 'Part Lagavyo delete' });
+      itemStatus_(o0, 'Available', { OrderID: '' });
+    } else if (f.ProductID) {
+      stockOp_(ctx, { pid: f.ProductID, type: 'PART_UNDO', qty: 1, ref: f.TargetID, note: 'Part Lagavyo delete' });
+    }
+  }
+  f.Status = 'Deleted'; f.Note = (str_(f.Note) ? str_(f.Note) + ' | ' : '') + 'Deleted ' + now_();
+  save_('PARTFIT', f);
+  audit_(ctx, 'PART_DELETE', 'PARTFIT', f.FitID, f.ProductName + ' ' + f.Serial + ' ' + f.TargetID);
+  return { id: f.FitID, status: 'Deleted' };
+}
 function Part_list_(ctx, p) {
   pfLinkPurchase_(ctx);
   var q = str_(p.q).toLowerCase(), mine = ctx.role !== 'ADMIN';

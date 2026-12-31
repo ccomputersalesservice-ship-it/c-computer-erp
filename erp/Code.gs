@@ -223,6 +223,7 @@ function routes_() {
     'part.serial':    { r: 'USER',   w: true, f: Part_serial_ },
     'part.list':      { r: 'USER',   f: Part_list_ },
     'part.edit':      { r: 'USER',   w: true, f: Part_edit_ },
+    'part.delete':    { r: 'ADMIN',  w: true, f: Part_delete_ },
     'part.pending':   { r: 'USER',   f: Part_pending_ },
     'rpl.delete':     { r: 'ADMIN',  w: true, f: Rpl_delete_ },
     'ai.key.save':    { r: 'ADMIN',  w: true, f: Ai_keySave_ },
