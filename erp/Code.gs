@@ -41,6 +41,7 @@ var SCHEMA = {
   QUOTE_TEMPLATES: 'TplID,Name,Kind,Json,CreatedBy,CreatedAt',
   LICENSES:        'LID,Customer,Mobile,Software,Version,LicType,LicKey,PurchaseDate,ActivationDate,ExpiryDate,NoExpiry,PCName,PCSerial,SysType,Amount#,Notes,Status,CreatedBy,CreatedAt,UpdatedAt',
   LICENSES_PHOTOS: 'LPID,LID,Kind,FileID,Hash,Thumb,CreatedBy,CreatedAt',
+  ONSITE_VISITS:   'OnID,VisitDate,CustName,CustMobile,Address,Problem,WorkDone,Amount#,Staff,Sign,CreatedAt',
   WORK_TASKS:      'WTID,GroupID,Title,Detail,Category,Priority,DueAt,Status,Staff,CreatedBy,CreatedAt,UpdatedAt,AcceptedAt,StartedAt,DoneAt,Notify,Remark',
   WORK_NOTES:      'WNID,Staff,WTID,Kind,Text,Read,CreatedAt,Key',
   WORK_COMMENTS:   'WCID,WTID,By,Text,CreatedAt',
@@ -82,6 +83,7 @@ var ID_DEF = {
   PCM: ['CC-PCM-', 'PRICE_COMPARES', 'PCID'],
   LIC: ['CC-LIC-', 'LICENSES', 'LID'],
   LPH: ['CC-LPH-', 'LICENSES_PHOTOS', 'LPID'],
+  ONS: ['CC-ONS-', 'ONSITE_VISITS', 'OnID'],
   WTK: ['CC-WTK-', 'WORK_TASKS', 'WTID'],
   WTG: ['CC-WTG-', 'WORK_TASKS', 'GroupID'],
   WNT: ['CC-WNT-', 'WORK_NOTES', 'WNID'],
@@ -128,7 +130,7 @@ function doPost(e) {
 }
 function include(name) { return HtmlService.createHtmlOutputFromFile(name).getContent(); }
 
-var ACCT_OK = { 'dash': 1, 'dash.ops': 1, 'brec.cust': 1, 'ledger.sum': 1, 'search': 1, 'tasks.list': 1, 'tasks.save': 1, 'tasks.done': 1, 'quote.list': 1, 'quote.get': 1, 'quote.dash': 1, 'quote.cfg': 1, 'quote.status': 1, 'quote.log': 1, 'quote.dup': 1, 'quote.convert': 1, 'quote.tpl.list': 1, 'quote.tpl.save': 1, 'prod.all': 1, 'lic.list': 1, 'lic.photos': 1, 'lic.photo.full': 1, 'part.fit': 1, 'part.serial': 1, 'part.list': 1, 'part.edit': 1, 'part.pending': 1, 'brec.ai': 1, 'brec.list': 1, 'brec.get': 1, 'brec.photo': 1, 'brec.hisab': 1, 'brec.setphoto': 1, 'sheet.sales': 1, 'cash.list': 1, 'cash.add': 1, 'cash.transfer': 1, 'prod.rename': 1, 'stock.trkitem': 1, 'stock.serialize': 1, 'stock.serializemany': 1, 'stock.syncreq': 1, 'logout': 1, 'bootstrap': 1, 'changePin': 1, 'ord.list': 1, 'ord.get': 1, 'ord.price': 1, 'ord.qty': 1, 'ord.edit': 1, 'ord.pay': 1, 'ord.date': 1, 'ord.lineserial': 1, 'ord.soldlines': 1, 'prod.quick': 1, 'serial.free': 1, 'serial.list': 1, 'serial.item': 1, 'serial.photo': 1, 'scan': 1, 'cust.search': 1, 'cust.list': 1, 'photo.thumbs': 1, 'photo.full': 1, 'photo.upload': 1, 'prod.quickadd': 1, 'pur.edit': 1, 'pur.addlines': 1, 'pur.list': 1, 'pur.get': 1, 'pur.bill': 1, 'pur.delete': 1, 'pur.create': 1, 'pur.receive': 1, 'pur.scan': 1, 'print.data': 1, 'print.log': 1, 'print.history': 1, 'tor.list': 1, 'tor.save': 1, 'tor.status': 1, 'tor.photo.add': 1, 'tor.photos': 1, 'tor.photo.full': 1, 'wt.list': 1, 'wt.status': 1, 'wt.comment': 1, 'wt.detail': 1, 'wt.photo.add': 1, 'wt.photo.full': 1, 'wt.notes': 1, 'wt.read': 1 };
+var ACCT_OK = { 'onsite.list': 1, 'onsite.get': 1, 'onsite.save': 1, 'dash': 1, 'dash.ops': 1, 'brec.cust': 1, 'ledger.sum': 1, 'search': 1, 'tasks.list': 1, 'tasks.save': 1, 'tasks.done': 1, 'quote.list': 1, 'quote.get': 1, 'quote.dash': 1, 'quote.cfg': 1, 'quote.status': 1, 'quote.log': 1, 'quote.dup': 1, 'quote.convert': 1, 'quote.tpl.list': 1, 'quote.tpl.save': 1, 'prod.all': 1, 'lic.list': 1, 'lic.photos': 1, 'lic.photo.full': 1, 'part.fit': 1, 'part.serial': 1, 'part.list': 1, 'part.edit': 1, 'part.pending': 1, 'brec.ai': 1, 'brec.list': 1, 'brec.get': 1, 'brec.photo': 1, 'brec.hisab': 1, 'brec.setphoto': 1, 'sheet.sales': 1, 'cash.list': 1, 'cash.add': 1, 'cash.transfer': 1, 'prod.rename': 1, 'stock.trkitem': 1, 'stock.serialize': 1, 'stock.serializemany': 1, 'stock.syncreq': 1, 'logout': 1, 'bootstrap': 1, 'changePin': 1, 'ord.list': 1, 'ord.get': 1, 'ord.price': 1, 'ord.qty': 1, 'ord.edit': 1, 'ord.pay': 1, 'ord.date': 1, 'ord.lineserial': 1, 'ord.soldlines': 1, 'prod.quick': 1, 'serial.free': 1, 'serial.list': 1, 'serial.item': 1, 'serial.photo': 1, 'scan': 1, 'cust.search': 1, 'cust.list': 1, 'photo.thumbs': 1, 'photo.full': 1, 'photo.upload': 1, 'prod.quickadd': 1, 'pur.edit': 1, 'pur.addlines': 1, 'pur.list': 1, 'pur.get': 1, 'pur.bill': 1, 'pur.delete': 1, 'pur.create': 1, 'pur.receive': 1, 'pur.scan': 1, 'print.data': 1, 'print.log': 1, 'print.history': 1, 'tor.list': 1, 'tor.save': 1, 'tor.status': 1, 'tor.photo.add': 1, 'tor.photos': 1, 'tor.photo.full': 1, 'wt.list': 1, 'wt.status': 1, 'wt.comment': 1, 'wt.detail': 1, 'wt.photo.add': 1, 'wt.photo.full': 1, 'wt.notes': 1, 'wt.read': 1 };
 // ---------- API router ----------
 // r: PUBLIC | USER (admin + staff) | ADMIN ; w: write action (takes lock)
 function routes_() {
@@ -246,6 +248,9 @@ function routes_() {
     'lic.photo.add':  { r: 'ADMIN',  w: true, f: Lic_photoAdd_ },
     'lic.photo.full': { r: 'USER',  f: Lic_photoFull_ },
     'lic.photo.del':  { r: 'ADMIN',  w: true, f: Lic_photoDel_ },
+    'onsite.list':    { r: 'USER',   f: Ons_list_ },
+    'onsite.get':     { r: 'USER',   f: Ons_get_ },
+    'onsite.save':    { r: 'USER',   w: true, f: Ons_save_ },
     'wt.list':        { r: 'USER',   f: Wt_list_ },
     'wt.save':        { r: 'ADMIN',  w: true, f: Wt_save_ },
     'wt.reassign':    { r: 'ADMIN',  w: true, f: Wt_reassign_ },
@@ -425,7 +430,7 @@ function ss_() {
 }
 function sh_(name) {
   var s = ss_().getSheetByName(name);
-  if (!s && SCHEMA[name] && (name.indexOf('QUOTE') === 0 || name.indexOf('BREC') === 0 || name.indexOf('PURIMP') === 0 || name.indexOf('STOCKSYNC') === 0 || name.indexOf('CHALLAN') === 0 || name.indexOf('REPLACE') === 0 || name.indexOf('PARTFIT') === 0 || name.indexOf('TEAM_') === 0 || name.indexOf('PRICE_') === 0 || name.indexOf('LICENSES') === 0 || name.indexOf('WORK_') === 0)) {   // quotation + build-record sheets create themselves on first use
+  if (!s && SCHEMA[name] && (name.indexOf('QUOTE') === 0 || name.indexOf('BREC') === 0 || name.indexOf('PURIMP') === 0 || name.indexOf('STOCKSYNC') === 0 || name.indexOf('CHALLAN') === 0 || name.indexOf('REPLACE') === 0 || name.indexOf('PARTFIT') === 0 || name.indexOf('TEAM_') === 0 || name.indexOf('PRICE_') === 0 || name.indexOf('LICENSES') === 0 || name.indexOf('WORK_') === 0 || name.indexOf('ONSITE_') === 0)) {   // quotation + build-record sheets create themselves on first use
     s = ss_().insertSheet(name); var cols = TB[name].cols;
     if (s.getMaxColumns() < cols.length + 1) s.insertColumnsAfter(s.getMaxColumns(), cols.length + 1 - s.getMaxColumns());
     s.getRange(1, 1, 1, cols.length).setValues([cols]).setFontWeight('bold').setBackground('#0b1f4b').setFontColor('#ffffff'); s.setFrozenRows(1);
