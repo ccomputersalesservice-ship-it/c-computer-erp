@@ -1,8 +1,9 @@
 /* Staff Home: big counters, quick buttons and today's work (staff logins only) */
 import React, { useEffect, useState } from 'react';
 import { Box, Typography, Paper, Chip, Stack } from '@mui/material';
-import { api, S, LOGO } from '../lib/core.js';
-import { go, userMenus } from '../lib/nav.js';
+import { api, S, LOGO, LT } from '../lib/core.js';
+import { go, navItems } from '../lib/nav.js';
+import { NAV_ICON } from '../lib/icons.jsx';
 import { scanJob, openJob } from './Service.jsx';
 
 const TILE = ['#e0ecff', '#fff3d6', '#dcfce7', '#ede9fe'];
@@ -11,7 +12,7 @@ const gw = () => { const h = new Date(Date.now() + 330 * 60000).getUTCHours(); r
 
 export default function StaffHome() {
   const [tasks, setTasks] = useState(null), [jobs, setJobs] = useState(null);
-  const um = userMenus() || [];
+  const um = navItems();   /* exactly the menus this login is allowed */
   const has = k => um.includes(k);
   useEffect(() => {
     if (has('tasks')) api('tasks.list', {}, { loader: false }).then(r => setTasks((r && r.rows) || []), () => setTasks([]));
@@ -37,6 +38,12 @@ export default function StaffHome() {
     <Paper sx={{ mt: 1.5, p: 1.5, borderRadius: 3 }}>
       <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 1 }}>
         {quick.map((q, i) => <Box key={i} onClick={q[3]} sx={{ textAlign: 'center', cursor: 'pointer', p: .6, borderRadius: 2, '&:active': { bgcolor: '#eef2ff' } }}><Typography fontSize={26}>{q[1]}</Typography><Typography sx={{ fontSize: 12, fontWeight: 700, lineHeight: 1.2 }}>{q[2]}</Typography></Box>)}
+      </Box>
+    </Paper>
+    <Typography fontWeight={800} fontSize={18} sx={{ mt: 2, mb: .8 }}>Badha Menu</Typography>
+    <Paper sx={{ p: 1.5, borderRadius: 3 }}>
+      <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(76px,1fr))', gap: 1 }}>
+        {um.filter(k => k !== 'shome').map(k => { const I = NAV_ICON[k]; return <Box key={k} data-menu={k} onClick={() => go(k)} sx={{ textAlign: 'center', cursor: 'pointer', p: .6, borderRadius: 2, '&:active': { bgcolor: '#eef2ff' } }}><Box sx={{ width: 42, height: 42, mx: 'auto', mb: .4, borderRadius: 2.5, display: 'grid', placeItems: 'center', bgcolor: '#e0ecff', color: '#0b57d0' }}>{I && <I fontSize="small" />}</Box><Typography sx={{ fontSize: 11.5, fontWeight: 700, lineHeight: 1.2 }}>{LT(k)}</Typography></Box>; })}
       </Box>
     </Paper>
     <Typography fontWeight={800} fontSize={18} sx={{ mt: 2, mb: .8 }}>Today's Work</Typography>

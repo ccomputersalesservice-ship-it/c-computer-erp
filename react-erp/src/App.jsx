@@ -24,7 +24,7 @@ import { UiHost, openDialog, Loading } from './lib/ui.jsx';
 import { serSrc, SerSrc } from './lib/sersrc.jsx';
 import { supaOn } from './lib/supa.js';
 import { NotifBell } from './pages/WorkTasks.jsx';
-import { navStore, navItems, userMenus, go, back, setCrmBlocked, ROUTE_KEYS } from './lib/nav.js';
+import { homeRoute, navStore, navItems, userMenus, go, back, setCrmBlocked, ROUTE_KEYS } from './lib/nav.js';
 import { NAV_ICON } from './lib/icons.jsx';
 import { PAGES } from './pages/index.js';
 import { openProduct } from './pages/Products.jsx';
@@ -277,7 +277,7 @@ export default function App() {
     let cb = null; try { cb = JSON.parse(store.lget('boot2') || 'null'); } catch (e) { }
     if (cb && cb.t === S.token && cb.b && cb.b.user) {   /* opened before: show the app at once, refresh the settings quietly */
       S.boot = cb.b; S.user = cb.b.user; S.lang = store.lget('lang') || S.boot.lang || 'both';
-      const r0 = store.get('route'); go(r0 && ROUTE_KEYS.includes(r0) ? r0 : 'dash', {}, true);
+      const r0 = store.get('route'); go(r0 && ROUTE_KEYS.includes(r0) ? r0 : homeRoute(), {}, true);
       setMode('in'); idleReset(); prefetchLists();
       api('bootstrap', {}).then(b => { S.boot = b; S.user = b.user; try { store.lset('boot2', JSON.stringify({ t: S.token, b })); } catch (e) { } setN(n => n + 1); }).catch(() => { });
       return;
@@ -286,7 +286,7 @@ export default function App() {
     try {
       S.boot = await api('bootstrap', {}); try { store.lset('boot2', JSON.stringify({ t: S.token, b: S.boot })); } catch (e) { }
       S.user = S.boot.user; S.lang = store.lget('lang') || S.boot.lang || 'both';
-      const r = store.get('route'); go(r && ROUTE_KEYS.includes(r) ? r : 'dash', {}, true);
+      const r = store.get('route'); go(r && ROUTE_KEYS.includes(r) ? r : homeRoute(), {}, true);
       setTimeout(() => setMode('in'), 600); idleReset(); prefetchLists();
     } catch (e) { setMsg(e.message); setMode('login'); }
   };
