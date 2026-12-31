@@ -152,7 +152,14 @@ function Ord_status_(ctx, p) {
 function Ord_delete_(ctx, p) {
   var o = idx_('SALES_ORDERS', 'OrderID')[str_(p.orderId)];
   must_(o, 'Order not found.');
-  must_(o.Status === 'Cancelled', 'Only a Cancelled order can be deleted. Cancel it first.');
+  if (o.Status === 'Delivered') {
+    // bill of parts fitted to a Service job: stock was taken at fitting, so removing the bill from the list has no stock effect (the part stays on the job)
+    var ls = all_('SALES_ITEMS').filter(function (l) { return l.OrderID === o.OrderID; });
+    var svc = ls.length > 0 && ls.every(function (l) { var it = l.ItemID ? findItem_(l.ItemID) : null; return it && it.Status === 'Sold' && str_(it.OrderID) && str_(it.OrderID) !== o.OrderID; });
+    must_(svc, 'Delivered order delete nathi thato. Pehla Returned karo.');
+  } else {
+    must_(o.Status === 'Cancelled', 'Only a Cancelled order can be deleted. Cancel it first.');
+  }
   o.Status = 'Deleted'; o.UpdatedAt = now_(); save_('SALES_ORDERS', o);
   audit_(ctx, 'ORDER_DELETED', 'ORDER', o.OrderID, 'removed from lists (record kept)');
   return { orderId: o.OrderID, status: 'Deleted' };

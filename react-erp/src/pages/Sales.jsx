@@ -29,12 +29,12 @@ export default function Sales({ params }) {
 /* Admin: delete straight from the list. Not cancelled yet -> cancel first (stock goes back), then remove from list. Record stays safe for audit. */
 async function delOrder(o) {
   const c = o.status === 'Cancelled';
-  if (!(await confirmBox(c ? `${o.orderId} (${o.customer}, ${inr(o.total)}) list mathi delete karvu? Record audit mate safe rahese.` : `${o.orderId} (${o.customer}, ${inr(o.total)}) pehla CANCEL thashe (stock pachho aavse), pachhi list mathi delete thashe. Karvu che?`))) return;
+  if (!(await confirmBox(c ? `${o.orderId} (${o.customer}, ${inr(o.total)}) list mathi delete karvu? Record audit mate safe rahese.` : (o.status === 'Delivered' ? `${o.orderId} (${o.customer}, ${inr(o.total)}) list mathi delete thashe. Service job nu bill hoy to stock ma kai farak nahi padse (part job par j rahese). Karvu che?` : `${o.orderId} (${o.customer}, ${inr(o.total)}) pehla CANCEL thashe (stock pachho aavse), pachhi list mathi delete thashe. Karvu che?`)))) return;
   work(async () => {
     /* the list can show an old status: ask the live status first, cancel only if it is really not cancelled yet */
     let live = o.status; try { const g = await api('ord.get', { id: o.orderId }, { loader: false }); if (g && g.status) live = g.status; } catch (e) { }
     if (live === 'Deleted') { toast(o.orderId + ' pehla thi delete che', 'ok'); S.thumbs = {}; refresh(); return; }
-    if (live !== 'Cancelled') await api('ord.status', { orderId: o.orderId, status: 'Cancelled', note: 'Delete from list' }, { rid: rid() });
+    if (live !== 'Cancelled' && live !== 'Delivered') await api('ord.status', { orderId: o.orderId, status: 'Cancelled', note: 'Delete from list' }, { rid: rid() });
     await api('ord.delete', { orderId: o.orderId }, { rid: rid() });
     toast(o.orderId + ' delete thayo', 'ok'); S.thumbs = {}; refresh();
   });
