@@ -12,13 +12,15 @@ self.addEventListener('fetch', e => {
   if (u.origin !== location.origin) return;
   // The public shop website lives in /shop/ and must never be answered with the ERP page.
   const shop = new URL('shop/', self.registration.scope).pathname;
-  if (u.pathname.startsWith(shop)) return;
+  const review = new URL('review/', self.registration.scope).pathname;
+  if (u.pathname.startsWith(shop) || u.pathname.startsWith(review)) return;   // 31 Dec: the customer review page is separate too
   const key = new Request(new URL('./', self.registration.scope).href);
   e.respondWith((async () => {
     const c = await caches.open(CK), hit = await c.match(key);
     const net = fetch(r, { cache: 'no-store' }).then(res => { if (res && res.ok) c.put(key, res.clone()); return res; });
     // Never open a saved shop page as the ERP (older versions could save one by mistake).
-    if (hit && !new URL(hit.url || key.url).pathname.startsWith(shop)) { e.waitUntil(net.catch(() => { })); return hit; }
+    const hp = hit ? new URL(hit.url || key.url).pathname : '';
+    if (hit && !hp.startsWith(shop) && !hp.startsWith(review)) { e.waitUntil(net.catch(() => { })); return hit; }
     return net;
   })());
 });
