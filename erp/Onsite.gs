@@ -3,9 +3,23 @@
 function onsOut_(r, full) {
   var o = { id: r.OnID, date: String(r.VisitDate || '').slice(0, 10), customer: r.CustName, mobile: r.CustMobile, address: r.Address, problem: r.Problem, work: r.WorkDone, amount: Number(r.Amount) || 0, staff: r.Staff,
     at: String(r.SignedAt || r.CreatedAt || '').slice(0, 16), hasSign: !!r.Sign, jobId: r.JobID || '', jobSid: r.JobSid || '', status: r.Status || 'Complete', sentAt: String(r.SentAt || '').slice(0, 16), sentBy: r.SentBy || '',
-    map: r.MapLink || '', plan: String(r.PlanAt || '').slice(0, 16), by: r.AssignedBy || '', asgAt: String(r.AssignedAt || '').slice(0, 16), lat: r.Lat || '', lng: r.Lng || '', acc: r.LocAcc || '' };
+    map: r.MapLink || '', plan: String(r.PlanAt || '').slice(0, 16), by: r.AssignedBy || '', asgAt: String(r.AssignedAt || '').slice(0, 16), lat: r.Lat || '', lng: r.Lng || '', acc: r.LocAcc || '', bill: onsBillOut_(r.BillJson) };
   if (full) o.sign = r.Sign || '';
   return o;
+}
+/* bill of a visit: t = kind of work, l = lines {k, n, s, a}, pay. In warranty every line is 0. Only for the printed bill: no Sales entry, no stock change */
+var ONS_T_ = { WARRANTY: 1, SERVICE: 1, FORMAT: 1, PARTS: 1 };
+function onsBillOut_(s) { if (!s) return null; try { return JSON.parse(s); } catch (e) { return null; } }
+function onsBillIn_(b) {
+  if (!b || typeof b !== 'object') return null;
+  var t = (Array.isArray(b.t) ? b.t : []).map(String).filter(function (x, i, a) { return ONS_T_[x] && a.indexOf(x) === i; }), war = t.indexOf('WARRANTY') >= 0;
+  must_(t.length, 'Su karyu te pasand karo (Warranty / Service / Format / Parts).');
+  var l = (Array.isArray(b.l) ? b.l : []).slice(0, 20).map(function (x) { return { k: String(x.k || ''), n: str_(x.n).slice(0, 80), s: str_(x.s).toUpperCase().slice(0, 60), a: war ? 0 : Math.max(0, Math.round(num_(x.a) * 100) / 100) }; })
+    .filter(function (x) { return t.indexOf(x.k) >= 0 && x.k !== 'WARRANTY' && (x.k !== 'PARTS' || x.n); });
+  must_(t.indexOf('PARTS') < 0 || l.some(function (x) { return x.k === 'PARTS'; }), 'Kayo part nakhyo te naam lakho.');
+  var tot = l.reduce(function (a, x) { return a + x.a; }, 0), pay = ['Cash', 'UPI', 'Baki'].indexOf(String(b.pay)) >= 0 ? String(b.pay) : '';
+  must_(tot === 0 || pay, 'Payment Cash, UPI ke Baki pasand karo.');
+  return { t: t, l: l, pay: tot ? pay : '', tot: tot };
 }
 function onsOffice_(ctx) { return ctx.role === 'ADMIN' || ctx.role === 'ACCOUNTS'; }   // office logins see every visit, assign and send the slip; other staff see their own
 function onsStaff_() { return all_('USERS').filter(function (u) { return u.Active === 'YES'; }).map(function (u) { return u.Name; }); }
@@ -101,6 +115,7 @@ function Ons_save_(ctx, p) {
   must_(wk.length >= 2, 'Su kaam karyu te lakho.');
   must_(sign.indexOf('data:image/') === 0 && sign.length > 500, 'Customer ni sign levi jaruri chhe.');
   must_(sign.length < 45000, 'Sign bahu moti chhe, fari karo.');
+  var bill = onsBillIn_(p.bill);
   if (str_(p.id)) {
     old = idx_('ONSITE_VISITS', 'OnID')[str_(p.id)]; must_(old, 'Visit malyo nahi.');
     must_(onsOffice_(ctx) || old.Staff === ctx.name, 'Aa visit tamaro nathi.');
@@ -108,7 +123,7 @@ function Ons_save_(ctx, p) {
   }
   var jid = old ? str_(old.JobID) : str_(p.jobId), job = null, t = now_(), la = Number(p.lat), ln = Number(p.lng), hasLoc = str_(p.lat) !== '' && str_(p.lng) !== '' && Math.abs(la) <= 90 && Math.abs(ln) <= 180;
   if (jid) { try { job = onsJob_(jid); } catch (e) { if (!old) throw e; } }
-  var o = { CustName: cust, CustMobile: mob, Address: str_(p.address).slice(0, 200), Problem: str_(p.problem).slice(0, 500), WorkDone: wk, Amount: Math.max(0, num_(p.amount)), Sign: sign, Status: 'Complete', VisitDate: t.slice(0, 10), SignedAt: t,
+  var o = { CustName: cust, CustMobile: mob, Address: str_(p.address).slice(0, 200), Problem: str_(p.problem).slice(0, 500), WorkDone: wk, Amount: bill ? bill.tot : Math.max(0, num_(p.amount)), BillJson: bill ? JSON.stringify(bill) : '', Sign: sign, Status: 'Complete', VisitDate: t.slice(0, 10), SignedAt: t,
     Lat: hasLoc ? la.toFixed(6) : '', Lng: hasLoc ? ln.toFixed(6) : '', LocAcc: hasLoc ? String(Math.round(num_(p.acc))) : '' }, id;
   if (old) { id = old.OnID; Object.keys(o).forEach(function (k) { old[k] = o[k]; }); save_('ONSITE_VISITS', old); }
   else { id = nextId_('ONS'); o.OnID = id; o.Staff = ctx.name; o.CreatedAt = t; o.JobID = jid; o.JobSid = job ? String(job.sid) : ''; o.SentAt = ''; o.SentBy = ''; o.MapLink = ''; o.PlanAt = ''; o.AssignedBy = ''; o.AssignedAt = ''; add_('ONSITE_VISITS', o); }
@@ -121,6 +136,16 @@ function Ons_save_(ctx, p) {
     Crm_jobUpdate_(ctx, { id: jid, status: 'Delivered', w: ('Onsite ' + id + ': ' + wk).slice(0, 500), dto: cust }); done = true;
   }
   return { id: id, at: t.slice(0, 16), jobSid: job ? String(job.sid) : '', jobDone: done };
+}
+/* office makes / corrects the bill of a finished visit. The customer's signature was for the earlier details, so the bill is marked as edited */
+function Ons_bill_(ctx, p) {
+  must_(onsOffice_(ctx), 'Bill fakt office login badli shake.');
+  var r = idx_('ONSITE_VISITS', 'OnID')[str_(p.id)]; must_(r, 'Visit malyo nahi.'); must_((r.Status || 'Complete') === 'Complete', 'Visit haju puri nathi thai.');
+  var b = onsBillIn_(p.bill), was = num_(r.Amount); must_(b, 'Bill ni vigat nathi.');
+  b.e = { by: ctx.name, at: now_().slice(0, 16) };
+  r.BillJson = JSON.stringify(b); r.Amount = b.tot; save_('ONSITE_VISITS', r);
+  audit_(ctx, 'ONSITE_BILL', 'ONSITE_VISITS', r.OnID, b.t.join('+') + ' ' + was + ' -> ' + b.tot);
+  return onsOut_(r, false);
 }
 function Ons_sent_(ctx, p) {
   must_(onsOffice_(ctx), 'Slip fakt office mathi mokalay.');

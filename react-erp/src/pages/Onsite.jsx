@@ -3,7 +3,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Box, Button, MenuItem, Paper, Stack, TextField, Typography, Chip } from '@mui/material';
 import { api, rid, toast, work, inr, esc, LOGO, pickFile, shrinkImage } from '../lib/core.js';
 import { openDialog, confirmBox } from '../lib/ui.jsx';
-import { docPdfWa } from '../docs/invoice.jsx';
+import { docPdfWa, invoiceHtml } from '../docs/invoice.jsx';
 
 /* '2026-12-31 20:05' -> '31-12-2026, 8:05 PM' */
 const dt = s => { const m = String(s || '').match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})/); if (!m) return dmy(s); const h = +m[4]; return m[3] + '-' + m[2] + '-' + m[1] + ', ' + (h % 12 || 12) + ':' + m[5] + (h < 12 ? ' AM' : ' PM'); };
@@ -96,10 +96,40 @@ function Photos({ id, list, onAdd }) {
 }
 function openPhotos(r) { const B = () => { const [o, setO] = useState(null), load = () => api('onsite.get', { id: r.id }, { fresh: true }).then(setO, e => toast(e.message, 'bad')); useEffect(() => { load(); }, []); return o ? <Photos id={r.id} list={o.photos} onAdd={load} /> : <Typography>Load thai rahyu chhe…</Typography>; }; openDialog('📷 Photo · ' + r.customer, () => <B />, { maxWidth: 'sm' }); }
 
+/* ---------- bill of the visit: kind of work + lines ---------- */
+const TY = [['WARRANTY', '🛡️ Warranty ma chhe'], ['SERVICE', '🔧 Only Service'], ['FORMAT', '💿 Format'], ['PARTS', '🧩 Parts nakhya']], TN = { WARRANTY: 'In Warranty', SERVICE: 'Service', FORMAT: 'Format', PARTS: 'Parts' };
+const newBill = b => b ? { t: [...b.t], l: b.l.map(x => ({ ...x, a: x.a || '' })), pay: b.pay || '' } : { t: [], l: [], pay: '' };
+const isWar = b => b.t.includes('WARRANTY'), billTot = b => isWar(b) ? 0 : b.l.filter(x => b.t.includes(x.k)).reduce((a, x) => a + (+x.a || 0), 0);
+const billBad = b => !b.t.length ? 'Su karyu te pasand karo: Warranty, Service, Format ke Parts' : b.t.includes('PARTS') && !b.l.some(x => x.k === 'PARTS' && x.n.trim()) ? 'Kayo part nakhyo te naam lakho' : b.l.some(x => x.k === 'PARTS' && b.t.includes('PARTS') && !x.n.trim() && +x.a) ? 'Part nu naam lakho' : billTot(b) > 0 && !b.pay ? 'Payment Cash, UPI ke Baki pasand karo' : '';
+function BillBox({ b }) {
+  const [, f] = useState(0), up = () => f(n => n + 1), war = isWar(b), num = x => x.replace(/[^\d.]/g, '');
+  const tog = k => { if (b.t.includes(k)) b.t = b.t.filter(x => x !== k); else { b.t.push(k); if (k !== 'WARRANTY' && !b.l.some(x => x.k === k)) b.l.push({ k, n: k === 'SERVICE' ? 'ONSITE SERVICE CHARGE' : k === 'FORMAT' ? 'FORMAT / WINDOWS INSTALLATION' : '', s: '', a: '' }); } up(); };
+  const amt = x => war ? <Typography sx={{ fontWeight: 800, color: '#15803d', whiteSpace: 'nowrap', width: 90, textAlign: 'right' }}>₹0</Typography> : <TextField size="small" label="₹" value={x.a} onChange={e => { x.a = num(e.target.value); up(); }} sx={{ width: 110, flexShrink: 0 }} inputProps={{ inputMode: 'decimal' }} />;
+  return <Paper variant="outlined" sx={{ p: 1.3, borderRadius: 3 }}><Typography fontWeight={800} sx={{ mb: .8 }}>🧾 Bill: su karyu? * <small style={{ fontWeight: 500 }}>(1 thi vadhu pasand thay)</small></Typography>
+    <Stack direction="row" gap={1} flexWrap="wrap">{TY.map(([k, t]) => <Button key={k} size="small" variant={b.t.includes(k) ? 'contained' : 'outlined'} color={k === 'WARRANTY' ? 'success' : 'primary'} onClick={() => tog(k)}>{b.t.includes(k) ? '✓ ' : ''}{t}</Button>)}</Stack>
+    <Stack gap={1} sx={{ mt: 1.2 }}>{b.l.filter(x => b.t.includes(x.k)).map((x, i) => x.k === 'PARTS' ? <Stack key={i} gap={1} sx={{ p: 1, borderRadius: 2, bgcolor: '#f8fafc', border: '1px solid #e2e8f0' }}><Stack direction="row" gap={1} alignItems="center"><TextField size="small" label="Part nu naam *" value={x.n} onChange={e => { x.n = e.target.value; up(); }} fullWidth />{amt(x)}</Stack><Stack direction="row" gap={1}><TextField size="small" label="Serial number (hoy to)" value={x.s} onChange={e => { x.s = e.target.value.toUpperCase(); up(); }} fullWidth /><Button size="small" color="error" onClick={() => { b.l = b.l.filter(y => y !== x); if (!b.l.some(y => y.k === 'PARTS')) b.t = b.t.filter(y => y !== 'PARTS'); up(); }}>✕</Button></Stack></Stack>
+      : <Stack key={i} direction="row" gap={1} alignItems="center"><Typography sx={{ flex: 1, fontWeight: 700, fontSize: 14 }}>{x.k === 'SERVICE' ? '🔧 Service charge' : '💿 Format / Windows'}</Typography>{amt(x)}</Stack>)}
+      {b.t.includes('PARTS') && <Button size="small" sx={{ alignSelf: 'flex-start' }} onClick={() => { b.l.push({ k: 'PARTS', n: '', s: '', a: '' }); up(); }}>＋ Bijo part</Button>}</Stack>
+    {b.t.length > 0 && <Typography sx={{ mt: 1, fontWeight: 800, fontSize: 17, color: war ? '#15803d' : '#1d4ed8' }}>{war ? '🛡️ IN WARRANTY · Bill ₹0' : 'Bill total: ' + inr(billTot(b))}</Typography>}
+    {billTot(b) > 0 && <Stack direction="row" gap={1} alignItems="center" flexWrap="wrap" sx={{ mt: 1 }}><b>Payment *</b>{['Cash', 'UPI', 'Baki'].map(k => <Button key={k} size="small" variant={b.pay === k ? 'contained' : 'outlined'} color={k === 'Baki' ? 'warning' : 'success'} onClick={() => { b.pay = k; up(); }}>{k}</Button>)}</Stack>}
+  </Paper>;
+}
+/* invoice of the visit in the shop's bill design, without GST. Signature only when the bill was not changed after the customer signed */
+export function onsInvoice(o) {
+  const b = o.bill, war = isWar(b), ls = b.l.length ? b.l : [{ n: 'ONSITE SERVICE', s: '', a: 0 }];
+  return invoiceHtml({ orderId: o.id, date: String(o.at).slice(0, 10), customer: { name: o.customer, mobile: o.mobile, address: o.address }, note: b.pay ? 'Pay: ' + b.pay : '', warr: war, due: b.pay === 'Baki', sign: b.e ? '' : o.sign, signAt: b.e ? '' : dt(o.at),
+    lines: ls.map((x, i) => ({ name: x.n, model: '', serial: x.s, qty: 1, unitPrice: war ? 0 : +x.a || 0, note: i ? '' : 'Work: ' + String(o.work || '').replace(/\s+/g, ' ').slice(0, 110) })) }, 0, b.pay || '');
+}
+export const billMsg = o => `Namaste ${o.customer}, C COMPUTER ni onsite service ${dt(o.at)} e puri thai chhe. Bill No. ${o.id}, ${isWar(o.bill) ? 'IN WARRANTY, Total ₹0' : 'Total ₹' + Math.round(billTot(o.bill))}. Bill PDF sathe mokli chhe. Aabhar! - C COMPUTER, 8160088439`;
+function openBill(o, onDone) {
+  const b = newBill(o.bill);
+  openDialog('🧾 Bill · ' + o.customer, () => <BillBox b={b} />, { maxWidth: 'sm', sticky: true, actions: close => <><Button color="inherit" onClick={close}>Cancel</Button><Button variant="contained" onClick={() => { const e = billBad(b); if (e) return toast(e, 'bad'); work(async () => { await api('onsite.bill', { id: o.id, bill: b }, { rid: rid() }); toast('Bill save thayu ✓', 'ok'); close(); onDone(); RELOAD(); }); }}>Save bill</Button></> });
+}
+
 /* staff at the customer's place: r = visit given by the office, job = Service job, none = new */
 function openDone(r, job) {
   const v = r ? { id: r.id, customer: r.customer, mobile: r.mobile, address: r.address, problem: r.problem, work: '', amount: '' }
-    : { jobId: job ? job.id : '', customer: job ? job.name : '', mobile: job ? String(job.phone).replace(/\D/g, '').slice(-10) : '', address: '', problem: job ? [job.device, job.issue].filter(Boolean).join(' - ') : '', work: '', amount: '' }, pad = {}, _r = rid(), sid = r ? r.jobSid : job ? job.sid : '', loc = { d: null }, phs = [];
+    : { jobId: job ? job.id : '', customer: job ? job.name : '', mobile: job ? String(job.phone).replace(/\D/g, '').slice(-10) : '', address: '', problem: job ? [job.device, job.issue].filter(Boolean).join(' - ') : '', work: '', amount: '' }, pad = {}, _r = rid(), sid = r ? r.jobSid : job ? job.sid : '', loc = { d: null }, phs = [], bill = newBill();
   const F = () => { const [, f] = useState(0), [g, setG] = useState(isPhone() ? 'wait' : 'off'); const set = (k, x) => { v[k] = x; f(n => n + 1); };
     const ask = () => { setG('wait'); getGps().then(x => { loc.d = x; setG('ok'); }, () => setG('no')); };
     useEffect(() => { if (isPhone()) ask(); }, []);
@@ -111,7 +141,7 @@ function openDone(r, job) {
       <TextField label="Address / jagya" value={v.address} onChange={e => set('address', e.target.value)} fullWidth />
       <TextField label="Su problem hati" value={v.problem} onChange={e => set('problem', e.target.value)} fullWidth multiline minRows={2} />
       <TextField label="Customer ne tya su kaam karyu *" value={v.work} onChange={e => set('work', e.target.value)} fullWidth multiline minRows={3} />
-      <TextField label="Payment ₹ (jo lidhu hoy to)" value={v.amount} onChange={e => set('amount', e.target.value.replace(/[^\d.]/g, ''))} fullWidth inputProps={{ inputMode: 'decimal' }} />
+      <BillBox b={bill} />
       <Box><Typography fontWeight={800}>📷 Photo (jaruri nathi)</Typography>
         <Stack direction="row" gap={1} flexWrap="wrap" sx={{ my: .6 }}>{phs.map((p, i) => <Box key={i} sx={{ position: 'relative', textAlign: 'center' }}><img src={p.thumbUrl} alt="" style={{ width: 84, height: 84, objectFit: 'cover', borderRadius: 10, border: '1px solid #cbd5e1', display: 'block' }} /><Typography variant="caption">{p.kind}</Typography><Button size="small" color="error" onClick={() => { phs.splice(i, 1); f(n => n + 1); }} sx={{ position: 'absolute', top: 0, right: 0, minWidth: 0, p: 0, width: 26, height: 26, bgcolor: '#fff' }}>✕</Button></Box>)}</Stack>
         <Stack direction="row" gap={1} flexWrap="wrap">{PH.map(([k, t]) => <Button key={k} size="small" variant="outlined" onClick={async () => { const x = await pickFile(isPhone()); if (!x) return; if (phs.length >= 8) return toast('Vadhu ma vadhu 8 photo', 'bad'); try { phs.push({ kind: k, ...(await phRead(x)) }); f(n => n + 1); } catch (e) { toast('Photo vanchi na shakayo', 'bad'); } }}>＋ {t}</Button>)}</Stack></Box>
@@ -123,8 +153,9 @@ function openDone(r, job) {
       if (v.customer.trim().length < 2) return toast('Customer naam lakho', 'bad');
       if (v.mobile.length !== 10) return toast('Mobile 10 ank no lakho', 'bad');
       if (v.work.trim().length < 2) return toast('Su kaam karyu te lakho', 'bad');
+      const be = billBad(bill); if (be) return toast(be, 'bad');
       const sign = pad.get && pad.get(); if (!sign) return toast('Customer ni sign levi jaruri chhe', 'bad');
-      work(async () => { const x = await api('onsite.save', { ...v, sign, ...(loc.d || {}) }, { rid: _r }); toast('✅ Complete thayu · ' + dt(x.at) + (x.jobDone ? ' · Job ' + x.jobSid + ' pan Complete' : ''), 'ok'); close(); RELOAD();
+      work(async () => { const x = await api('onsite.save', { ...v, bill, sign, ...(loc.d || {}) }, { rid: _r }); toast('✅ Complete thayu · ' + dt(x.at) + (x.jobDone ? ' · Job ' + x.jobSid + ' pan Complete' : ''), 'ok'); close(); RELOAD();
         let bad = 0; for (const p of phs) try { await phSend(x.id, p.kind, { dataUrl: p.dataUrl, thumbUrl: p.thumbUrl }); } catch (e) { bad++; }
         if (bad) toast(bad + ' photo save na thayo. Visit kholi ne farithi umero.', 'bad'); });
     }}>✅ Complete</Button></> });
@@ -164,15 +195,19 @@ function openView(r, office) {
       <Typography variant="body2" color="text.secondary">{dt(o.at)} · {o.staff} · {o.id}{o.jobSid ? ' · Job ' + o.jobSid : ''}</Typography>
       {o.problem && <Paper variant="outlined" sx={{ p: 1.2, borderRadius: 2 }}><b>Problem:</b> {o.problem}</Paper>}
       <Paper variant="outlined" sx={{ p: 1.2, borderRadius: 2 }}><b>Kaam karyu:</b> {o.work}</Paper>
-      {o.amount > 0 && <Typography><b>Payment:</b> {inr(o.amount)}</Typography>}
+      {o.bill ? <Paper variant="outlined" sx={{ p: 1.2, borderRadius: 2 }}><Stack direction="row" gap={.6} flexWrap="wrap" alignItems="center"><b>🧾 Bill:</b>{o.bill.t.map(k => <Chip key={k} size="small" color={k === 'WARRANTY' ? 'success' : 'default'} label={TN[k]} />)}</Stack>
+        {o.bill.l.map((x, i) => <Typography key={i} variant="body2">{x.n}{x.s ? ' · S/N ' + x.s : ''} · <b>{inr(x.a)}</b></Typography>)}<Typography fontWeight={800}>Total: {inr(billTot(o.bill))}{o.bill.pay ? ' · ' + o.bill.pay : ''}</Typography>{o.bill.e && <Typography variant="caption" color="text.secondary">Office e badlyu: {o.bill.e.by}, {dt(o.bill.e.at)} (etle bill par customer ni sign nahi aave)</Typography>}</Paper>
+        : <>{o.amount > 0 && <Typography><b>Payment:</b> {inr(o.amount)}</Typography>}<Typography variant="body2" sx={{ color: '#b45309', fontWeight: 700 }}>🧾 Bill haju banavyu nathi{office ? '. "Bill banavo" dabavo.' : ''}</Typography></>}
+      {office && <Button size="small" variant="outlined" sx={{ alignSelf: 'flex-start' }} onClick={() => openBill(o, load)}>{o.bill ? '✏️ Bill badlo' : '🧾 Bill banavo'}</Button>}
       <Typography fontWeight={800}>Customer ni sign · {dt(o.at)}</Typography>
       {o.sign && <img src={o.sign} alt="sign" style={{ width: '100%', maxWidth: 420, border: '1px solid #cbd5e1', borderRadius: 10 }} />}
       <Typography fontWeight={800}>📷 Photo</Typography><Photos id={o.id} list={o.photos} onAdd={load} />
-      <Typography variant="body2" sx={{ fontWeight: 700, color: o.sentAt ? '#15803d' : '#b45309' }}>{o.sentAt ? '📲 PDF mokli didhi: ' + dt(o.sentAt) + ' · ' + o.sentBy : isPhone() || !office ? '📲 PDF office na PC thi customer ne jashe' : '📲 PDF haju mokalvani baki. "PDF mokalo" dabavo, WhatsApp ma mokli ne "Mokli didhi" dabavo.'}</Typography>
+      <Typography variant="body2" sx={{ fontWeight: 700, color: o.sentAt ? '#15803d' : '#b45309' }}>{o.sentAt ? '📲 PDF mokli didhi: ' + dt(o.sentAt) + ' · ' + o.sentBy : isPhone() || !office ? '📲 PDF office na PC thi customer ne jashe' : '📲 PDF haju mokalvani baki. "Bill mokalo" dabavo, WhatsApp ma mokli ne "Mokli didhi" dabavo.'}</Typography>
     </Stack>; };
   /* the PDF goes only from an office login on a computer (office WhatsApp Web), never from a phone */
   openDialog('Onsite · ' + r.id, () => <B />, { maxWidth: 'sm', actions: close => <><Button color="inherit" onClick={close}>Close</Button>
-    {office && !isPhone() && <Button variant="contained" color="success" onClick={() => { const o = cur.o; if (!o) return; work(() => docPdfWa(slipHtml(o), o.customer + ' - Onsite ' + o.id, o.mobile, slipMsg(o), '')); }}>📲 PDF mokalo</Button>}
+    {office && !isPhone() && <Button variant="contained" color="success" onClick={() => { const o = cur.o; if (!o) return; if (!o.bill) return toast('Pehla Bill banavo', 'bad'); work(() => docPdfWa(onsInvoice(o), o.customer + ' - Bill ' + o.id, o.mobile, billMsg(o), '')); }}>🧾 Bill mokalo</Button>}
+    {office && !isPhone() && <Button variant="outlined" onClick={() => { const o = cur.o; if (!o) return; work(() => docPdfWa(slipHtml(o), o.customer + ' - Onsite ' + o.id, o.mobile, slipMsg(o), '')); }}>Slip mokalo</Button>}
     {office && !isPhone() && !r.sentAt && <Button variant="outlined" color="success" onClick={() => work(async () => { await api('onsite.sent', { id: r.id }, { rid: rid() }); toast('Mokli didhi ✓', 'ok'); close(); RELOAD(); })}>✓ Mokli didhi</Button>}</> });
 }
 
@@ -198,7 +233,7 @@ export default function Onsite() {
         : rows.map(r => <Paper key={r.id} onClick={() => r.status === 'Cancelled' ? null : openView(r, office)} sx={{ p: 1.4, borderRadius: 3, cursor: 'pointer' }}>
           <Stack direction="row" justifyContent="space-between"><b>{r.customer}</b><Typography variant="body2" color="text.secondary">{dt(r.at)}</Typography></Stack>
           <Typography variant="body2" sx={{ mt: .3 }}>{String(r.work || r.problem || '').slice(0, 90)}</Typography>
-          <Stack direction="row" gap={1} flexWrap="wrap" sx={{ mt: .6 }}>{r.status === 'Cancelled' ? <Chip size="small" color="error" label="Cancelled" /> : <Chip size="small" color="success" label="✅ Complete" />}<Chip size="small" label={r.staff} />{r.jobSid && <Chip size="small" label={r.jobSid} />}{r.amount > 0 && <Chip size="small" label={inr(r.amount)} />}{r.lat && <Chip size="small" variant="outlined" label="📍 Location" />}{r.status !== 'Cancelled' && <Chip size="small" variant="outlined" color={r.sentAt ? 'success' : 'warning'} label={r.sentAt ? '📲 PDF mokli' : '📲 PDF baki'} />}</Stack>
+          <Stack direction="row" gap={1} flexWrap="wrap" sx={{ mt: .6 }}>{r.status === 'Cancelled' ? <Chip size="small" color="error" label="Cancelled" /> : <Chip size="small" color="success" label="✅ Complete" />}<Chip size="small" label={r.staff} />{r.bill && r.bill.t.includes('WARRANTY') && <Chip size="small" color="success" variant="outlined" label="🛡️ In Warranty" />}{r.jobSid && <Chip size="small" label={r.jobSid} />}{r.amount > 0 && <Chip size="small" label={inr(r.amount)} />}{r.lat && <Chip size="small" variant="outlined" label="📍 Location" />}{r.status !== 'Cancelled' && <Chip size="small" variant="outlined" color={r.sentAt ? 'success' : 'warning'} label={r.sentAt ? '📲 PDF mokli' : '📲 PDF baki'} />}</Stack>
         </Paper>)}
     </Stack>
   </Box>;
