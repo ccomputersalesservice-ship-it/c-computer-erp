@@ -72,7 +72,7 @@ export default function Cash() {
   useEffect(() => { const t = setInterval(() => { if (document.visibilityState === 'visible') load(); }, 120000); return () => clearInterval(t); }, [month]);
   /* after the owner has seen the list for a while, remember the newest entry number */
   useEffect(() => { const d = CB.data; if (!d || isAcct()) return; const mx = Math.max(0, ...d.rows.map(r => +r.n || 0)); if (!SEEN) { SEEN = mx; try { localStorage.setItem('ccCashSeen', mx); } catch (e) { } return; } const t = setTimeout(() => { try { localStorage.setItem('ccCashSeen', mx); } catch (e) { } }, 15000); return () => clearTimeout(t); }, [CB.data]);
-  const d = CB.data;
+  const d = CB.data, noTot = isAcct();
   if (!d) return <><PageHead title="Cash Book" /><Skel /></>;
   const vm = cbCalc(d), s = d.sum, ac = d.accts, over = s.Personal > d.personalLimit;
   const setCat = (c, t) => { const m = CB.month; Object.assign(CB, { cat: c || '', type: t || '', mode: '', q: '', by: '', view: 'hist', range: 'custom', from: m + '-01', to: m + '-31' }); re(); setTimeout(() => sumRef.current && sumRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50); };
@@ -84,6 +84,8 @@ export default function Cash() {
   const ACC = { Cash: ['💵', G('#fff7d6', '#fde68a'), '#f5d56b'], HDFC: ['🏦', G('#e0f2fe', '#bae6fd'), '#93c5fd'], IDBI: ['🏛️', G('#ede9fe', '#ddd6fe'), '#c4b5fd'], Wallet: ['👛', G('#fce7f3', '#fbcfe8'), '#f9a8d4'], Saving: ['💰', G('#dcfce7', '#bbf7d0'), '#86efac'] };
   const g5 = { display: 'grid', gap: 1.2, gridTemplateColumns: { xs: 'repeat(2,1fr)', md: 'repeat(5,1fr)' }, mb: 1.5 };
   return <Box>
+    {/* Accounts staff (Medam, Nakul): no month boxes, no account balances, no totals (owner, 1 Jan 2027) */}
+    {noTot ? <PageHead title="Cash Book" /> : <>
     <PageHead title="Cash Book"><TextField type="month" value={d.month} onChange={e => { CB.month = e.target.value || CB.month; setMonth(CB.month); }} sx={{ bgcolor: '#fff' }} /><Button variant="outlined" onClick={() => { CB.month = new Date().toISOString().slice(0, 7); setMonth(CB.month); }}>Current Month</Button></PageHead>
     <Box sx={g5}>{[['Office', s.Office, G('#2563eb', '#1d4ed8'), '', '🏢'], ['Personal', s.Personal, over ? G('#ef4444', '#b91c1c') : G('#fb923c', '#ea580c'), ` / ${inr(d.personalLimit)}`, '👤'], ['Family', s.Family, G('#8b5cf6', '#6d28d9'), '', '👨‍👩‍👧'], ['Vendor', s.Vendor, G('#22d3ee', '#0891b2'), '', '🚚'], ['Saving', s.Saving, G('#22c55e', '#15803d'), '', '🐷']].filter(x => !(isAcct() && HID.includes(x[0]))).map(x => <Box1 key={x[0]} label={x[0] + ' - Selected Month'} v={inr(x[1])} bg={x[2]} fg="#fff" icon={x[4]} sub={x[3]} on={CB.cat === x[0]} onClick={() => setCat(x[0])} />)}</Box>
     <Box sx={{ ...g5, gridTemplateColumns: { xs: '1fr', md: 'repeat(3,1fr)' } }}>
@@ -92,15 +94,16 @@ export default function Cash() {
       <Box1 label="Kul IN - Selected Month" icon="⬆️" bg={G('#dcfce7', '#bbf7d0')} border="#86efac" v={inr(s.IN)} vcol="#15803d" on={!CB.cat && CB.type === 'in'} onClick={() => setCat('', 'in')} />
     </Box>
     <Box sx={{ ...g5, gridTemplateColumns: { xs: 'repeat(2,1fr)', md: `repeat(${ac.length + 1},1fr)` } }}><Box1 label="TOTAL (badhu jovo)" icon="📊" bg={G('#1e3a8a', '#4c1d95')} fg="#fff" v={inr(d.total)} on={!CB.mode} onClick={() => acct('')} />{ac.map(a => <Box1 key={a} label={a} icon={(ACC[a] || ['🏦'])[0]} bg={(ACC[a] || [0, G('#f1f5f9', '#e2e8f0')])[1]} border={(ACC[a] || [0, 0, '#cbd5e1'])[2]} vcol={d.balances[a] < 0 ? '#dc2626' : undefined} v={inr(d.balances[a])} on={CB.mode === a} onClick={() => acct(a)} />)}</Box>
+    </>}
     <EntryForm ac={ac} onSaved={load} />
     <TransferForm ac={ac} onSaved={load} />
     <Card sx={{ mb: 1.5 }}><CardContent>
       <Stack direction="row" justifyContent="space-between" flexWrap="wrap" gap={1} alignItems="center"><b>Tarikh pramane jovo</b>
         <Stack direction="row" gap={1} alignItems="center"><TextField type="date" value={CB.from} onChange={e => { CB.from = e.target.value; CB.range = 'custom'; CB.view = 'hist'; re(); }} /> thi <TextField type="date" value={CB.to} onChange={e => { CB.to = e.target.value; CB.range = 'custom'; CB.view = 'hist'; re(); }} /> sudhi</Stack></Stack>
       <Stack direction="row" gap={1} flexWrap="wrap" sx={{ mt: 1 }}>{[['today', 'Aaje'], ['yday', 'Kaal'], ['week', 'Aa week'], ['month', 'Aa mahino'], ['all', 'Badha divas']].map(x => <Chip key={x[0]} label={x[1]} color={CB.range === x[0] && CB.view === 'hist' ? 'primary' : 'default'} onClick={() => { Object.assign(CB, { cat: '', range: x[0], view: 'hist', from: '', to: '' }); re(); }} />)}
-        <Chip label="Roj na total" color={CB.view === 'days' ? 'primary' : 'default'} onClick={() => { CB.view = CB.view === 'days' ? 'hist' : 'days'; re(); }} /></Stack>
+        {!noTot && <Chip label="Roj na total" color={CB.view === 'days' ? 'primary' : 'default'} onClick={() => { CB.view = CB.view === 'days' ? 'hist' : 'days'; re(); }} />}</Stack>
     </CardContent></Card>
-    <Paper ref={sumRef} sx={{ p: 1.5, mb: 1.5 }}><b>{CB.mode ? CB.mode : 'Badhi'} ni noondh{CB.cat ? ' - ' + (CB.cat === '_other' ? 'Bija kharcha' : CB.cat) : ''}</b> — IN <b style={{ color: '#15803d' }}>{inr(vm.view.in)}</b> | OUT <b style={{ color: '#d92d20' }}>{inr(vm.view.out)}</b> | Balance <b>{inr(vm.view.bal)}</b> {(CB.mode || CB.cat) && <Chip size="small" label="Badhu jovo" onClick={() => acct('')} />}</Paper>
+    {!noTot && <Paper ref={sumRef} sx={{ p: 1.5, mb: 1.5 }}><b>{CB.mode ? CB.mode : 'Badhi'} ni noondh{CB.cat ? ' - ' + (CB.cat === '_other' ? 'Bija kharcha' : CB.cat) : ''}</b> — IN <b style={{ color: '#15803d' }}>{inr(vm.view.in)}</b> | OUT <b style={{ color: '#d92d20' }}>{inr(vm.view.out)}</b> | Balance <b>{inr(vm.view.bal)}</b> {(CB.mode || CB.cat) && <Chip size="small" label="Badhu jovo" onClick={() => acct('')} />}</Paper>}
     {CB.view === 'days' ? <><Typography variant="h6" fontWeight={800} sx={{ mb: 1 }}>Roj na total</Typography><DataTable rows={vm.days} empty="No entries" cols={[{ h: 'Date', k: r => dtm(r.date) }, { h: 'IN', k: r => <span style={{ color: '#15803d' }}>{inr(r.in)}</span>, align: 'right' }, { h: 'OUT', k: r => <span style={{ color: '#d92d20' }}>{inr(r.out)}</span>, align: 'right' }]} /></>
       : <History d={d} vm={vm} ac={ac} re={re} load={load} />}
   </Box>;
@@ -109,7 +112,7 @@ function History({ d, vm, ac, re, load }) {
   const [q, setQ] = useState(CB.q);
   const deb = useRef(debounce(v => { CB.q = v; re(); }, 200)).current;
   const sel = (k, opts, ph) => <TextField select size="small" value={CB[k]} onChange={e => { CB[k] = e.target.value; re(); }} SelectProps={{ displayEmpty: true }} sx={{ minWidth: 130, bgcolor: '#fff' }}><MenuItem value="">{ph}</MenuItem>{opts.map(o => <MenuItem key={o[0]} value={o[0]}>{o[1]}</MenuItem>)}</TextField>;
-  const hasBal = vm.rows.some(r => r.bal !== undefined);
+  const hasBal = !isAcct() && vm.rows.some(r => r.bal !== undefined);
   return <>
     <Stack direction="row" justifyContent="space-between" alignItems="center" flexWrap="wrap" gap={1} sx={{ mb: 1 }}>
       <Stack direction="row" gap={1} alignItems="center" flexWrap="wrap"><Typography variant="h6" fontWeight={800}>Complete History <small>({nf(vm.count)})</small></Typography>
