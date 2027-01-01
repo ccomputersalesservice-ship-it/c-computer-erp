@@ -2,7 +2,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Box, Button, MenuItem, Paper, Stack, TextField, Typography, Chip } from '@mui/material';
 import { api, rid, toast, work, inr, esc, LOGO, pickFile, shrinkImage } from '../lib/core.js';
-import { openDialog, confirmBox } from '../lib/ui.jsx';
+import { openDialog, confirmBox, ProductPicker, openScanner } from '../lib/ui.jsx';
+import SerialBox from '../lib/SerialBox.jsx';
 import { docPdfWa, invoiceHtml } from '../docs/invoice.jsx';
 
 /* '2026-12-31 20:05' -> '31-12-2026, 8:05 PM' */
@@ -97,33 +98,69 @@ function Photos({ id, list, onAdd }) {
 function openPhotos(r) { const B = () => { const [o, setO] = useState(null), load = () => api('onsite.get', { id: r.id }, { fresh: true }).then(setO, e => toast(e.message, 'bad')); useEffect(() => { load(); }, []); return o ? <Photos id={r.id} list={o.photos} onAdd={load} /> : <Typography>Load thai rahyu chhe…</Typography>; }; openDialog('📷 Photo · ' + r.customer, () => <B />, { maxWidth: 'sm' }); }
 
 /* ---------- bill of the visit: kind of work + lines ---------- */
-const TY = [['WARRANTY', '🛡️ Warranty ma chhe'], ['SERVICE', '🔧 Only Service'], ['FORMAT', '💿 Format'], ['PARTS', '🧩 Parts nakhya']], TN = { WARRANTY: 'In Warranty', SERVICE: 'Service', FORMAT: 'Format', PARTS: 'Parts' };
+const TY = [['WARRANTY', '🛡️ Warranty ma chhe'], ['SERVICE', '🔧 Only Service'], ['FORMAT', '💿 Format'], ['PARTS', '🧩 Parts nakhya'], ['REPL', '🔁 Replacement']], TN = { REPL: 'Replacement', WARRANTY: 'In Warranty', SERVICE: 'Service', FORMAT: 'Format', PARTS: 'Parts' };
 const newBill = b => b ? { t: [...b.t], l: b.l.map(x => ({ ...x, a: x.a || '' })), pay: b.pay || '' } : { t: [], l: [], pay: '' };
 const isWar = b => b.t.includes('WARRANTY'), billTot = b => isWar(b) ? 0 : b.l.filter(x => b.t.includes(x.k)).reduce((a, x) => a + (+x.a || 0), 0);
-const billBad = b => !b.t.length ? 'Su karyu te pasand karo: Warranty, Service, Format ke Parts' : b.t.includes('PARTS') && !b.l.some(x => x.k === 'PARTS' && x.n.trim()) ? 'Kayo part nakhyo te naam lakho' : b.l.some(x => x.k === 'PARTS' && b.t.includes('PARTS') && !x.n.trim() && +x.a) ? 'Part nu naam lakho' : billTot(b) > 0 && !b.pay ? 'Payment Cash, UPI ke Baki pasand karo' : '';
+const billBad = b => { if (!b.t.length) return 'Su karyu te pasand karo: Warranty, Service, Format, Parts ke Replacement';
+  for (const k of ['PARTS', 'REPL']) if (b.t.includes(k)) { const l = b.l.filter(x => x.k === k); if (!l.length) return k === 'REPL' ? 'Replacement ma kayo part aapyo te umero' : 'Kayo part nakhyo te umero'; if (l.some(x => !String(x.n).trim())) return 'Part nu naam lakho'; const w = l.find(x => x.free && !x.iid); if (w) return w.n + ': serial pasand karo'; }
+  return billTot(b) > 0 && !b.pay ? 'Payment Cash, UPI ke Baki pasand karo' : ''; };
+const isPart = k => k === 'PARTS' || k === 'REPL';
+/* parts fitted / replaced: found by name, serial or camera scan; the serial comes from stock */
+function PartLines({ b, k, up, amt }) {
+  const ls = b.l.filter(x => x.k === k), taken = () => b.l.map(x => x.iid).filter(Boolean), add = o => { b.l.push({ k, n: '', s: '', o: '', a: '', ...o }); up(); };
+  const pick = async (p, item) => {
+    const id = item && item.itemId;
+    if (id) {
+      const sn = item.serial || id; if (taken().includes(id)) return toast(sn + ': aa serial pehla thi umerelo chhe', 'bad');
+      if (item.status && item.status !== 'Available') return toast(sn + ': aa serial vaparai gayo chhe' + (item.orderId ? ' (' + item.orderId + ')' : ''), 'bad');
+      add({ n: p.Name, pid: p.ProductID, iid: id, s: sn }); return toast('✅ ' + p.Name + ' · ' + sn, 'ok');
+    }
+    if (p.TrackingType === 'QTY') return add({ n: p.Name, pid: p.ProductID, qty: 1 });
+    let fr = []; try { fr = ((await api('serial.free', { productId: p.ProductID }, { loader: false })) || []).filter(f => !taken().includes(f.itemId)); } catch (e) { return toast(e.message, 'bad'); }
+    if (!fr.length) return toast(p.Name + ': stock ma ek pan serial nathi. "Haathe lakho" vapro.', 'bad');
+    if (fr.length === 1) return add({ n: p.Name, pid: p.ProductID, iid: fr[0].itemId, s: fr[0].serial || fr[0].itemId });
+    add({ n: p.Name, pid: p.ProductID, free: fr });
+  };
+  const byCode = async c => { try { const r = await api('scan', { code: String(c).trim() }, { loader: false }); if (!r || !r.product) return toast(c + ': ERP stock ma nathi. "Haathe lakho" thi nakho.', 'bad'); pick(r.product, r.item); } catch (e) { toast(e.message, 'bad'); } };
+  /* a serial typed by hand that is in stock becomes a normal stock line */
+  const link = async x => { const c = x.s.trim(); if (c.length < 4 || x.pid) return; try { const r = await api('scan', { code: c }, { loader: false }); if (r && r.kind === 'ITEM' && r.item && r.item.status === 'Available' && !taken().includes(r.item.itemId)) { Object.assign(x, { n: r.product.Name, pid: r.product.ProductID, iid: r.item.itemId, s: r.item.serial || r.item.itemId }); toast('✅ Aa serial stock ma malyo: ' + x.n, 'ok'); up(); } } catch (e) { } };
+  return <Box sx={{ p: 1, borderRadius: 2, bgcolor: k === 'REPL' ? '#fff7ed' : '#f8fafc', border: '1px solid #e2e8f0' }}>
+    <Typography fontWeight={800} fontSize={14} sx={{ mb: .8 }}>{k === 'REPL' ? '🔁 Replacement ma navo part' : '🧩 Nakhelo part'}</Typography>
+    <Stack gap={1}>{ls.map((x, i) => <Stack key={i} gap={.8} sx={{ p: 1, borderRadius: 2, bgcolor: '#fff', border: '1px solid #e2e8f0' }}>
+      <Stack direction="row" gap={1} alignItems="center">{x.pid ? <Typography sx={{ flex: 1, fontWeight: 800, fontSize: 14 }}>{x.n}</Typography> : <TextField size="small" label="Part nu naam *" value={x.n} onChange={e => { x.n = e.target.value; up(); }} fullWidth />}{amt(x)}<Button size="small" color="error" sx={{ minWidth: 0 }} onClick={() => { b.l = b.l.filter(y => y !== x); up(); }}>✕</Button></Stack>
+      {x.free ? <SerialBox size="small" label={k === 'REPL' ? 'Navo serial (stock mathi) *' : 'Serial (stock mathi) *'} value={x.iid || ''} free={x.free} taken={taken().filter(t => t !== x.iid)} name={x.n} onPick={v => { const f = x.free.find(y => y.itemId === v); x.iid = v; x.s = f ? f.serial || f.itemId : ''; up(); }} />
+        : x.pid ? <Typography variant="body2" sx={{ color: '#15803d', fontWeight: 700 }}>✅ Stock mathi{x.s ? ' · S/N ' + x.s : ' · 1 nang'}</Typography>
+        : <TextField size="small" label={k === 'REPL' ? 'Navo serial' : 'Serial number'} value={x.s} onChange={e => { x.s = e.target.value.toUpperCase(); up(); }} onBlur={() => link(x)} fullWidth helperText="⚠ Stock mathi nathi lidhelo, office ne khabar jashe" />}
+      {k === 'REPL' && <TextField size="small" label="Juno (kadhelo) serial" value={x.o || ''} onChange={e => { x.o = e.target.value.toUpperCase(); up(); }} fullWidth />}
+    </Stack>)}</Stack>
+    <Box sx={{ mt: 1 }}><ProductPicker placeholder="Part nu naam / serial lakho" onPick={pick} /></Box>
+    <Stack direction="row" gap={1} sx={{ mt: .8 }}><Button size="small" variant="contained" onClick={() => openScanner(c => byCode(c), 'Part no serial scan karo')}>📷 Serial scan</Button><Button size="small" onClick={() => add({})}>Stock ma nathi? Haathe lakho</Button></Stack>
+  </Box>;
+}
 function BillBox({ b }) {
   const [, f] = useState(0), up = () => f(n => n + 1), war = isWar(b), num = x => x.replace(/[^\d.]/g, '');
-  const tog = k => { if (b.t.includes(k)) b.t = b.t.filter(x => x !== k); else { b.t.push(k); if (k !== 'WARRANTY' && !b.l.some(x => x.k === k)) b.l.push({ k, n: k === 'SERVICE' ? 'ONSITE SERVICE CHARGE' : k === 'FORMAT' ? 'FORMAT / WINDOWS INSTALLATION' : '', s: '', a: '' }); } up(); };
-  const amt = x => war ? <Typography sx={{ fontWeight: 800, color: '#15803d', whiteSpace: 'nowrap', width: 90, textAlign: 'right' }}>₹0</Typography> : <TextField size="small" label="₹" value={x.a} onChange={e => { x.a = num(e.target.value); up(); }} sx={{ width: 110, flexShrink: 0 }} inputProps={{ inputMode: 'decimal' }} />;
+  const tog = k => { if (b.t.includes(k)) b.t = b.t.filter(x => x !== k); else { b.t.push(k); if (k !== 'WARRANTY' && !isPart(k) && !b.l.some(x => x.k === k)) b.l.push({ k, n: k === 'SERVICE' ? 'ONSITE SERVICE CHARGE' : 'FORMAT / WINDOWS INSTALLATION', s: '', a: '' }); } up(); };
+  const amt = x => war ? <Typography sx={{ fontWeight: 800, color: '#15803d', whiteSpace: 'nowrap', width: 50, textAlign: 'right' }}>₹0</Typography> : <TextField size="small" label="₹" value={x.a} onChange={e => { x.a = num(e.target.value); up(); }} sx={{ width: 105, flexShrink: 0 }} inputProps={{ inputMode: 'decimal' }} />;
   return <Paper variant="outlined" sx={{ p: 1.3, borderRadius: 3 }}><Typography fontWeight={800} sx={{ mb: .8 }}>🧾 Bill: su karyu? * <small style={{ fontWeight: 500 }}>(1 thi vadhu pasand thay)</small></Typography>
     <Stack direction="row" gap={1} flexWrap="wrap">{TY.map(([k, t]) => <Button key={k} size="small" variant={b.t.includes(k) ? 'contained' : 'outlined'} color={k === 'WARRANTY' ? 'success' : 'primary'} onClick={() => tog(k)}>{b.t.includes(k) ? '✓ ' : ''}{t}</Button>)}</Stack>
-    <Stack gap={1} sx={{ mt: 1.2 }}>{b.l.filter(x => b.t.includes(x.k)).map((x, i) => x.k === 'PARTS' ? <Stack key={i} gap={1} sx={{ p: 1, borderRadius: 2, bgcolor: '#f8fafc', border: '1px solid #e2e8f0' }}><Stack direction="row" gap={1} alignItems="center"><TextField size="small" label="Part nu naam *" value={x.n} onChange={e => { x.n = e.target.value; up(); }} fullWidth />{amt(x)}</Stack><Stack direction="row" gap={1}><TextField size="small" label="Serial number (hoy to)" value={x.s} onChange={e => { x.s = e.target.value.toUpperCase(); up(); }} fullWidth /><Button size="small" color="error" onClick={() => { b.l = b.l.filter(y => y !== x); if (!b.l.some(y => y.k === 'PARTS')) b.t = b.t.filter(y => y !== 'PARTS'); up(); }}>✕</Button></Stack></Stack>
-      : <Stack key={i} direction="row" gap={1} alignItems="center"><Typography sx={{ flex: 1, fontWeight: 700, fontSize: 14 }}>{x.k === 'SERVICE' ? '🔧 Service charge' : '💿 Format / Windows'}</Typography>{amt(x)}</Stack>)}
-      {b.t.includes('PARTS') && <Button size="small" sx={{ alignSelf: 'flex-start' }} onClick={() => { b.l.push({ k: 'PARTS', n: '', s: '', a: '' }); up(); }}>＋ Bijo part</Button>}</Stack>
+    <Stack gap={1} sx={{ mt: 1.2 }}>{b.l.filter(x => b.t.includes(x.k) && !isPart(x.k)).map((x, i) => <Stack key={i} direction="row" gap={1} alignItems="center"><Typography sx={{ flex: 1, fontWeight: 700, fontSize: 14 }}>{x.k === 'SERVICE' ? '🔧 Service charge' : '💿 Format / Windows'}</Typography>{amt(x)}</Stack>)}
+      {b.t.includes('PARTS') && <PartLines b={b} k="PARTS" up={up} amt={amt} />}{b.t.includes('REPL') && <PartLines b={b} k="REPL" up={up} amt={amt} />}</Stack>
     {b.t.length > 0 && <Typography sx={{ mt: 1, fontWeight: 800, fontSize: 17, color: war ? '#15803d' : '#1d4ed8' }}>{war ? '🛡️ IN WARRANTY · Bill ₹0' : 'Bill total: ' + inr(billTot(b))}</Typography>}
     {billTot(b) > 0 && <Stack direction="row" gap={1} alignItems="center" flexWrap="wrap" sx={{ mt: 1 }}><b>Payment *</b>{['Cash', 'UPI', 'Baki'].map(k => <Button key={k} size="small" variant={b.pay === k ? 'contained' : 'outlined'} color={k === 'Baki' ? 'warning' : 'success'} onClick={() => { b.pay = k; up(); }}>{k}</Button>)}</Stack>}
   </Paper>;
 }
+/* what goes to the server */
+const billOut = b => ({ t: b.t, pay: b.pay, l: b.l.map(({ free, qty, ...x }) => x) });
 /* invoice of the visit in the shop's bill design, without GST. Signature only when the bill was not changed after the customer signed */
 export function onsInvoice(o) {
   const b = o.bill, war = isWar(b), ls = b.l.length ? b.l : [{ n: 'ONSITE SERVICE', s: '', a: 0 }];
   return invoiceHtml({ orderId: o.id, date: String(o.at).slice(0, 10), customer: { name: o.customer, mobile: o.mobile, address: o.address }, note: b.pay ? 'Pay: ' + b.pay : '', warr: war, due: b.pay === 'Baki', sign: b.e ? '' : o.sign, signAt: b.e ? '' : dt(o.at),
-    lines: ls.map((x, i) => ({ name: x.n, model: '', serial: x.s, qty: 1, unitPrice: war ? 0 : +x.a || 0, note: i ? '' : 'Work: ' + String(o.work || '').replace(/\s+/g, ' ').slice(0, 110) })) }, 0, b.pay || '');
+    lines: ls.map((x, i) => ({ name: (x.k === 'REPL' ? 'REPLACEMENT: ' : '') + x.n, model: '', serial: x.s, qty: 1, unitPrice: war ? 0 : +x.a || 0, note: [x.o && 'Old S/N: ' + x.o, !i && 'Work: ' + String(o.work || '').replace(/\s+/g, ' ').slice(0, 110)].filter(Boolean).join(' | ') })) }, 0, b.pay || '');
 }
 export const billMsg = o => `Namaste ${o.customer}, C COMPUTER ni onsite service ${dt(o.at)} e puri thai chhe. Bill No. ${o.id}, ${isWar(o.bill) ? 'IN WARRANTY, Total ₹0' : 'Total ₹' + Math.round(billTot(o.bill))}. Bill PDF sathe mokli chhe. Aabhar! - C COMPUTER, 8160088439`;
 function openBill(o, onDone) {
   const b = newBill(o.bill);
-  openDialog('🧾 Bill · ' + o.customer, () => <BillBox b={b} />, { maxWidth: 'sm', sticky: true, actions: close => <><Button color="inherit" onClick={close}>Cancel</Button><Button variant="contained" onClick={() => { const e = billBad(b); if (e) return toast(e, 'bad'); work(async () => { await api('onsite.bill', { id: o.id, bill: b }, { rid: rid() }); toast('Bill save thayu ✓', 'ok'); close(); onDone(); RELOAD(); }); }}>Save bill</Button></> });
+  openDialog('🧾 Bill · ' + o.customer, () => <BillBox b={b} />, { maxWidth: 'sm', sticky: true, actions: close => <><Button color="inherit" onClick={close}>Cancel</Button><Button variant="contained" onClick={() => { const e = billBad(b); if (e) return toast(e, 'bad'); work(async () => { await api('onsite.bill', { id: o.id, bill: billOut(b) }, { rid: rid() }); toast('Bill save thayu ✓', 'ok'); close(); onDone(); RELOAD(); }); }}>Save bill</Button></> });
 }
 
 /* staff at the customer's place: r = visit given by the office, job = Service job, none = new */
@@ -155,7 +192,7 @@ function openDone(r, job) {
       if (v.work.trim().length < 2) return toast('Su kaam karyu te lakho', 'bad');
       const be = billBad(bill); if (be) return toast(be, 'bad');
       const sign = pad.get && pad.get(); if (!sign) return toast('Customer ni sign levi jaruri chhe', 'bad');
-      work(async () => { const x = await api('onsite.save', { ...v, bill, sign, ...(loc.d || {}) }, { rid: _r }); toast('✅ Complete thayu · ' + dt(x.at) + (x.jobDone ? ' · Job ' + x.jobSid + ' pan Complete' : ''), 'ok'); close(); RELOAD();
+      work(async () => { const x = await api('onsite.save', { ...v, bill: billOut(bill), sign, ...(loc.d || {}) }, { rid: _r }); toast('✅ Complete thayu · ' + dt(x.at) + (x.jobDone ? ' · Job ' + x.jobSid + ' pan Complete' : ''), 'ok'); close(); RELOAD();
         let bad = 0; for (const p of phs) try { await phSend(x.id, p.kind, { dataUrl: p.dataUrl, thumbUrl: p.thumbUrl }); } catch (e) { bad++; }
         if (bad) toast(bad + ' photo save na thayo. Visit kholi ne farithi umero.', 'bad'); });
     }}>✅ Complete</Button></> });
@@ -196,7 +233,7 @@ function openView(r, office) {
       {o.problem && <Paper variant="outlined" sx={{ p: 1.2, borderRadius: 2 }}><b>Problem:</b> {o.problem}</Paper>}
       <Paper variant="outlined" sx={{ p: 1.2, borderRadius: 2 }}><b>Kaam karyu:</b> {o.work}</Paper>
       {o.bill ? <Paper variant="outlined" sx={{ p: 1.2, borderRadius: 2 }}><Stack direction="row" gap={.6} flexWrap="wrap" alignItems="center"><b>🧾 Bill:</b>{o.bill.t.map(k => <Chip key={k} size="small" color={k === 'WARRANTY' ? 'success' : 'default'} label={TN[k]} />)}</Stack>
-        {o.bill.l.map((x, i) => <Typography key={i} variant="body2">{x.n}{x.s ? ' · S/N ' + x.s : ''} · <b>{inr(x.a)}</b></Typography>)}<Typography fontWeight={800}>Total: {inr(billTot(o.bill))}{o.bill.pay ? ' · ' + o.bill.pay : ''}</Typography>{o.bill.e && <Typography variant="caption" color="text.secondary">Office e badlyu: {o.bill.e.by}, {dt(o.bill.e.at)} (etle bill par customer ni sign nahi aave)</Typography>}</Paper>
+        {o.bill.l.map((x, i) => <Typography key={i} variant="body2">{x.k === 'REPL' ? '🔁 ' : ''}{x.n}{x.s ? ' · S/N ' + x.s : ''}{x.o ? ' · Juno: ' + x.o : ''} · <b>{inr(x.a)}</b>{isPart(x.k) && (x.st ? <span style={{ color: '#15803d' }}> · ✅ stock mathi</span> : <span style={{ color: '#b45309', fontWeight: 700 }}> · ⚠ stock ma nathi</span>)}</Typography>)}<Typography fontWeight={800}>Total: {inr(billTot(o.bill))}{o.bill.pay ? ' · ' + o.bill.pay : ''}</Typography>{o.bill.e && <Typography variant="caption" color="text.secondary">Office e badlyu: {o.bill.e.by}, {dt(o.bill.e.at)} (etle bill par customer ni sign nahi aave)</Typography>}</Paper>
         : <>{o.amount > 0 && <Typography><b>Payment:</b> {inr(o.amount)}</Typography>}<Typography variant="body2" sx={{ color: '#b45309', fontWeight: 700 }}>🧾 Bill haju banavyu nathi{office ? '. "Bill banavo" dabavo.' : ''}</Typography></>}
       {office && <Button size="small" variant="outlined" sx={{ alignSelf: 'flex-start' }} onClick={() => openBill(o, load)}>{o.bill ? '✏️ Bill badlo' : '🧾 Bill banavo'}</Button>}
       <Typography fontWeight={800}>Customer ni sign · {dt(o.at)}</Typography>
