@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { AiPanels } from './AiAgents.jsx';
 import { Box, Button, Card, CardContent, MenuItem, Paper, Select, Stack, TextField, Typography, LinearProgress, Chip, useMediaQuery } from '@mui/material';
-import { api, S, inr, nf, isAdmin, LI, LT, dtm, greetWord, toast, LOGO, ASSET_BASE } from '../lib/core.js';
+import { api, S, inr, nf, isAdmin, isAcct, LI, LT, dtm, greetWord, toast, LOGO, ASSET_BASE } from '../lib/core.js';
 import { PageHead, Skel, DataTable, Pill, Stat, Kpi, Section, Grid, BarChart, Donut, Thumb, openDialog, Empty, Note } from '../lib/ui.jsx';
 import { go } from '../lib/nav.js';
 import { NAV_ICON } from '../lib/icons.jsx';
@@ -128,7 +128,7 @@ function Ops({ d, date, setDate, part, more }) {
   </Box>;
 }
 function FullOps({ d, date, setDate, Card_, H, toSv, toCash }) {
-  const al = d.alerts, x = d.daily, c = x.closing;
+  const al = d.alerts, x = d.daily, c = x.closing, noBal = isAcct();   // Medam, Nakul: no cash / bank amounts here (owner, 1 Jan 2027)
   const items = [['overdue', al.overdue.count, `${nf(al.overdue.count)} service job(s) pending/processing for 3+ days`, '#dc2626'], ['tasks', al.tasks.count, `${nf(al.tasks.count)} task(s) pending today`, '#f59e0b'], ['expenses', al.expenses.count, `${nf(al.expenses.count)} monthly expense(s) not paid yet (${inr(al.expenses.amount)})`, '#f59e0b'], ['vendor', al.vendor.count, `${nf(al.vendor.count)} vendor bill(s) overdue (${inr(al.vendor.amount)})`, '#dc2626'], ['requests', al.requests.count, `${nf(al.requests.count)} new service request(s)`, '#2563eb']].filter(z => z[1] > 0);
   const AL = {
     overdue: ['Overdue service work', [{ h: 'Job', k: r => <b>{r.sid}</b> }, { h: 'Customer', k: r => r.name }, { h: 'Device', k: r => r.device }, { h: 'Status', k: r => r.status }, { h: 'Days', k: r => nf(r.days), align: 'right' }]],
@@ -148,14 +148,14 @@ function FullOps({ d, date, setDate, Card_, H, toSv, toCash }) {
     {items.length ? <Stack gap={1}>{items.map(z => <Paper key={z[0]} onClick={() => openAl(z[0])} sx={{ p: 1.5, borderLeft: `4px solid ${z[3]}`, cursor: 'pointer', display: 'flex', justifyContent: 'space-between' }}><span>{z[2]}</span><b>›</b></Paper>)}</Stack> : <Note sev="success">All clear - no pending alerts 👍</Note>}
     <H>Daily Business Summary <TextField type="date" size="small" value={d.date} inputProps={{ max: opsToday() }} onChange={e => setDate(e.target.value)} sx={{ bgcolor: '#fff' }} /></H>
     <Box sx={g}>
-      <Card_ lab="Income" v={inr(x.income)} col="#16a34a" onClick={toCash} /><Card_ lab="Total IN" v={inr(x.totalIn)} col="#16a34a" onClick={toCash} /><Card_ lab="Total OUT" v={inr(x.totalOut)} col="#dc2626" onClick={toCash} />
-      <Card_ lab="Service completed" v={nf(x.serviceDone)} col="#64748b" onClick={() => toSv('Delivered')} /><Card_ lab="Customer outstanding" v={inr(x.outstanding)} col="#f59e0b" onClick={rec} /><Card_ lab="Cash balance" v={inr(x.cashBalance)} col="#0f2a5e" onClick={toCash} />
-      <Card_ lab="Daily closing" v={c ? 'Done ✔' : 'Not done yet'} col={c ? '#16a34a' : '#f59e0b'} onClick={closing}>{c && <Typography variant="caption">Expected {inr(c.expected)} · Actual {inr(c.actual)} · Diff {inr(c.diff)}</Typography>}</Card_>
+      {!noBal && <><Card_ lab="Income" v={inr(x.income)} col="#16a34a" onClick={toCash} /><Card_ lab="Total IN" v={inr(x.totalIn)} col="#16a34a" onClick={toCash} /><Card_ lab="Total OUT" v={inr(x.totalOut)} col="#dc2626" onClick={toCash} /></>}
+      <Card_ lab="Service completed" v={nf(x.serviceDone)} col="#64748b" onClick={() => toSv('Delivered')} /><Card_ lab="Customer outstanding" v={inr(x.outstanding)} col="#f59e0b" onClick={rec} />{!noBal && <Card_ lab="Cash balance" v={inr(x.cashBalance)} col="#0f2a5e" onClick={toCash} />}
+      {!noBal && <Card_ lab="Daily closing" v={c ? 'Done ✔' : 'Not done yet'} col={c ? '#16a34a' : '#f59e0b'} onClick={closing}>{c && <Typography variant="caption">Expected {inr(c.expected)} · Actual {inr(c.actual)} · Diff {inr(c.diff)}</Typography>}</Card_>}
     </Box>
-    <Stack direction="row" gap={1} sx={{ mt: 1 }}><Button variant="outlined" onClick={async () => { try { await navigator.clipboard.writeText(opsText(d)); toast('Summary copied', 'ok'); } catch (e) { toast('Copy not allowed in this browser', 'bad'); } }}>Copy summary</Button>
+    {!noBal && <><Stack direction="row" gap={1} sx={{ mt: 1 }}><Button variant="outlined" onClick={async () => { try { await navigator.clipboard.writeText(opsText(d)); toast('Summary copied', 'ok'); } catch (e) { toast('Copy not allowed in this browser', 'bad'); } }}>Copy summary</Button>
       <Button variant="contained" sx={{ bgcolor: '#25d366' }} onClick={() => window.open('https://wa.me/?text=' + encodeURIComponent(opsText(d)), '_blank', 'noopener')}>WhatsApp share</Button></Stack>
     <H>Account Balances <small style={{ fontWeight: 400 }}>Total {inr(d.accounts.total)}</small></H>
-    <Box sx={{ ...g, gridTemplateColumns: { xs: 'repeat(2,1fr)', md: 'repeat(5,1fr)' } }}>{['Cash', 'HDFC', 'IDBI', 'Wallet', 'Saving'].map(m => <Card_ key={m} lab={m + (m === 'HDFC' || m === 'IDBI' ? ' (Bank)' : '')} v={inr(d.accounts.balances[m] || 0)} onClick={() => acct(m)} />)}</Box>
+    <Box sx={{ ...g, gridTemplateColumns: { xs: 'repeat(2,1fr)', md: 'repeat(5,1fr)' } }}>{['Cash', 'HDFC', 'IDBI', 'Wallet', 'Saving'].map(m => <Card_ key={m} lab={m + (m === 'HDFC' || m === 'IDBI' ? ' (Bank)' : '')} v={inr(d.accounts.balances[m] || 0)} onClick={() => acct(m)} />)}</Box></>}
     <H>Receivables &amp; Payables</H>
     <Button variant="contained" color="warning" sx={{ mb: 1, fontWeight: 800 }} onClick={() => go('levana')}>📒 Levana / Devana (Hisab jevu, party pramane)</Button>
     <Grid cols={2}><Card_ lab={`Customer Receivables (${nf(d.receivables.count)} customers)`} v={inr(d.receivables.total)} col="#f59e0b" onClick={rec} />
