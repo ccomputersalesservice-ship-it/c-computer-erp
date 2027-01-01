@@ -14,10 +14,13 @@ self.addEventListener('fetch', e => {
   const shop = new URL('shop/', self.registration.scope).pathname;
   const review = new URL('review/', self.registration.scope).pathname;
   if (u.pathname.startsWith(shop) || u.pathname.startsWith(review)) return;   // 31 Dec: the customer review page is separate too
+  // 1 Jan 2027: only the ERP page itself is saved and answered from the saved copy; any other address (version.txt, a picture...) goes straight to the site.
+  const root = new URL('./', self.registration.scope).pathname;
+  if (u.pathname !== root && u.pathname !== root + 'index.html') return;
   const key = new Request(new URL('./', self.registration.scope).href);
   e.respondWith((async () => {
     const c = await caches.open(CK), hit = await c.match(key);
-    const net = fetch(r, { cache: 'no-store' }).then(res => { if (res && res.ok) c.put(key, res.clone()); return res; });
+    const net = fetch(r, { cache: 'no-store' }).then(res => { if (res && res.ok && /html/.test(res.headers.get('content-type') || '')) c.put(key, res.clone()); return res; });
     // Never open a saved shop page as the ERP (older versions could save one by mistake).
     const hp = hit ? new URL(hit.url || key.url).pathname : '';
     if (hit && !hp.startsWith(shop) && !hp.startsWith(review)) { e.waitUntil(net.catch(() => { })); return hit; }
