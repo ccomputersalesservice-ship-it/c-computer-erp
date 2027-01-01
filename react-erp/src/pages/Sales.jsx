@@ -5,7 +5,7 @@ import CloseIcon from '@mui/icons-material/Close';
 import QrCodeScannerIcon from '@mui/icons-material/QrCodeScanner';
 import SaveIcon from '@mui/icons-material/SaveAlt';
 import { api, S, inr, nf, isAdmin, isAcct, seesPrice, LI, LT, rid, toast, work, dtm, shrinkImage, busy, TRK, STAT_KEY, mob10, todayStr } from '../lib/core.js';
-import { PageHead, Skel, Pager, Thumb, DataTable, Stat, Grid, Pill, openDialog, openScanner, ProductPicker, Empty, confirmBox, Note } from '../lib/ui.jsx';
+import { SortBy, PageHead, Skel, Pager, Thumb, DataTable, Stat, Grid, Pill, openDialog, openScanner, ProductPicker, Empty, confirmBox, Note } from '../lib/ui.jsx';
 import { useList, useFilter, useDebounced } from '../lib/hooks.js';
 import { go, refresh } from '../lib/nav.js';
 import { pickFiles } from './Purchase.jsx';
@@ -17,7 +17,7 @@ import { startDraft, useDraft, cancelDraft, DraftNote, DraftBar } from '../lib/d
 import { gstOf, gstCalc } from '../lib/gst.js';
 import { printInvoice, invoiceHtml, docPdfWa, askGst, driveBill, markBill } from '../docs/invoice.jsx';
 
-export const of_ = { q: '', status: '', page: 1 };
+export const of_ = { q: '', status: '', page: 1, sort: 'date' };
 const ORD_ST = ['Pending', 'Reserved', 'Processing', 'Ready', 'Delivered', 'Cancelled', 'Returned'];
 const FREE = {}, FREE_PART = {};
 export async function freeItems(pid) { if (!FREE[pid]) FREE[pid] = await api('serial.free', { productId: pid }); return FREE[pid]; }
@@ -146,6 +146,7 @@ function SalesList() {
     <Stack direction="row" gap={1} flexWrap="wrap" sx={{ mb: 2 }}>
       <TextField placeholder={`${LT('name')} / ${LT('mobile')} / Order / Serial`} defaultValue={f.q} onChange={e => q(e.target.value)} onKeyDown={e => { if (e.key !== 'Enter') return; e.preventDefault(); const v = e.target.value.trim(); goOne.current = true; if (v === String(f.q || '').trim()) { if (r && r.rows.length === 1) openOrder(r.rows[0].orderId); } else set('q', v); e.target.select(); }} sx={{ flex: 1, minWidth: 200, bgcolor: '#fff' }} />
       <Select value={f.status} displayEmpty onChange={e => set('status', e.target.value)} sx={{ minWidth: 150, bgcolor: '#fff' }}><MenuItem value="">{LT('all')}</MenuItem>{ORD_ST.map(s => <MenuItem key={s} value={s}>{s}</MenuItem>)}</Select>
+      <SortBy v={f.sort} on={v => set('sort', v)} />
       {isAdmin() && <Button variant="contained" color="success" onClick={() => bulkDelivered()} sx={{ fontWeight: 800 }}>✓ Badha Delivered</Button>}
     </Stack>
     <DraftBar kind="sale" what="bill" route="sales" />

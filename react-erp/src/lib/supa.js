@@ -84,6 +84,8 @@ export async function prodListDb(p) {
 }
 
 /* ---------- Purchase list from the database (Admin only; same result shape as Apps Script pur.list) ---------- */
+/* bill date, newest first (owner, 1 Jan 2027); same date: newest entry first */
+const dateCmp = (a, b) => { const x = String(a || ''), y = String(b || ''); return x === y ? 0 : x < y ? 1 : -1; };
 export async function purListDb(p) {
   const q = String(p.q || '').trim().toLowerCase(), st = String(p.status || '');
   const size = Math.min(Math.max(+p.size || 20, 5), 50), page = Math.max(+p.page || 1, 1);
@@ -101,7 +103,7 @@ export async function purListDb(p) {
     if (toks.length) { const hay = (h.purchaseid + ' ' + h.vendor + ' ' + h.billno).toLowerCase(); if (!toks.every(t => hay.indexOf(t) >= 0)) return false; }
     return true;
   });
-  rows.sort((a, b) => a.purchaseid < b.purchaseid ? 1 : -1);
+  rows.sort((a, b) => (p.sort === 'date' ? dateCmp(a.purchasedate, b.purchasedate) : 0) || (a.purchaseid < b.purchaseid ? 1 : -1));
   return {
     total: rows.length, page, size,
     rows: rows.slice((page - 1) * size, page * size).map(h => {
@@ -141,7 +143,7 @@ export async function ordListDb(p) {
     }
     return true;
   });
-  rows.sort((a, b) => a.orderid < b.orderid ? 1 : -1);
+  rows.sort((a, b) => (p.sort === 'date' ? dateCmp(a.orderdate, b.orderdate) : 0) || (a.orderid < b.orderid ? 1 : -1));
   return {
     total: rows.length, page, size,
     rows: rows.slice((page - 1) * size, page * size).map(o => {

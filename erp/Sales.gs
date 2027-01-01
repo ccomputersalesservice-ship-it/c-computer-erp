@@ -184,7 +184,8 @@ function Ord_list_(ctx, p) {
     }
     return true;
   });
-  rows.sort(function (a, b) { return a.OrderID < b.OrderID ? 1 : -1; });
+  var byDate = p.sort === 'date';   // bill date, newest first
+  rows.sort(function (a, b) { var x = String(a.OrderDate || ''), y = String(b.OrderDate || ''); if (byDate && x !== y) return x < y ? 1 : -1; return a.OrderID < b.OrderID ? 1 : -1; });
   return {
     total: rows.length, page: page, size: size,
     rows: rows.slice((page - 1) * size, page * size).map(function (o) {

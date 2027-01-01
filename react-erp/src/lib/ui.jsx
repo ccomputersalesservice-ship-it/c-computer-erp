@@ -146,6 +146,9 @@ export function Pager({ res, onPage }) {
 export const B = ({ children }) => <b>{children}</b>;
 export const Sub = ({ children }) => children ? <><br /><Typography component="small" variant="caption" color="text.secondary">{children}</Typography></> : null;
 
+/* list order: by bill date, or newest entry first */
+export const SortBy = ({ v, on }) => <Stack direction="row" gap={1} alignItems="center">{[['date', '📅 Bill date pramane'], ['', '🆕 Navi entry upar']].map(x => <Chip key={x[1]} clickable label={x[1]} color={(v || '') === x[0] ? 'primary' : 'default'} onClick={() => on(x[0])} sx={{ fontWeight: 700 }} />)}</Stack>;
+
 /* ---------- product photo thumb (loads after the list shows) ---------- */
 export function Thumb({ id, size }) {
   const [u, setU] = useState(S.thumbs[id] || '');

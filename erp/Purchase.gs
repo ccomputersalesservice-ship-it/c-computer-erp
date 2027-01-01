@@ -91,7 +91,8 @@ function Pur_list_(ctx, p) {
     if (q && !matchTokens_((h.PurchaseID + ' ' + h.Vendor + ' ' + h.BillNo).toLowerCase(), q)) return false;
     return true;
   });
-  rows.sort(function (a, b) { return a.PurchaseID < b.PurchaseID ? 1 : -1; });
+  var byDate = p.sort === 'date';   // bill date, newest first
+  rows.sort(function (a, b) { var x = String(a.PurchaseDate || ''), y = String(b.PurchaseDate || ''); if (byDate && x !== y) return x < y ? 1 : -1; return a.PurchaseID < b.PurchaseID ? 1 : -1; });
   return {
     total: rows.length, page: page, size: size,
     rows: rows.slice((page - 1) * size, page * size).map(function (h) {

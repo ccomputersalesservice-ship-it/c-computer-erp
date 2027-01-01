@@ -11,7 +11,7 @@ import SaveIcon from '@mui/icons-material/SaveAlt';
 import { api, S, inr, nf, isAdmin, isAcct, LI, LT, rid, toast, work, dtm, todayStr, shrinkImage, busy, pickFile, trkByCat } from '../lib/core.js';
 import { uploadPhoto, PhotoWidget } from './Products.jsx';
 import { printItemsNow } from './Print.jsx';
-import { confirmBox, PageHead, Skel, Pager, Thumb, DataTable, Stat, Grid, Pill, openDialog, openScanner, ProductPicker, Empty, promptBox } from '../lib/ui.jsx';
+import { SortBy, confirmBox, PageHead, Skel, Pager, Thumb, DataTable, Stat, Grid, Pill, openDialog, openScanner, ProductPicker, Empty, promptBox } from '../lib/ui.jsx';
 import { useList, useFilter, useDebounced } from '../lib/hooks.js';
 import { go, refresh } from '../lib/nav.js';
 import { findDupBill, dupText } from '../lib/dupbill.js';
@@ -33,7 +33,7 @@ export function makeOwnSerials(n, existing) {
   return out;
 }
 const purGone = new Set();
-export const purf = { q: '', status: '', page: 1 };
+export const purf = { q: '', status: '', page: 1, sort: 'date' };
 
 const canEditProd = () => isAdmin() || isAcct() || /nakul/i.test((S.user && S.user.name) || '');
 function EditProd({ pid, name0, photos, onName }) {
@@ -74,6 +74,7 @@ function PurchaseList() {
     <Stack direction="row" gap={1} flexWrap="wrap" sx={{ mb: 2 }}>
       <TextField placeholder={`${LT('vendor')} / ${LT('billno')}`} defaultValue={f.q} onChange={e => q(e.target.value)} sx={{ flex: 1, minWidth: 200, bgcolor: '#fff' }} />
       <Select value={f.status} displayEmpty onChange={e => set('status', e.target.value)} sx={{ minWidth: 150, bgcolor: '#fff' }}><MenuItem value="">{LT('all')}</MenuItem>{['Ordered', 'Partial', 'Received'].map(s => <MenuItem key={s} value={s}>{s}</MenuItem>)}</Select>
+      <SortBy v={f.sort} on={v => set('sort', v)} />
     </Stack>
     <DraftBar kind="pur" what="purchase" route="purchase" />
     <SerialHits q={f.q} />
