@@ -139,6 +139,18 @@ function Photo_full_(ctx, p) {
   return 'data:' + b.getContentType() + ';base64,' + Utilities.base64Encode(b.getBytes());
 }
 
+// Clear photos for the product cards: the big photo from Drive, first photo of each product, at most 6 per call. Read only.
+function Photo_hd_(ctx, p) {
+  var all = photos_(), out = {}, size = 0;
+  (p.ids || []).slice(0, 6).forEach(function (pid) {
+    var first = null; pid = str_(pid);
+    all.forEach(function (x) { if (x.ProductID === pid && (!first || x.SortNo < first.SortNo)) first = x; });
+    if (!first || size > 6000000) return;
+    try { var b = DriveApp.getFileById(first.FileID).getBlob(), u = 'data:' + b.getContentType() + ';base64,' + Utilities.base64Encode(b.getBytes()); size += u.length; out[pid] = u; } catch (e) {}
+  });
+  return out;
+}
+
 // ---------- listing / searching ----------
 function Prod_list_(ctx, p) {
   var q = str_(p.q), cat = str_(p.category), st = str_(p.status) || 'active', low = !!p.low;

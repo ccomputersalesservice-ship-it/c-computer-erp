@@ -344,9 +344,16 @@ function Ord_edit_(ctx, p) {
 /* ---------- POS sale -> monthly STAFF SHEET (day tab, CUSTOMER SALES rows 6-25). Columns are found by their header (row 5), so moving columns is safe. Only fills an EMPTY row, never overwrites. ---------- */
 var SS_MON_ = ['JANUARY', 'FEBRUARY', 'MARCH', 'APRIL', 'MAY', 'JUNE', 'JULY', 'AUGUST', 'SEPTEMBER', 'OCTOBER', 'NOVEMBER', 'DECEMBER'];
 function staffSheetId_(d) {
-  var key = 'STAFFSS_' + Utilities.formatDate(d, tz_(), 'yyyyMM'), id = prop_(key);
+  // from 2027 the sheet in use is "... - C Computer (Full Functions)"; the plain name is only used when that one does not exist (owner, 1 Jan 2027)
+  var ym = Utilities.formatDate(d, tz_(), 'yyyyMM'), fk = 'STAFFSSF_' + ym, key = 'STAFFSS_' + ym, id = prop_(fk);
   if (id) return id;
-  var name = SS_MON_[d.getMonth()] + ' STAFF SHEET ' + d.getFullYear() + ' - C Computer', it = DriveApp.getFilesByName(name);
+  var name = SS_MON_[d.getMonth()] + ' STAFF SHEET ' + d.getFullYear() + ' - C Computer', it;
+  if (d.getFullYear() >= 2027) {
+    it = DriveApp.getFilesByName(name + ' (Full Functions)');
+    while (it.hasNext()) { var f = it.next(); if (!f.isTrashed()) { id = f.getId(); props_().setProperty(fk, id); return id; } }
+  }
+  id = prop_(key); if (id) return id;
+  it = DriveApp.getFilesByName(name);
   if (!it.hasNext()) return '';
   id = it.next().getId(); props_().setProperty(key, id); return id;
 }

@@ -112,7 +112,7 @@ export function PhotoWidget({ pid, photos, name }) {
   const bg = async f => {
     setPending(x => x + 1);
     try {
-      const full = await shrinkImage(f, 900, 0.7), thumb = await shrinkImage(f, 150, 0.6);
+      const full = await shrinkImage(f, 1400, 0.85), thumb = await shrinkImage(f, 150, 0.6);
       const r = await api('photo.upload', { productId: pid, dataUrl: full, thumbUrl: thumb }, { rid: rid() });
       if (r.duplicate) toast('This photo is already saved', 'ok');
       else { S.phTh[r.photoId] = thumb; setCur(c => c.concat([{ id: r.photoId }])); toast('Photo saved', 'ok'); }
@@ -143,7 +143,7 @@ export function PhotoWidget({ pid, photos, name }) {
   </Box>;
 }
 export async function uploadPhoto(pid, file, replaceId) {
-  const full = await shrinkImage(file, 900, 0.7), thumb = await shrinkImage(file, 150, 0.6);
+  const full = await shrinkImage(file, 1400, 0.85), thumb = await shrinkImage(file, 150, 0.6);
   const r = await api('photo.upload', { productId: pid, dataUrl: full, thumbUrl: thumb, replaceId: replaceId || undefined }, { rid: rid() });
   toast(r.duplicate ? 'This photo is already saved' : 'Photo saved', 'ok'); S.thumbs[pid] = undefined; return r;
 }
