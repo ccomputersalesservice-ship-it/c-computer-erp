@@ -1,4 +1,5 @@
 /* ================= shared React UI pieces (MUI) ================= */
+import { useHd } from './hdphoto.js';
 import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import {
   Alert, Box, Button, Card, CardContent, Chip, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, IconButton,
@@ -149,9 +150,9 @@ export const Sub = ({ children }) => children ? <><br /><Typography component="s
 export function Thumb({ id, size }) {
   const [u, setU] = useState(S.thumbs[id] || '');
   useEffect(() => { let on = true; if (!id) return; if (S.thumbs[id] !== undefined) { setU(S.thumbs[id]); return; } loadThumbs([id]).then(t => { if (on) setU(t[id] || ''); }); return () => { on = false; }; }, [id]);
-  const sz = size || 44;
-  return <Box sx={{ width: sz, height: sz, borderRadius: 1.5, overflow: 'hidden', bgcolor: '#f1f5f9', display: 'grid', placeItems: 'center', flex: 'none' }}>
-    {u ? <img src={u} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : <ImageIcon sx={{ color: '#94a3b8' }} />}
+  const sz = size || 44, [hr, hu] = useHd(id, u);
+  return <Box ref={hr} sx={{ width: sz, height: sz, borderRadius: 1.5, overflow: 'hidden', bgcolor: '#f1f5f9', display: 'grid', placeItems: 'center', flex: 'none' }}>
+    {u ? <img src={hu} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : <ImageIcon sx={{ color: '#94a3b8' }} />}
   </Box>;
 }
 /* preload many thumbs at once (fewer server calls) */
