@@ -17,7 +17,7 @@ async function token0() {
   try { const d = JSON.parse(localStorage.getItem('ccJwtNo') || 'null'); if (d && d.u === S.token && Date.now() - d.at < 6 * 3600 * 1000) throw new Error('DB off for this user'); } catch (e) { if (e.message === 'DB off for this user') throw e; }
   let r;
   try { r = await api('supa.token', {}, { loader: false, fresh: true }); }
-  catch (e) { if (!isAdmin()) try { localStorage.setItem('ccJwtNo', JSON.stringify({ u: S.token, at: Date.now() })); } catch (x) { } throw e; }
+  catch (e) { if (!isAdmin() && !e.net && !/^Something went wrong|busy|internet/i.test(e.message || '')) /* only a real "no", not a broken connection (that made staff slow for 6 hours) */ try { localStorage.setItem('ccJwtNo', JSON.stringify({ u: S.token, at: Date.now() })); } catch (x) { } throw e; }
   if (!r || !r.token) { if (!isAdmin()) try { localStorage.setItem('ccJwtNo', JSON.stringify({ u: S.token, at: Date.now() })); } catch (x) { } throw new Error('DB off for this user'); }
   jwt = r.token; jwtAt = Date.now(); try { localStorage.setItem('ccJwt', JSON.stringify({ t: jwt, u: S.token, at: jwtAt })); } catch (e) { }
   return jwt;
@@ -30,7 +30,8 @@ export async function supaSelect(table, o) {
   if (o.offset) q.push('offset=' + o.offset);
   if (o.order) q.push('order=' + encodeURIComponent(o.order));
   Object.keys(o.filter || {}).forEach(k => q.push(encodeURIComponent(k) + '=' + encodeURIComponent(o.filter[k])));
-  const r = await fetch(SUPA_URL + '/rest/v1/' + table + '?' + q.join('&'), { headers: { apikey: SUPA_KEY, Authorization: 'Bearer ' + await token(), Prefer: 'count=exact' } });
+  const tk = await token(), ac = typeof AbortController !== 'undefined' ? new AbortController() : null, tm = ac ? setTimeout(() => ac.abort(), 12000) : 0;   /* hanging database: give up after 12 s, the caller then uses the Google Sheet */
+  let r; try { r = await fetch(SUPA_URL + '/rest/v1/' + table + '?' + q.join('&'), { headers: { apikey: SUPA_KEY, Authorization: 'Bearer ' + tk, Prefer: 'count=exact' }, signal: ac ? ac.signal : undefined }); } finally { clearTimeout(tm); }
   if (!r.ok) throw new Error('Database: ' + (await r.text()).slice(0, 160));
   const total = +((r.headers.get('content-range') || '').split('/')[1] || 0);
   return { rows: await r.json(), total };

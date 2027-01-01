@@ -59,13 +59,14 @@ function Login({ msg, onIn }) {
   const submit = async e => {
     e.preventDefault(); if (wait) return; setWait(true);
     try {
-      const r = await fetchLogin(id, pin, step ? code : '', capTok.current);
+      const once = () => fetchLogin(id, pin, step ? code : '', capTok.current), again = ms => new Promise(z => setTimeout(z, ms)).then(once);
+      const r = await (step || capTok.current ? once() : once().catch(() => again(1500)).catch(() => again(4000)));   // broken connection: try login again by itself
       if (r && r.ok && r.data && r.data.need2fa) { setStep(r.data); setCode(''); return; }
       if (!r || !r.ok) { if (!step) setPin(''); setCode(''); capId.current = null; capTok.current = ''; toast((r && r.error) || 'Login failed', 'bad'); return; }
       store.lset('rem_id', rem ? id.trim() : '');
       S.token = r.data.token; S.user = r.data.user; store.lset('uname', r.data.user.name || r.data.user.loginId || ''); store.set('tok', S.token); store.lset('tok2', JSON.stringify({ t: S.token, at: Date.now(), seen: Date.now() }));
       onIn();
-    } catch (er) { toast('Network problem. Check internet and try again.', 'bad'); }
+    } catch (er) { toast('Net nathi chaltu. Internet joi ne fari Login karo.', 'bad'); }
     finally { setWait(false); }
   };
   if (wait) return <Splash name={id || remId} text="Login thai rahyu che… Please wait" />;

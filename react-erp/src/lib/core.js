@@ -1,3 +1,4 @@
+import { netKind, NET_WAIT } from './netsafe.js';
 import { gujDeep } from './guj.js';
 /* ================= C COMPUTER ERP (React) - core: state, api, helpers =================
    Same logic as the live ERP (JS_Core.html): same backend URL, same actions, same payloads,
@@ -79,7 +80,8 @@ function runRemote(token, action, payload) {
     return fetch(API_URL, { method: 'POST', redirect: 'follow', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body, signal: ac ? ac.signal : undefined }).then(r => r.json()).finally(() => clearTimeout(tm));
   };
   /* reads that hang (slow Google backend) are cancelled after 25 s and tried again once; saves are never cancelled */
-  return API_READ.test(action) ? go(25000).catch(() => go(40000)) : go(0);
+  if (/^(purimp\.|sheet\.sales|ledger\.sum|brec\.stockdone|wt\.report|stock\.synclist)/.test(action) && netKind(action) === 'r') return go(90000);   // these really take long
+  return netKind(action) === 'r' || API_READ.test(action) ? go(25000).catch(() => go(40000)) : go(0);
 }
 export const remote = { run: runRemote };   // tests may replace this
 
@@ -175,9 +177,11 @@ export function offInit() {
   setTimeout(warm, 8000); setInterval(warm, 10 * 60000);
   setTimeout(() => { if (OFF.waiting && !OFF.on) back(); }, 3000);
 }
+const netErr = a => Object.assign(new Error(netKind(a) === 'r' ? 'Net dhimu chhe, mahiti aavi nahi. Thodi vaar pachhi fari kholo.' : 'Net atki gayu. Save thayu ke nahi te pehla list ma joi lo, pachhi j fari karo.'), { net: true });
 function api_(action, payload, opt, tries) {
   if (opt.rid) payload._rid = opt.rid;
   if (!tries && OFF.on && (OFF_READ.test(action) || OFF_QUEUE.test(action) || opt.offq)) return offFallback(action, payload, opt, new Error('Network problem. Check internet and try again.'));
+  const kind = netKind(action); if (kind === 'w' && !payload._rid) payload._rid = rid();   /* lets the server recognise the same save if it must be sent again */
   if (opt.loader && !tries) busy(true);
   const t0 = Date.now();
   return remote.run(S.token, action, payload).then(r => {
@@ -187,9 +191,18 @@ function api_(action, payload, opt, tries) {
     if (opt.loader) busy(false);
     speedLog(action, Date.now() - t0, r && r.ms);
     if (r && r.ok) { if (S.user && OFF_READ.test(action)) { const pl = Object.assign({}, payload); delete pl._rid; saveRead(S.user.loginId || '', action, pl, r.data); } return r.data; }
+    /* Google Sheets hiccup while only reading: ask once more before showing an error */
+    if (r && !r.ok && kind === 'r' && !opt.__again && /^Something went wrong/i.test(r.error || '')) { if (opt.loader) busy(true); return new Promise(z => setTimeout(z, 1500)).then(() => api_(action, payload, Object.assign({}, opt, { __again: 1 }), 1)); }
     if (r && r.code === 'AUTH') { ui.onLogout(true); throw new Error(r.error); }
     throw new Error((r && r.error) || 'Unknown error');
-  }, () => { if (opt.loader) busy(false); const pl = Object.assign({}, payload), rv = pl._rid; delete pl._rid; return offFallback(action, pl, Object.assign({}, opt, { rid: opt.rid || rv }), new Error('Network problem. Check internet and try again.')); });
+  }, () => {
+    /* connection broke: quietly try again (reads, and saves the server can recognise) before any error is shown */
+    const nt = opt.__net || 0;
+    if (kind && !OFF.on && nt < NET_WAIT.length && !(kind === 'r' && Date.now() - t0 > 60000)) {
+      if (kind === 'w' && nt === 1) toast('Net dhimu chhe, save fari mokli rahyo chhu. Page band na karo.', 'info');
+      return new Promise(z => setTimeout(z, NET_WAIT[nt])).then(() => api_(action, payload, Object.assign({}, opt, { __net: nt + 1 }), 1));
+    }
+    if (opt.loader) busy(false); const pl = Object.assign({}, payload), rv = pl._rid; delete pl._rid; return offFallback(action, pl, Object.assign({}, opt, { rid: opt.rid || rv }), netErr(action)); });
 }
 /* Button helper: busy while working so a double tap cannot save twice; errors become a red toast. */
 export async function work(fn) {
