@@ -427,7 +427,7 @@ function BillSerialBody({ st }) {
     {st.v.map((s, i) => <Stack key={i} direction="row" gap={.5}><TextField fullWidth autoComplete="off" label={'Serial ' + (i + 1)} inputProps={{ autoCapitalize: 'characters' }} value={s} onChange={e => { st.v[i] = e.target.value.toUpperCase(); re(); }} /><IconButton onClick={() => openScanner(c => { st.v[i] = String(c).toUpperCase(); re(); })}><QrCodeScannerIcon /></IconButton></Stack>)}
   </Stack>;
 }
-async function billSerials(pid, name, close) {
+export async function billSerials(pid, name, close, done) {
   let info; try { info = await api('stock.serialize', { productId: pid, check: true }, { loader: true }); } catch (e) { return toast(e.message, 'bad'); }
   const st = { count: info.count, v: Array(info.count).fill('') };
   openDialog('Bill na serial · ' + name, () => <BillSerialBody st={st} />, { maxWidth: 'sm', actions: c2 => <><Button color="inherit" onClick={c2}>Cancel</Button><Button variant="contained" color="success" onClick={() => work(async () => {
@@ -435,7 +435,7 @@ async function billSerials(pid, name, close) {
     if (list.length !== st.count) throw new Error(st.count + ' serial lakho (tame ' + list.length + ' lakhya).');
     if (!(await confirmBox(name + ': ' + st.count + ' serial stock ma lagase. Product Item-ID type thase. Stock ni ginti badlase nahi. Barabar che?'))) return;
     const r = await api('stock.serialize', { productId: pid, serials: list }, { rid: rid(), loader: true });
-    toast(r.items.length + ' serial lagi gaya', 'ok'); c2(); close(); if (S.route === 'purchase') refresh();
+    toast(r.items.length + ' serial lagi gaya', 'ok'); c2(); close(); if (done) done(r.items); if (S.route === 'purchase') refresh();
   })}>Save serial</Button></> });
 }
 export async function openPurchase(id) {

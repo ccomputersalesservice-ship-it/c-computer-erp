@@ -8,7 +8,7 @@ import { api, S, inr, nf, isAdmin, isAcct, seesPrice, LI, LT, rid, toast, work, 
 import { CopyBar, Cp, gstinOf, SortBy, PageHead, Skel, Pager, Thumb, DataTable, Stat, Grid, Pill, openDialog, openScanner, ProductPicker, Empty, confirmBox, Note } from '../lib/ui.jsx';
 import { useList, useFilter, useDebounced } from '../lib/hooks.js';
 import { go, refresh } from '../lib/nav.js';
-import { pickFiles } from './Purchase.jsx';
+import { pickFiles, billSerials } from './Purchase.jsx';
 import { hisabParse } from '../lib/hisab.js';
 import { piPdfPages } from '../docs/pdfparse.js';
 import { openBrec } from './BuildRec.jsx';
@@ -20,6 +20,9 @@ import { printInvoice, invoiceHtml, docPdfWa, askGst, driveBill, markBill } from
 export const of_ = { q: '', status: '', page: 1, sort: 'date' };
 const ORD_ST = ['Pending', 'Reserved', 'Processing', 'Ready', 'Delivered', 'Cancelled', 'Returned'];
 const FREE = {}, FREE_PART = {};
+/* oldest available piece that is not on another line of the bill */
+const nextFree = (pid, lines) => (FREE[pid] || []).find(f => f.serial && !lines.some(l => l.itemId === f.itemId)) || null;
+const AutoNote = ({ n }) => <Alert severity="warning" sx={{ mt: 1, py: 0 }}>Serial <b>aapo aap</b> aavyu chhe{n > 1 ? ' (stock ma ' + n + ' piece chhe)' : ''}. Box par nu serial milavi lo. Alag hoy to serial par click kari ne badlo.</Alert>;
 export async function freeItems(pid) { if (!FREE[pid]) FREE[pid] = await api('serial.free', { productId: pid }); return FREE[pid]; }
 
 export default function Sales({ params }) {
@@ -234,9 +237,13 @@ function OrderForm({ params }) {
         /* scanned piece: show it at once, load the full serial list for the dropdown in the background */
         const pid = p.ProductID;
         if (!FREE[pid]) { FREE[pid] = [{ itemId, serial: item.serial || '', barcode: item.barcode || '' }]; FREE_PART[pid] = 1; }
+        /* this product came with an automatic serial a moment ago: the scanned piece is the real one, so it takes that line */
+        const au = ls.findIndex(l => l.productId === pid && l.auto); if (au >= 0) { setLines(ls.map((l, j) => j === au ? { ...l, itemId, auto: false } : l)); return; }
         if (FREE_PART[pid]) api('serial.free', { productId: pid }, { loader: false }).then(r => { FREE[pid] = r; delete FREE_PART[pid]; setLines(l => l.slice()); }).catch(() => { });
-      } else await freeItems(p.ProductID);
-      setLines(linesRef.current.concat([{ productId: p.ProductID, name: p.Name, tr: p.TrackingType, qty: 1, price: p.SellPrice || '', itemId }]));
+      } else { FREE[p.ProductID] = await api('serial.free', { productId: p.ProductID }, { fresh: true }); delete FREE_PART[p.ProductID]; }   /* always fresh: a serial sold a minute ago must not come by itself */
+      const first = itemId ? null : nextFree(p.ProductID, linesRef.current);   /* owner, 2 Jan 2027: the serial comes by itself (oldest piece in stock) */
+      if (!itemId && !first) toast(p.Name + ': stock ma serial nathi', 'bad');
+      setLines(linesRef.current.concat([{ productId: p.ProductID, name: p.Name, tr: p.TrackingType, qty: 1, price: p.SellPrice || '', itemId: itemId || (first ? first.itemId : ''), auto: !!first }]));
     }
   };
   useEffect(() => { if (params.productId) { const pid = params.productId, it = params.itemId; params.productId = ''; params.itemId = ''; api('prod.get', { id: pid }).then(p => addLine({ ProductID: p.ProductID, Name: p.Name, TrackingType: p.TrackingType, SellPrice: p.SellPrice }, it ? { itemId: it } : null)).catch(() => { }); } }, []);
@@ -270,7 +277,7 @@ function OrderForm({ params }) {
   const empty = !(lines.length || c.name || c.mobile || note);
   const draft = useDraft('sale', DR.current, () => empty ? null : { rid: RID.current, c, bdate: bdate !== todayStr() ? bdate : '', paid, pmode, lines: lines.map(l => { const f = l.itemId && (FREE[l.productId] || []).find(x => x.itemId === l.itemId); return f ? { ...l, sn: f.serial || '' } : l; }), st, note, pay, gsel, cgst, fixTot, bf, svcJob: SVC.current },
     [c, lines, bdate, paid, pmode, st, note, pay, gsel, cgst, fixTot, bf], () => (c.name || c.mobile || 'Naam vagar') + ', ' + lines.length + ' product');
-  const upd = (i, k, v) => setLines(ls => ls.map((l, j) => j === i ? { ...l, [k]: v } : l));
+  const upd = (i, k, v) => setLines(ls => ls.map((l, j) => j === i ? { ...l, [k]: v, ...(k === 'itemId' ? { auto: false } : {}) } : l));
   const photo = async i => {
     const l = lines[i]; const fs = await pickFiles(true); if (!fs.length) return;
     busy(true);
@@ -395,11 +402,12 @@ function OrderForm({ params }) {
       <Box sx={{ mt: 2 }}>{lines.length ? lines.map((l, i) => { const used = lines.filter((x, j) => j !== i).map(x => x.itemId); return <Paper key={i} variant="outlined" sx={{ p: 1.5, mb: 1.2 }}>
         <Stack direction="row" gap={1.5} alignItems="center"><Thumb id={l.productId} zoom={l.name || 'Photo'} /><Box sx={{ flex: 1 }}><b>{l.name}</b><br /><Chip size="small" label={TRK[l.tr]} /></Box><IconButton color="error" onClick={() => setLines(ls => ls.filter((x, j) => j !== i))}><CloseIcon /></IconButton></Stack>
         <Stack direction={{ xs: 'column', sm: 'row' }} gap={1.5} sx={{ mt: 1.5 }} alignItems={{ sm: 'center' }}>
-          {l.tr === 'QTY' ? <><TextField type="number" label={LT('qty')} inputProps={{ min: 1 }} value={l.qty} onChange={e => upd(i, 'qty', e.target.value)} />{(isAdmin() || isAcct()) && <TextField label="Serial number (hoy to)" value={l.ser || ''} onChange={e => upd(i, 'ser', e.target.value)} helperText="Stock ma ferfar nahi thay" sx={{ minWidth: 240 }} />}{(isAdmin() || isAcct()) && <TextField label="Note (shu kaam karyu)" value={l.note || ''} onChange={e => upd(i, 'note', e.target.value.slice(0, 200))} placeholder="jem ke: Windows install, RAM saaf" sx={{ minWidth: 300, flex: 1 }} />}</>
+          {l.tr === 'QTY' ? <><TextField type="number" label={LT('qty')} inputProps={{ min: 1 }} value={l.qty} onChange={e => upd(i, 'qty', e.target.value)} />{(isAdmin() || isAcct()) && <TextField label="Serial number (hoy to)" value={l.ser || ''} onChange={e => upd(i, 'ser', e.target.value)} helperText="Stock ma ferfar nahi thay" sx={{ minWidth: 240 }} />}{(isAdmin() || isAcct()) && !l.ser && <Button size="small" variant="outlined" onClick={() => billSerials(l.productId, l.name, () => { }, its => { delete FREE[l.productId]; freeItems(l.productId).catch(() => { }).then(() => setLines(ls => ls.map((x, j) => { if (j !== i || x.productId !== l.productId) return x; const f = nextFree(x.productId, ls); return { ...x, tr: 'ITEMID', qty: 1, itemId: f ? f.itemId : '', auto: !!f }; }))); })}>🔢 Aa product na serial stock ma nakho</Button>}{(isAdmin() || isAcct()) && <TextField label="Note (shu kaam karyu)" value={l.note || ''} onChange={e => upd(i, 'note', e.target.value.slice(0, 200))} placeholder="jem ke: Windows install, RAM saaf" sx={{ minWidth: 300, flex: 1 }} />}</>
             : <><SerialBox label={`${LT('serialno')} / ${LT('itemid')}`} name={l.name} value={l.itemId} free={FREE[l.productId] || []} current={!FREE[l.productId] && l.itemId ? { itemId: l.itemId, serial: l.sn || '' } : null} taken={used.filter(Boolean)} onPick={v => upd(i, 'itemId', v)} onMany={ids => { const q = ids.slice(), nl = linesRef.current.map((x, j) => (x.productId === l.productId && x.tr !== 'QTY' && (j === i || (j > i && !x.itemId)) && q.length) ? { ...x, itemId: q.shift() } : x); setLines(nl); return q.length; }} />
               <Stack direction="row" gap={1}><IconButton onClick={() => scan(i)}><QrCodeScannerIcon /></IconButton><Button size="small" variant="outlined" onClick={() => photo(i)}>Photo</Button></Stack></>}
           {(isAdmin() || isAcct()) && <TextField type="number" label={LT('price') + ' ₹'} inputProps={{ min: 0, step: 0.01, inputMode: 'decimal' }} value={l.price} onChange={e => upd(i, 'price', e.target.value)} />}
         </Stack>
+        {l.auto && l.itemId && <AutoNote n={(FREE[l.productId] || []).length} />}
       </Paper>; }) : <Empty>Search or scan a product to add it</Empty>}</Box>
       {(isAdmin() || isAcct()) && lines.length > 1 && <Paper variant="outlined" sx={{ p: 1.5, mt: 1, bgcolor: '#ecfdf5', borderColor: '#16a34a' }}>
         <b>🧮 Total fix karo - bhav auto vahenchay</b>
@@ -517,10 +525,11 @@ export async function editBill(o, done, add) {
         <Stack direction={{ xs: 'column', sm: 'row' }} gap={1.2} sx={{ mt: 1 }}>
           {l.tracking === 'QTY'
             ? <TextField size="small" type="number" label="Qty" sx={{ width: 110 }} inputProps={{ min: 1, step: 1 }} value={l.qty} onChange={e => { l.qty = e.target.value; re(); }} />
-            : <SerialBox size="small" label="Serial / Item" name={l.name} value={l.itemId} free={free[l.productId] || []} current={l.lineId && l.itemId0 ? { itemId: l.itemId0, serial: l.serial } : null} taken={st.lines.filter(x => x !== l && x.itemId).map(x => x.itemId)} onPick={v => { l.itemId = v; re(); }} onMany={ids => { const q = ids.slice(); st.lines.forEach((x, j) => { if (q.length && x.productId === l.productId && x.tracking !== 'QTY' && (x === l || (j > i && !x.itemId))) x.itemId = q.shift(); }); re(); return q.length; }} />}
+            : <SerialBox size="small" label="Serial / Item" name={l.name} value={l.itemId} free={free[l.productId] || []} current={l.lineId && l.itemId0 ? { itemId: l.itemId0, serial: l.serial } : null} taken={st.lines.filter(x => x !== l && x.itemId).map(x => x.itemId)} onPick={v => { l.itemId = v; l.auto = false; re(); }} onMany={ids => { const q = ids.slice(); st.lines.forEach((x, j) => { if (q.length && x.productId === l.productId && x.tracking !== 'QTY' && (x === l || (j > i && !x.itemId))) x.itemId = q.shift(); }); re(); return q.length; }} />}
           {l.rec && l.tracking === 'QTY' && <TextField size="small" label="Serial number (hoy to)" value={l.ser} onChange={e => { l.ser = e.target.value; re(); }} />}
           <TextField size="small" type="number" label="Price ₹" error={!!l.rec && l.price === ''} sx={{ width: 140 }} inputProps={{ min: 0, step: 0.01, inputMode: 'decimal' }} value={l.price} onChange={e => { l.price = e.target.value; re(); }} />
         </Stack>
+        {l.auto && l.itemId && <AutoNote n={(free[l.productId] || []).length} />}
       </Paper>)}
       <ProductPicker placeholder="+ Navo product umero (naam / barcode)" onPick={async (p, item) => {
         let fr = []; if (p.TrackingType !== 'QTY') { try { fr = await api('serial.free', { productId: p.ProductID }); } catch (e) { fr = []; } if (!fr.length) return toast('Aa product no koi serial free nathi', 'bad'); free[p.ProductID] = fr; }
@@ -531,9 +540,11 @@ export async function editBill(o, done, add) {
           if (st.lines.some(l => l.itemId === id)) return toast(sn + ': aa serial aa bill ma pehla thi chhe', 'bad');
           if (!fr.some(f => f.itemId === id)) return toast(sn + ': aa serial stock ma free nathi' + (item.orderId ? ' (' + item.orderId + ')' : ''), 'bad');
           const e = st.lines.find(l => !l.lineId && l.productId === p.ProductID && l.tracking !== 'QTY' && !l.itemId);
-          if (e) { e.itemId = id; return re(); }
+          const e2 = e || st.lines.find(l => !l.lineId && l.productId === p.ProductID && l.auto);
+          if (e2) { e2.itemId = id; e2.auto = false; return re(); }
         }
-        st.lines.push({ lineId: '', productId: p.ProductID, name: p.Name, tracking: p.TrackingType === 'QTY' ? 'QTY' : 'ITEM', qty: 1, itemId: id, serial: '', price: p.SellPrice || '' }); re();
+        const fst = !id && p.TrackingType !== 'QTY' ? fr.find(f => f.serial && !st.lines.some(l => l.itemId === f.itemId)) : null;
+        st.lines.push({ lineId: '', productId: p.ProductID, name: p.Name, tracking: p.TrackingType === 'QTY' ? 'QTY' : 'ITEM', qty: 1, itemId: id || (fst ? fst.itemId : ''), auto: !!fst, serial: '', price: p.SellPrice || '' }); re();
       }} />
       <Typography align="right" variant="h6" fontWeight={800}>Total: {inr(tot)}</Typography>
     </Stack>;
