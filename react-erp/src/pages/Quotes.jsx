@@ -6,6 +6,7 @@ import AddIcon from '@mui/icons-material/Add';
 import { api, S, inr, nf, rid, toast, work, isAdmin, dtm, LT, debounce, loadThumbs, qLoadJs, pickFile, shrinkImage, mob10 } from '../lib/core.js';
 import { CopyBar, Cp, PageHead, Skel, Loading, DataTable, Pager, Section, openDialog, promptBox, confirmBox, ProductPicker } from '../lib/ui.jsx';
 import { go } from '../lib/nav.js';
+import { canFolder, quoteDir, pickQuoteDir, quoteDirReady, saveQuoteFile } from '../lib/savefolder.js';
 import { qPhSet, qPhId, qPhImg, qPhDel, rupeesWords, PARTICO, qNm, QIC, QPCIMG, qDNV, qDNV2, qDGD, qDocCss, qHd, qBf, qFt, qScope, qDocHtml, qPrintHtml, qPdfTimed } from '../docs/quote.js';
 
 export const QST = ['Draft', 'Sent', 'Follow-up Required', 'Approved', 'Rejected', 'Expired', 'Converted'];
@@ -27,7 +28,7 @@ export default function Quotes() {
   const filter = s => { qfl.status = s; qfl.page = 1; setN(n => n + 1); load(); };
   const bc = s => s === 'Converted' ? '#7c3aed' : s === 'Approved' ? '#16a34a' : s === 'Rejected' || s === 'Expired' ? '#ef4444' : '#1f6feb';
   return <Box>
-    <PageHead title="Quotations"><Button variant="contained" startIcon={<AddIcon />} onClick={() => go('quote', { newq: 1 })}>New Quotation</Button>{a && <Button variant="outlined" onClick={qSettings}>Quotation settings</Button>}</PageHead>
+    <PageHead title="Quotations"><Button variant="contained" startIcon={<AddIcon />} onClick={() => go('quote', { newq: 1 })}>New Quotation</Button>{a && <Button variant="outlined" onClick={qSettings}>Quotation settings</Button>}<FolderBtn /></PageHead>
     {!d ? <Skel /> : <>
       <Box sx={{ display: 'grid', gap: 1.5, gridTemplateColumns: { xs: '1fr 1fr', md: 'repeat(4,1fr)' }, mb: 1.5 }}>
         {[['📄', 'Total Quotations', d.total, 'linear-gradient(135deg,#0a2a6b,#0b57d0)', ''], ['⏳', 'Pending', (d.counts.Draft || 0) + (d.counts.Sent || 0) + (d.counts['Follow-up Required'] || 0), 'linear-gradient(135deg,#7a5a00,#c99700)', ''], ['✅', 'Approved', (d.counts.Approved || 0) + (d.counts.Converted || 0), 'linear-gradient(135deg,#0f6b2c,#16a34a)', 'Approved'], ['💰', 'Sales Value', a ? inr((d.values.Approved || 0) + (d.values.Converted || 0)) : '', 'linear-gradient(135deg,#3b1d7a,#7c3aed)', '']].filter(t => t[3] !== undefined && (t[1] !== 'Sales Value' || a)).map(([ic, lab, v, bg, f]) => <Box key={lab} onClick={() => f && filter(f)} sx={{ p: 2, borderRadius: 3, color: '#fff', background: bg, textAlign: 'center', cursor: f ? 'pointer' : 'default', boxShadow: '0 4px 14px rgba(0,0,0,.15)' }}><Box sx={{ fontSize: 24 }}>{ic}</Box><Typography sx={{ fontWeight: 700, fontSize: 14, opacity: .95 }}>{lab}</Typography><Typography sx={{ fontWeight: 900, fontSize: 28, lineHeight: 1.2 }}>{v}</Typography></Box>)}
@@ -125,16 +126,32 @@ async function qEnsureSaved() { if (!QE.id) await qsave(); if (!QE.id) { toast('
 async function qDocData() { const q = await api('quote.get', { id: QE.id }); const ids = q.lines.map(qPhId).filter(x => x && !/^data:/.test(x)); try { await Promise.race([loadThumbs(ids), new Promise(r => setTimeout(r, 2500))]); } catch (e) { } q.forTick = QE.forTick || {}; return q; }
 const qlog = (event, detail) => api('quote.log', { id: QE.id, event, detail }, { rid: rid() }).catch(() => { });
 async function qDoc(kind, inv) { if (!await qEnsureSaved()) return; const fmt = QE.format, q = await qDocData(); qPrintHtml(qDocHtml(q, fmt, inv)); qlog(inv ? 'Invoice' : kind, fmt); }
-const qpdf = () => work(async () => {
+/* first PDF on a PC: choose the quotation folder once ("Hamna nahi" is remembered on that PC; the 📁 button on the Quotations page is always there) */
+async function qFolder() {
+  if (!canFolder()) return null;
+  const h = await quoteDir(); if (h) return quoteDirReady();
+  let no = 0; try { no = localStorage.getItem('ccQDirNo'); } catch (e) { } if (no) return null;
+  return new Promise(res => { let done = 0; const fin = x => { if (!done) { done = 1; res(x); } };
+    openDialog('📁 Quotation nu alag folder', close => <FolderHelp onPick={async () => { const d = await pickQuoteDir(); if (d) { fin(d); close(); } }} />, { maxWidth: 'xs', onClose: () => fin(null), actions: close => <Button color="inherit" onClick={() => { try { localStorage.setItem('ccQDirNo', '1'); } catch (e) { } close(); fin(null); }}>Hamna nahi</Button> }); });
+}
+const FolderHelp = ({ onPick }) => <Box><p style={{ margin: '0 0 8px' }}>Ek j vaar folder pasand karo. Pachhi badha quotation PDF jate e folder ma jase.</p>
+  <ol style={{ margin: '0 0 14px', paddingLeft: 20, lineHeight: 1.7 }}><li>Niche no button dabavo.</li><li>Desktop par <b>New folder</b> thi <b>QUOTATION</b> naam nu folder banavo.</li><li>E folder pasand kari <b>Select Folder</b> dabavo.</li><li>Chrome puchhe to <b>Allow</b> dabavo.</li></ol>
+  <Button fullWidth size="large" variant="contained" color="success" onClick={onPick}>📁 Folder pasand karo</Button></Box>;
+function FolderBtn() {
+  const [n, setN] = useState(''); useEffect(() => { quoteDir().then(h => setN(h ? h.name : '')); }, []);
+  if (!canFolder()) return null;
+  return <Button variant="outlined" color={n ? 'success' : 'warning'} onClick={() => openDialog('📁 Quotation nu alag folder', close => <>{n && <p style={{ margin: '0 0 8px' }}>Hamna nu folder: <b>{n}</b></p>}<FolderHelp onPick={async () => { const d = await pickQuoteDir(); if (d) { setN(d.name); close(); } }} /></>, { maxWidth: 'xs' })}>📁 {n ? 'Folder: ' + n : 'PDF folder set karo'}</Button>;
+}
+const qpdf = async () => { const dir = await qFolder(); return work(async () => {
   if (!await qEnsureSaved()) return;
   toast('PDF bani rahyu che, 2-3 second...');
   try {
-    const q = await qDocData(), file = await qPdfTimed(q), u = URL.createObjectURL(file), a = document.createElement('a'); a.href = u; a.download = file.name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 60000);
-    qlog('PDF', 'A4 file'); toast('PDF download thayu: ' + file.name);
+    const q = await qDocData(), file = await qPdfTimed(q), at = await saveQuoteFile(file, dir);
+    qlog('PDF', 'A4 file'); toast(at.folder ? '✅ "' + at.folder + '" folder ma save thayu: ' + at.name : 'PDF download thayu: ' + at.name);
   } catch (e) { toast('Choose "Save as PDF" in the print window'); return qDoc('PDF'); }
-});
+}); };
 /* WhatsApp: the FULL quotation (same design as PDF) goes as a PDF file */
-const qwa = () => work(async () => {
+const qwa = async () => { const dir = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) ? null : await qFolder(); return work(async () => {
   if (!await qEnsureSaved()) return;
   const q = await qDocData(), d = (q.mobile || '').replace(/\D/g, '').slice(-10);
   toast('PDF bani rahyu che, 2-3 second...');
@@ -150,11 +167,11 @@ const qwa = () => work(async () => {
     const mm = openDialog('WhatsApp par moklo', () => <><p style={{ margin: '0 0 10px' }}>Quotation ready che. Niche no button dabavo, pachi <b>WhatsApp</b> select karo.</p><Stack gap={1.2}><Button size="large" variant="contained" color="success" onClick={go2(file)}>📄 PDF moklo</Button>{file.jpg && <Button size="large" variant="outlined" onClick={go2(file.jpg)}>🖼 Photo (Image) moklo</Button>}</Stack></>, { sticky: true, maxWidth: 'xs' });
     return;
   }
-  if (file) { const u = URL.createObjectURL(file), a = document.createElement('a'); a.href = u; a.download = file.name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 60000); toast('PDF download thayu. WhatsApp ma 📎 thi attach karo, pachi Send'); }
+  if (file) { const at = await saveQuoteFile(file, dir); toast((at.folder ? 'PDF "' + at.folder + '" folder ma chhe' : 'PDF download thayu') + '. WhatsApp ma 📎 thi attach karo, pachi Send'); }
   else toast('WhatsApp khule che - Send daba');
   const url = `https://wa.me/${d.length === 10 ? '91' + d : ''}?text=${encodeURIComponent(msg)}`;
   setTimeout(() => { window.open(url, '_blank'); }, file ? 1500 : 400);
-});
+}); };
 function qPreload() {   /* load the PDF libraries quietly in the background, so the PDF button is fast */
   const a = () => window.html2canvas ? 0 : qLoadJs(['https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js', 'https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js']), b = () => window.jspdf && window.jspdf.jsPDF ? 0 : qLoadJs(['https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js', 'https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js']);
   Promise.resolve().then(a).then(b).catch(() => { });
