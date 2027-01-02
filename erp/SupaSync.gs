@@ -31,7 +31,7 @@ function Supa_run_(full, quick) {
   var list = full ? all : dirty.filter(function (n) { return all.indexOf(n) >= 0 && !(quick && SUPA_LATER[n]); });
   // taken off the list BEFORE reading, so a save that comes in the middle is marked again and not lost
   p.setProperty('SUPA_DIRTY', dirty.filter(function (n) { return list.indexOf(n) < 0 && all.indexOf(n) >= 0; }).join(','));
-  var bad = []; list.forEach(function (n) { try { res[n] = Supa_sheetSync_(n); } catch (e) { bad.push(n); res[n] = 'ERR ' + e.message; p.setProperty('SUPA_ERR', now_() + ' ' + n + ' ' + e.message); } });
+  var bad = []; list.forEach(function (n) { try { res[n] = Supa_sheetSync_(n); } catch (e) { if (!/PGRST205/.test(e.message)) bad.push(n); /* PGRST205 = this sheet has no table in the database: nothing to repeat */ res[n] = 'ERR ' + e.message; p.setProperty('SUPA_ERR', now_() + ' ' + n + ' ' + e.message); } });
   if (bad.length) Supa_mark_(bad);
   if (full) p.setProperty('SUPA_LASTFULL', String(Date.now()));
   p.setProperty('SUPA_LASTRUN', now_());
