@@ -2,7 +2,7 @@
 import React, { useEffect, useState } from 'react';
 import { Box, Button, Chip, Paper, Stack, Typography } from '@mui/material';
 import { api, inr, dtm } from '../lib/core.js';
-import { PageHead, Skel, DataTable, openDialog } from '../lib/ui.jsx';
+import { Cp, PageHead, Skel, DataTable, openDialog } from '../lib/ui.jsx';
 import { openOrder } from './Sales.jsx';
 
 /* 29 Dec: also POS "Credit / Udhar" bills and part-paid bills ("· BAKI 1500"); amount = the BAKI part when the note has it, else the bill total */
@@ -49,7 +49,7 @@ export default function Baki() {
     </Stack>
     <Typography variant="caption" sx={{ display: 'block', mb: 1 }}>Aadhi payment vala bill ma fakt BAKI rakam ganay chhe; bija bill ma pura bill no Total. Staff na bill ma kimmat na nakhi hoy to ₹0 dekhashe.</Typography>
     <DataTable rows={list} empty="Koi baki nathi 🎉" onRow={c => openCust(c)} cols={[
-      { h: 'Customer', k: c => <><b>{c.name}</b><br /><small>{c.mobile}</small></> },
+      { h: 'Customer', k: c => <><b>{c.name}</b><Cp t={c.name} what="Naam" /><br /><small>{c.mobile}</small><Cp t={c.mobile} what="Mobile" /></> },
       { h: 'Bill', k: c => c.orders.length },
       { h: 'Sauthi junu', k: c => <Chip size="small" color={c.old > 30 ? 'error' : c.old > 7 ? 'warning' : 'default'} label={c.old + ' divas'} /> },
       { h: 'Baki ₹', k: c => <b style={{ color: '#c2410c' }}>{inr(c.total)}</b> },

@@ -161,6 +161,24 @@ function BigPhoto({ small, get }) {
 export const openBigPhoto = (title, small, get) => openDialog(title || 'Photo', () => <BigPhoto small={small} get={get} />, { maxWidth: 'md', actions: close => <Button variant="contained" onClick={close}>Bandh karo</Button> });
 export const openProductPhoto = (id, name) => openBigPhoto(name, S.thumbs[id] || '', () => api('photo.hd', { ids: [id] }, { loader: false }).then(m => (m || {})[id] || ''));
 
+/* copy name / mobile / GST number (owner, 2 Jan 2027). Old phones without the clipboard permission use the textarea way */
+export async function copyText(t, what) {
+  t = String(t || '').trim(); if (!t) return;
+  let ok = false; try { await navigator.clipboard.writeText(t); ok = true; } catch (e) { }
+  if (!ok) { const a = document.createElement('textarea'); a.value = t; a.readOnly = true; a.style.cssText = 'position:fixed;top:0;left:0;opacity:0'; (document.querySelector('[role=dialog]') || document.body).appendChild(a); a.select(); a.setSelectionRange(0, t.length); try { ok = document.execCommand('copy'); } catch (e) { } a.remove(); }
+  toast(ok ? '✅ ' + (what || '') + ' copy thayu: ' + (t.length > 40 ? t.slice(0, 40) + '…' : t) : 'Copy na thayu. Lakhan dabavi rakhi ne copy karo', ok ? 'ok' : 'bad');
+}
+export const gstinOf = note => (String(note || '').match(/GSTIN:\s*(\d{2}[A-Z0-9]{13})\b/i) || [])[1] || '';
+/* small copy button next to a text; does not open the row under it */
+export const Cp = ({ t, what }) => !String(t || '').trim() ? null : <Box component="button" type="button" title={(what || '') + ' copy karo'} aria-label={(what || '') + ' copy karo'} onClick={e => { e.stopPropagation(); e.preventDefault(); copyText(t, what); }}
+  sx={{ border: 0, bgcolor: 'transparent', cursor: 'pointer', fontSize: 15, lineHeight: 1, minWidth: 30, minHeight: 28, p: .5, verticalAlign: 'middle', borderRadius: 1, '&:hover': { bgcolor: '#e2e8f0' } }}>📋</Box>;
+/* row of copy buttons: name, mobile, GST, address, all */
+export function CopyBar({ name, mobile, gst, address }) {
+  const L = [['Naam', name], ['Mobile', mobile], ['GST', gst], ['Address', address]].filter(x => String(x[1] || '').trim()); if (!L.length) return null;
+  return <Box sx={{ display: 'flex', gap: .8, flexWrap: 'wrap', my: 1 }}>{L.map(x => <Button key={x[0]} size="small" variant="outlined" onClick={() => copyText(x[1], x[0])}>📋 {x[0]}</Button>)}
+    {L.length > 1 && <Button size="small" variant="contained" onClick={() => copyText(L.map(x => x[0] + ': ' + String(x[1]).trim()).join('\n'), 'Badhu')}>📋 Badhu copy</Button>}</Box>;
+}
+
 /* zoom = product name: a click on the photo opens it big */
 export function Thumb({ id, size, zoom }) {
   const [u, setU] = useState(S.thumbs[id] || '');

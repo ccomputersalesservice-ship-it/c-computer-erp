@@ -1,8 +1,8 @@
 /* Onsite Visit: customer na ghare/dukan par su kaam karyu + customer ni sign (aangli thi) */
 import React, { useEffect, useRef, useState } from 'react';
 import { Box, Button, MenuItem, Paper, Stack, TextField, Typography, Chip } from '@mui/material';
-import { api, rid, toast, work, inr, esc, LOGO, pickFile, shrinkImage } from '../lib/core.js';
-import { openDialog, confirmBox, ProductPicker, openScanner } from '../lib/ui.jsx';
+import { api, rid, toast, work, inr, esc, LOGO, pickFile, shrinkImage, mob10 } from '../lib/core.js';
+import { CopyBar, Cp, openDialog, confirmBox, ProductPicker, openScanner } from '../lib/ui.jsx';
 import SerialBox from '../lib/SerialBox.jsx';
 import { docPdfWa, invoiceHtml } from '../docs/invoice.jsx';
 
@@ -66,7 +66,7 @@ function openAssign(staff, job, r) {
       {job && <Chip color="info" label={'Service job ' + job.sid} />}
       <TextField select label="Kone moklvo (staff) *" value={v.staff} onChange={e => set('staff', e.target.value)} fullWidth>{(staff || []).map(x => <MenuItem key={x} value={x}>{x}</MenuItem>)}</TextField>
       <TextField label="Customer naam *" value={v.customer} onChange={e => set('customer', e.target.value)} fullWidth />
-      <TextField label="Mobile *" value={v.mobile} onChange={e => set('mobile', e.target.value.replace(/\D/g, '').slice(-10))} fullWidth inputProps={{ inputMode: 'numeric' }} />
+      <TextField label="Mobile *" value={v.mobile} onChange={e => set('mobile', mob10(e.target.value))} fullWidth inputProps={{ inputMode: 'numeric' }} />
       <TextField label="Address / jagya" value={v.address} onChange={e => set('address', e.target.value)} fullWidth />
       <TextField label="📍 Location (jaruri nathi)" value={v.map} onChange={e => set('map', mapIn(e.target.value))} fullWidth helperText="Google Map ni link Paste karo, ke fakt jagya nu naam lakho (jem ke Katargam), ke khali rakho" InputProps={{ endAdornment: <Button size="small" variant="contained" sx={{ flexShrink: 0 }} onClick={async () => { try { const t = await navigator.clipboard.readText(); if (!t.trim()) return toast('Pehla location link copy karo', 'bad'); set('map', mapIn(t)); } catch (e) { toast('Box ma click kari Ctrl+V dabavo', 'bad'); } }}>📋 Paste</Button> }} />
       {isMap(v.map) && <Button size="small" variant="outlined" href={v.map} target="_blank" rel="noopener noreferrer" sx={{ alignSelf: 'flex-start' }}>📍 Location kholi ne juo</Button>}
@@ -174,7 +174,7 @@ function openDone(r, job) {
       {sid && <Chip color="info" label={'Service job ' + sid + ' · sign pachhi aa job pan Complete (Delivered) thashe'} sx={{ height: 'auto', py: .6, '& .MuiChip-label': { whiteSpace: 'normal' } }} />}
       {g !== 'off' && <Paper variant="outlined" sx={{ p: 1, borderRadius: 2, bgcolor: g === 'ok' ? '#f0fdf4' : '#fff7ed', display: 'flex', alignItems: 'center', gap: 1 }}><Typography sx={{ flex: 1, fontSize: 14, fontWeight: 700 }}>{g === 'ok' ? '📍 Location aavi gayu, Complete sathe office ma jashe' : g === 'wait' ? '📍 Location levay chhe… phone puchhe to Allow karo' : '📍 Location na malyu. Phone ma Location chalu kari Allow karo (vagar pan Complete thashe)'}</Typography>{g === 'no' && <Button size="small" onClick={ask}>Farithi</Button>}</Paper>}
       <TextField label="Customer naam *" value={v.customer} onChange={e => set('customer', e.target.value)} fullWidth />
-      <TextField label="Mobile *" value={v.mobile} onChange={e => set('mobile', e.target.value.replace(/\D/g, '').slice(0, 10))} fullWidth inputProps={{ inputMode: 'numeric' }} />
+      <TextField label="Mobile *" value={v.mobile} onChange={e => set('mobile', mob10(e.target.value))} fullWidth inputProps={{ inputMode: 'numeric' }} />
       <TextField label="Address / jagya" value={v.address} onChange={e => set('address', e.target.value)} fullWidth />
       <TextField label="Su problem hati" value={v.problem} onChange={e => set('problem', e.target.value)} fullWidth multiline minRows={2} />
       <TextField label="Customer ne tya su kaam karyu *" value={v.work} onChange={e => set('work', e.target.value)} fullWidth multiline minRows={3} />
@@ -202,12 +202,12 @@ function openDone(r, job) {
 function PendCard({ r, d }) {
   const m = mapOf(r), late = r.plan && r.plan < nowS().replace('T', ' ');
   return <Paper sx={{ p: 1.4, borderRadius: 3, borderLeft: '5px solid ' + (late ? '#dc2626' : '#f59e0b') }}>
-    <Stack direction="row" justifyContent="space-between" gap={1}><b>{r.customer}</b><Chip size="small" color="warning" label="⏳ Baki" /></Stack>
+    <Stack direction="row" justifyContent="space-between" gap={1}><span><b>{r.customer}</b><Cp t={r.customer} what="Naam" /></span><Chip size="small" color="warning" label="⏳ Baki" /></Stack>
     <Typography variant="body2" sx={{ mt: .3 }}>{r.problem}</Typography>
     {r.address && <Typography variant="body2" color="text.secondary">🏠 {r.address}</Typography>}
     <Typography variant="caption" color="text.secondary">👤 {r.staff}{r.plan ? ' · 🕒 ' + dt(r.plan) : ''}{r.jobSid ? ' · ' + r.jobSid : ''}{r.by ? ' · aapyu: ' + r.by + ', ' + dt(r.asgAt) : ''}</Typography>
     <Stack direction="row" gap={1} flexWrap="wrap" sx={{ mt: 1 }}>
-      <Button size="small" variant="outlined" href={'tel:' + r.mobile}>📞 {r.mobile}</Button>
+      <Button size="small" variant="outlined" href={'tel:' + r.mobile}>📞 {r.mobile}</Button><Cp t={r.mobile} what="Mobile" />
       {m && <Button size="small" variant="outlined" href={m} target="_blank" rel="noopener noreferrer">📍 Rasto kholo</Button>}
       <Button size="small" variant="contained" color="success" onClick={() => openDone(r)}>✍️ Kaam puru karo</Button>
       <Button size="small" variant="outlined" onClick={() => openPhotos(r)}>📷 Photo</Button>
@@ -225,6 +225,7 @@ function openView(r, office) {
     if (!o) return <Typography>Load thai rahyu chhe…</Typography>;
     return <Stack gap={1}>
       <Typography><b>{o.customer}</b> {o.mobile && '· ' + o.mobile} <Chip size="small" color="success" label="✅ Complete" /></Typography>
+      <CopyBar name={o.customer} mobile={o.mobile} address={o.address} />
       {o.address && <Typography variant="body2">🏠 {o.address}</Typography>}
       {o.lat && <Button size="small" variant="outlined" href={gpsUrl(o)} target="_blank" rel="noopener noreferrer" sx={{ alignSelf: 'flex-start' }}>📍 Staff e kya thi puru karyu (Map){o.acc ? ' · ±' + o.acc + ' m' : ''}</Button>}
       {!o.lat && <Typography variant="caption" color="text.secondary">📍 Location nathi aavyu</Typography>}
