@@ -4,10 +4,19 @@ import { openDialog } from '../lib/ui.jsx';
 import React from 'react';
 import qrgen from 'qrcode-generator';
 import HEAD from '../lib/billhead.js';
+import { splitNote, nameWarr } from '../lib/warr.js';
 const REVIEW_URL = 'https://ccomputersalesservice-ship-it.github.io/c-computer-erp/review/';
 const reviewQr = () => { const q = qrgen(0, 'M'); q.addData(REVIEW_URL); q.make(); return q.createSvgTag({ cellSize: 3, margin: 0, scalable: true }); };
 import { Button } from '@mui/material';
 export const DOCS = { prods: [] };
+/* product list is needed for the HSN number on the bill; loaded once, a bill is never stopped for it (max 6 seconds) */
+let hsnP = null, hsnAt = 0;
+export function loadHsn() {
+  if (hsnP && Date.now() - hsnAt < 10 * 60000) return hsnP;
+  hsnAt = Date.now();
+  const job = api('prod.all', {}, { loader: false }).then(r => { const x = (r && r.rows) || []; if (x.length) DOCS.prods = x; else hsnP = null; }, () => { hsnP = null; });
+  return (hsnP = Promise.race([job, new Promise(k => setTimeout(k, 6000))]));
+}
 /* A4 printable invoice (C COMPUTER design) — opens in a new tab, read-only from the order */
 export function invWords(n) {
   n = Math.round(+n || 0); if (!n) return 'Zero Rupees Only';
@@ -37,8 +46,8 @@ export function invoiceHtml(o, g, payOv) {
   const money = v => (Math.round((+v || 0) * 100) / 100).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const payM = (note.match(/Pay:\s*([^·]+)/i) || [])[1] || '', pay = (payOv != null && payOv !== '' ? String(payOv) : payM.trim()).toLowerCase();
   const disc = +((note.match(/Disc\s+([\d.]+)/i) || [])[1] || 0), gst = g === 0 || g === 1 ? !!g : /GST\s*18/i.test(note);
-  const lines = (o.lines || []).map(l => ({ d: l.name + (l.model && !String(l.name).includes(l.model) ? ' ' + l.model : ''), sn: l.serial || '', nt: l.note || '', hsn: invHsn(l.productId), q: +l.qty || 0, r: +l.unitPrice || 0 }));
-  const rows = lines.slice(), fill = Math.max(0, 15 - lines.length - lines.filter(l => l.nt || l.d.length > 44).length); for (let i = 0; i < fill; i++) rows.push(null);   /* empty lines; fit() below removes the ones that would push the bill to a 2nd page */
+  const lines = (o.lines || []).map(l => ({ d: l.name + (l.model && !String(l.name).includes(l.model) ? ' ' + l.model : ''), sn: l.serial || '', nt: splitNote(l.note).t, w: splitNote(l.note).w || nameWarr(l.name), hsn: invHsn(l.productId), q: +l.qty || 0, r: +l.unitPrice || 0 }));
+  const rows = lines.slice(), hs = gst || lines.some(l => l.hsn);   /* owner, 2 Jan 2027: only as many lines as items, no empty lines; HSN column only when there is an HSN (always on a GST bill) */
   const cust = o.customer || {}, dt = String(o.date || '').slice(0, 10).split('-').reverse().join('-');
   const pays = [['Cash', /cash/], ['UPI', /upi/]];
   const ic = { user: '<circle cx="12" cy="8" r="4.5"/><path d="M3 22c0-6 4-8.500 9-8.500s9 2.500 9 8.500z"/>', doc: '<path fill="none" stroke="#fff" stroke-width="2" d="M5 2h10l4 4v16H5zM8 9h8M8 13h8M8 17h5"/>', gear: '<path d="M12 7.500a4.500 4.500 0 1 0 0 9 4.500 4.500 0 0 0 0-9zm0 6.500a2 2 0 1 1 0-4 2 2 0 0 1 0 4z"/><path fill="none" stroke="#fff" stroke-width="3" d="M12 1.500v4M12 18.500v4M1.500 12h4M18.500 12h4M4.600 4.600l2.800 2.800M16.600 16.600l2.800 2.800M4.600 19.400l2.800-2.800M16.600 7.400l2.800-2.800"/>' };
@@ -84,8 +93,8 @@ body{margin:0;font-family:"Segoe UI","Open Sans",Arial,Helvetica,sans-serif;colo
   <div class="bx"><h3>${svg('user', 20)}Bill To</h3><table><tr><td>Name</td><td>:</td><td contenteditable>${e(cust.name)}</td></tr><tr><td>Mobile</td><td>:</td><td contenteditable>${e(cust.mobile)}</td></tr><tr><td>Address</td><td>:</td><td contenteditable>${e(cust.address)}</td></tr><tr class="go"${gst ? '' : ' style="display:none"'}><td>GSTIN</td><td>:</td><td contenteditable>${e((note.match(/GSTIN:\s*([0-9A-Z]{15})/) || [])[1] || '')}</td></tr></table></div>
   <div class="bx"><h3>${svg('doc', 20)}Invoice Details</h3><table><tr><td>Payment</td><td>:</td><td class="pm">${pays.map(p => `<span class="ck"><i>${p[1].test(pay) ? '✔' : ''}</i>${p[0]}</span>`).join('')}${o.due ? '<b style="color:#b91c1c">DUE</b>' : ''}${/hdfc|idbi/.test(pay) ? `<small> (${e(payM.trim())})</small>` : ''}</td></tr><tr><td>Warranty</td><td>:</td><td contenteditable>${o.warr ? '<b style="color:#15803d">IN WARRANTY</b>' : 'As Per Item'}</td></tr><tr><td>Ref. No.</td><td>:</td><td contenteditable></td></tr><tr><td>Terms</td><td>:</td><td contenteditable>E &amp; O.E</td></tr></table></div>
  </div>
- <div class="itw"><table class="it"><thead><tr><th style="width:42px">Sl.<br>No.</th><th>Description of Goods &amp; Serial No.</th><th style="width:74px">HSN/<br>SAC</th><th class="gx" style="width:48px${gst ? '' : ';display:none'}">GST<br>Rate</th><th style="width:66px">Warranty<br>(Yr)</th><th style="width:54px">Qty</th><th style="width:86px">Rate (₹)</th><th style="width:92px">Amount (₹)</th></tr></thead><tbody>
- ${rows.map((l, i) => l ? `<tr><td class="c"><b>${i + 1}</b></td><td contenteditable><b>${e(l.d)}</b>${l.sn ? `<br><small>S/N: ${e(l.sn)}</small>` : ''}${l.nt ? `<br><small>${e(l.nt)}</small>` : ''}</td><td class="c" contenteditable>${e(l.hsn)}</td><td class="c gx"${gst ? '' : ' style="display:none"'}>18 %</td><td class="c" contenteditable></td><td class="c">${l.q} Nos</td><td class="n">${money(l.r)}</td><td class="n">${money(l.q * l.r)}</td></tr>` : `<tr class="fl"><td></td><td></td><td></td><td class="gx"${gst ? '' : ' style="display:none"'}></td><td></td><td></td><td></td><td></td></tr>`).join('')}
+ <div class="itw"><table class="it"><thead><tr><th style="width:42px">Sl.<br>No.</th><th>Description of Goods &amp; Serial No.</th><th class="hs" style="width:74px${hs ? '' : ';display:none'}">HSN/<br>SAC</th><th class="gx" style="width:48px${gst ? '' : ';display:none'}">GST<br>Rate</th><th style="width:66px">Warranty</th><th style="width:54px">Qty</th><th style="width:86px">Rate (₹)</th><th style="width:92px">Amount (₹)</th></tr></thead><tbody>
+ ${rows.map((l, i) => l ? `<tr><td class="c"><b>${i + 1}</b></td><td contenteditable><b>${e(l.d)}</b>${l.sn ? `<br><small>S/N: ${e(l.sn)}</small>` : ''}${l.nt ? `<br><small>${e(l.nt)}</small>` : ''}</td><td class="c hs"${hs ? '' : ' style="display:none"'} contenteditable>${e(l.hsn)}</td><td class="c gx"${gst ? '' : ' style="display:none"'}>18 %</td><td class="c" style="white-space:nowrap;padding:1px 4px" contenteditable>${e(l.w)}</td><td class="c">${l.q} Nos</td><td class="n">${money(l.r)}</td><td class="n">${money(l.q * l.r)}</td></tr>` : `<tr class="fl"><td></td><td></td><td></td><td class="gx"${gst ? '' : ' style="display:none"'}></td><td></td><td></td><td></td><td></td></tr>`).join('')}
  </tbody></table></div>
  <div class="bt">
   <div class="bl"><div class="aw"><i>₹</i><div><b>Amount in Words :</b><br>INR <span id="aw"></span></div></div>${o.warr ? '<div style="margin-top:8px;border:2.5px solid #15803d;border-radius:9px;color:#15803d;text-align:center;font-weight:800;font-size:19px;padding:5px;letter-spacing:1px">✔ IN WARRANTY - NO CHARGE</div>' : ''}</div>
@@ -173,9 +182,10 @@ export async function driveBill(o, html) {
   } catch (e) { delete DRV_DONE[o && o.orderId]; }
 }
 export async function printInvoice(o) {
-  const a = await askGst(true); if (!a) return;
+  loadHsn(); const a = await askGst(true); if (!a) return;
   const w = a.win;
   if (!w) return toast('Popup block thayu — browser ma popups allow karo', 'bad');
+  await loadHsn();
   w.document.open(); w.document.write(invoiceHtml(o, a.g, a.pay)); w.document.close();
   driveBill(o, invoiceHtml(o, a.g, a.pay)); markBill(o.orderId, 'print');
 }
