@@ -157,7 +157,7 @@ function SalesList() {
     <DraftBar kind="sale" what="bill" route="sales" />
     {r && !r.rows.length && !f.status && <BrecHits q={f.q} />}
     {!r ? <Skel /> : <><DataTable rows={r.rows} empty="No orders found" onRow={o => openOrder(o.orderId)} cols={[
-      { h: '', k: o => <Thumb id={o.productIds[0]} zoom={o.first || 'Photo'} /> }, { h: 'Order ID', k: o => <><b>{o.orderId}</b><br /><small>{dtm(o.date, o.at)}</small></> },
+      { h: '', k: o => <OrderPic o={o} /> }, { h: 'Order ID', k: o => <><b>{o.orderId}</b><br /><small>{dtm(o.date, o.at)}</small></> },
       { h: LT('customers'), k: o => <>{o.customer}<Cp t={o.customer} what="Naam" /><br /><small>{o.mobile}</small><Cp t={o.mobile} what="Mobile" />{gstinOf(o.note) && <><br /><small>GST: {gstinOf(o.note)}</small><Cp t={gstinOf(o.note)} what="GST" /></>}</> }, { h: LT('products'), k: o => <>{o.first}{o.items > 1 && <Chip size="small" clickable label={'+' + (o.items - 1) + ' badha jovo'} onClick={e => allNames(e, o)} sx={{ ml: .8, fontWeight: 700 }} />}</> },
       { h: 'Payment', k: o => { const m = String(o.note || '').match(/Pay:\s*([^·|]+)/i), v = m ? m[1].trim() : ''; const chip = v ? <Chip size="small" color={/baki/i.test(v) ? 'warning' : 'success'} label={v} /> : <span style={{ color: '#aaa' }}>—</span>;
         return (isAdmin() || isAcct()) && o.status !== 'Deleted' ? <Box onClick={e => { e.stopPropagation(); payChange(o, v, refresh); }} sx={{ cursor: 'pointer', display: 'inline-block' }} title="Payment badlo">{chip} <small style={{ color: '#7c3aed' }}>✎</small></Box> : chip; } },
@@ -571,6 +571,25 @@ export async function editBill(o, done, add) {
       toast('Bill badli gayu' + sm, sm ? 'bad' : 'ok'); m.close(); done && done();
     })}>Save bill</Button></> });
 }
+
+/* Sales list photo (owner, 2 Jan 2027): one product = its photo; a set = up to 4 photos in one square + how many more. Click = all items of the bill with photos */
+function OrderPic({ o }) {
+  const ids = [...new Set((o.productIds || []).filter(Boolean))], more = (o.items || 0) - Math.min(4, ids.length);
+  if (ids.length < 2) return <Thumb id={ids[0]} zoom={o.first || 'Photo'} />;
+  const two = ids.length === 2, S0 = 72, t = (S0 - 3) / 2;
+  return <Box title="Badhi vastu na photo jova dabavo" onClick={e => { e.stopPropagation(); setPics(o); }} sx={{ position: 'relative', width: S0, height: two ? t : S0, display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '3px', cursor: 'zoom-in', borderRadius: 1.5, overflow: 'hidden', flex: 'none', '& > .MuiBox-root': { borderRadius: 0 } }}>
+    {ids.slice(0, 4).map(id => <Thumb key={id} id={id} size={t} />)}
+    {more > 0 && <span style={{ position: 'absolute', right: 0, bottom: 0, background: '#0b2a66', color: '#fff', fontWeight: 800, fontSize: 12, lineHeight: 1, padding: '4px 6px', borderRadius: '8px 0 8px 0' }}>+{more}</span>}
+  </Box>;
+}
+function SetBody({ id }) {
+  const [o, setO] = useState(null), [err, setErr] = useState('');
+  useEffect(() => { let on = true; api('ord.get', { id }, { loader: false }).then(x => { if (on) setO(x); }, e => { if (on) setErr(e.message); }); return () => { on = false; }; }, []);
+  if (err) return <Alert severity="error">{err}</Alert>; if (!o) return <Skel />;
+  return <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(140px, 1fr))', gap: 1.5 }}>{(o.lines || []).map(l => <Paper key={l.lineId} variant="outlined" sx={{ p: 1, textAlign: 'center' }}>
+    <Box sx={{ display: 'grid', placeItems: 'center' }}><Thumb id={l.productId} size={120} zoom={l.name || 'Photo'} /></Box><b style={{ fontSize: 13 }}>{l.name}</b>{l.serial && <><br /><small>{l.serial}</small></>}{+l.qty > 1 && <><br /><small>{l.qty} nang</small></>}</Paper>)}</Box>;
+}
+const setPics = o => openDialog('🖼 ' + o.orderId + ' · ' + (o.customer || ''), () => <SetBody id={o.orderId} />, { maxWidth: 'md', actions: close => <><Button color="inherit" onClick={close}>Bandh karo</Button><Button variant="contained" onClick={() => { close(); openOrder(o.orderId); }}>Order kholo</Button></> });
 
 /* work note per bill line (what was done): stored in its own small sheet, printed on the invoice */
 async function addNotes(o) { const h = loadHsn(); try { const m = await api('ord.notes', { id: o.orderId }, { loader: false }); (o.lines || []).forEach(l => { l.note = (m && m[l.lineId]) || ''; }); } catch (e) { } await h; return o; }

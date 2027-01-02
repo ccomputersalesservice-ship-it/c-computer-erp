@@ -148,7 +148,7 @@ export async function ordListDb(p) {
     total: rows.length, page, size,
     rows: rows.slice((page - 1) * size, page * size).map(o => {
       const c = cust[o.customerid] || {}, ls = lines[o.orderid] || [], f = ls[0] ? prod[ls[0].productid] : null;
-      return { orderId: o.orderid, date: o.orderdate, at: o.createdat || o.updatedat || '', status: o.status, total: nn(o.total), pricePending: nn(o.total) === 0 && o.status !== 'Cancelled', staff: o.staffname, note: o.note || '', customer: c.name || '', mobile: c.mobile || '', items: ls.length, first: f ? f.name : '', productIds: ls.slice(0, 3).map(l => l.productid) };
+      return { orderId: o.orderid, date: o.orderdate, at: o.createdat || o.updatedat || '', status: o.status, total: nn(o.total), pricePending: nn(o.total) === 0 && o.status !== 'Cancelled', staff: o.staffname, note: o.note || '', customer: c.name || '', mobile: c.mobile || '', items: ls.length, first: f ? f.name : '', productIds: [...new Set(ls.map(l => l.productid).filter(Boolean))].slice(0, 4) };
     })
   };
 }
