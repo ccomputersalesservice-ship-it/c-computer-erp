@@ -208,13 +208,6 @@ function NewRec({ st }) {
     <Alert severity="info"><b>{kindName(st.kind)}</b> &nbsp; <Button size="small" onClick={() => { st.kind = ''; re(); }}>badlo</Button></Alert>
     <Stack direction={{ xs: 'column', sm: 'row' }} gap={1.5}><TextField fullWidth label="Customer nu naam *" value={st.cn} onChange={e => H('cn', e.target.value)} autoComplete="off" /><TextField fullWidth label="Mobile" inputProps={{ inputMode: 'numeric', maxLength: 16 }} value={st.cm} onChange={e => H('cm', mob10(e.target.value))} autoComplete="off" /></Stack>
     <Stack direction={{ xs: 'column', sm: 'row' }} gap={1.5}><Autocomplete fullWidth freeSolo autoHighlight options={brTitles()} inputValue={st.ti || ''} onInputChange={(e, x) => H('ti', x)} onBlur={() => brRemember(st.ti)} renderInput={p => <TextField {...p} label="Brand / Title (example: Dell, i5 PC)" />} /><TextField fullWidth label="Note" value={st.no} onChange={e => H('no', e.target.value)} /></Stack>
-    {st.kind !== 'OTHER' && <Box sx={{ p: 1.5, borderRadius: 2, border: '2px solid ' + (st.ch ? '#16a34a' : '#dc2626'), bgcolor: st.ch ? '#f0fdf4' : '#fef2f2' }}>
-      <Stack direction="row" gap={1.5} alignItems="center" flexWrap="wrap">
-        {st.ch ? <img src={st.cht} alt="" style={{ width: 64, height: 64, objectFit: 'cover', borderRadius: 8 }} /> : null}
-        <Box sx={{ flex: 1, minWidth: 180 }}><Typography fontWeight={800}>📄 Amaru Challan no photo * {isAdmin() ? '(Admin ne jaruri nathi)' : '(jaruri)'}</Typography><Typography variant="caption">{st.ch ? 'Challan photo add thayo ✅' : (isAdmin() ? 'Admin: challan vagar pan Save thay.' : 'Challan photo vagar Save nahi thay.')}</Typography></Box>
-        <Button variant="contained" color={st.ch ? 'success' : 'error'} startIcon={<CameraAltIcon />} onClick={async () => { const f = await pickFile(true); if (!f) return; await work(async () => { const [d, t] = await shrinkPair(f, 1800, 0.85, 240, 0.7); st.ch = d; st.cht = t; }); re(); }}>{st.ch ? 'Photo badlo' : 'Challan photo pado'}</Button>
-      </Stack>
-    </Box>}
     {st.parts.length ? st.parts.map(p => <PartRow key={p.id} p={p} re={re} />) : <Alert severity="info">Neeche "Photo thi part umero" (serial na hoy to) ke "+ Part umero" dabavo.</Alert>}
     {st.kind === 'LAPTOP' && <Box><Typography variant="caption" fontWeight={700}>Laptop na part (badlelo hoy to dabavo):</Typography>
       <Stack direction="row" gap={.75} flexWrap="wrap" sx={{ mt: .5 }}>{BR_LAPP.map(n => <Chip key={n} label={'+ ' + n} variant="outlined" onClick={() => { st.parts.push({ id: ++UID, part: n, bk: 'oth', ph: '', brand: '', spec: '', serial: '', dataUrl: '', thumb: '', skip: false }); re(); }} />)}</Stack></Box>}
@@ -228,11 +221,10 @@ function brNew(st0) {
     maxWidth: 'lg', sticky: true, actions: close => <Button variant="contained" onClick={() => {
       if (!st.kind) return toast('First choose what you sold above (Complete Set / CPU Only / Other Part ...).', 'bad');
       if (String(st.cn || '').trim().length < 2) return toast('Customer nu naam lakho.', 'bad');
-      if (!st.ch && st.kind !== 'OTHER' && !isAdmin()) return toast('Amaru Challan no photo jaruri chhe. Pehla challan no photo pado.', 'bad');
       const parts = st.parts.filter(x => !x.skip);
       if (!parts.length) return toast('Ek part to joiye. "+ Part umero" dabavi ne part nu naam lakho (example: Zebronics Cabinet), pachi serial ke photo nakho.', 'bad');
       if (!parts.some(x => String(x.serial || '').trim() || x.dataUrl)) return toast('Kam se kam ek part ma serial number ke photo nakho.', 'bad');
-      const payload = { kind: st.kind, title: st.ti, note: st.no, customer: { name: st.cn, mobile: st.cm }, parts: parts.concat(st.ch ? [{ part: 'Challan', brand: '', spec: '', serial: '', dataUrl: st.ch, thumb: st.cht }] : []).map(x => ({ part: x.part, brand: x.brand, spec: x.spec, serial: x.serial, dataUrl: x.dataUrl || undefined, thumbUrl: x.dataUrl ? x.thumb : undefined })) };
+      const payload = { kind: st.kind, title: st.ti, note: st.no, customer: { name: st.cn, mobile: st.cm }, parts: parts.map(x => ({ part: x.part, brand: x.brand, spec: x.spec, serial: x.serial, dataUrl: x.dataUrl || undefined, thumbUrl: x.dataUrl ? x.thumb : undefined })) };
       lastSt = st; close(); brBgSave(payload, rid());
     }}>Save</Button>
   });
@@ -251,6 +243,8 @@ export async function openBrec(id) {
   const wait = openDialog(id, () => <Loading />, { maxWidth: 'lg' });
   let b; try { b = await api('brec.get', { id }); } catch (e) { wait.close(); return toast(e.message, 'bad'); }
   wait.close();
+  /* 2 Jan 2027 (owner): the challan photo is not shown in the Build Record. Old ones stay safe in the sheet and Drive, only hidden here */
+  const noChal = x => x.part !== 'Challan'; b = { ...b, parts: (b.parts || []).filter(noChal), history: (b.history || []).filter(noChal) };
   const pp = {}; try { const pr = await api('part.pending', {}, { loader: false, fresh: true }); (pr.rows || []).filter(x => x.target === 'BREC' && x.targetId === b.recId).forEach(x => { pp[String(x.serial || '').toUpperCase().replace(/\s+/g, '')] = x; }); } catch (e) { }
   const ppOf = x => pp[String(x.serial || '').toUpperCase().replace(/\s+/g, '')], ppN = (b.parts || []).filter(x => x.status !== 'Replaced' && ppOf(x)).length;
   const sp = x => x.part === 'Monitor' && /^[\d.]+$/.test(x.spec) ? x.spec + ' inch' : x.spec;
