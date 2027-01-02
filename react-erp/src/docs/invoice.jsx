@@ -95,7 +95,7 @@ body{margin:0;font-family:"Segoe UI","Open Sans",Arial,Helvetica,sans-serif;colo
  </div>
  <div class="tc"><div class="l"><h3>${svg('gear', 20)}Terms &amp; Conditions / Service &amp; Warranty Details :</h3><ol id="tcl" contenteditable></ol></div><div class="q"><div class="s">${reviewQr()}</div><div class="x">Scan &amp; Review<br>on Google<br><span>★★★★★</span></div></div></div>
  <div class="sg"><div class="z" style="position:relative">${/^data:image\/[a-z]+;base64,[A-Za-z0-9+/=]+$/.test(o.sign || '') ? `<img src="${o.sign}" alt="" style="position:absolute;left:50%;bottom:100%;transform:translateX(-50%);height:48px;max-width:100%;mix-blend-mode:multiply">` : ''}Receiver's Signature${o.signAt ? `<br><small style="font-weight:600">${e(o.signAt)}</small>` : ''}</div><div class="m">E. &amp; O. E.</div><div class="z">For C COMPUTER<br>Authorised Signature</div></div>
- <div class="ft"><span>SUBJECT TO SURAT JURISDICTION</span><i></i><span>THIS INVOICE IS COMPUTER GENERATED</span>${lines.length <= 15 ? '<i class="p1"></i><span class="p1">Page 1 of 1</span>' : ''}</div>
+ <div class="ft"><span>SUBJECT TO SURAT JURISDICTION</span><i></i><span>THIS INVOICE IS COMPUTER GENERATED</span></div>
 </div>
 <script>
 var SUB=${lines.reduce((a, l) => a + l.q * l.r, 0)},DIS=${disc},GST=${gst ? 1 : 0};
