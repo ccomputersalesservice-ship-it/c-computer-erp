@@ -150,11 +150,24 @@ export const Sub = ({ children }) => children ? <><br /><Typography component="s
 export const SortBy = ({ v, on }) => <Stack direction="row" gap={1} alignItems="center">{[['date', '📅 Bill date pramane'], ['', '🆕 Navi entry upar']].map(x => <Chip key={x[1]} clickable label={x[1]} color={(v || '') === x[0] ? 'primary' : 'default'} onClick={() => on(x[0])} sx={{ fontWeight: 700 }} />)}</Stack>;
 
 /* ---------- product photo thumb (loads after the list shows) ---------- */
-export function Thumb({ id, size }) {
+/* big photo in a popup: the small copy shows at once, then the clear one. get() returns the clear photo (owner, 2 Jan 2027) */
+function BigPhoto({ small, get }) {
+  const [u, setU] = useState(''), [st, setSt] = useState(1);
+  useEffect(() => { let on = true; Promise.resolve().then(get).then(x => { if (!on) return; if (x) setU(x); setSt(x ? 0 : 2); }, () => { if (on) setSt(2); }); return () => { on = false; }; }, []);
+  return <Box sx={{ textAlign: 'center' }}>{(u || small) && <img src={u || small} alt="" style={{ maxWidth: '100%', maxHeight: '75vh', minWidth: u ? 0 : 'min(300px, 80%)', objectFit: 'contain', borderRadius: 8 }} />}
+    {st === 1 && <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}><CircularProgress size={16} sx={{ mr: 1, verticalAlign: 'middle' }} />Saaf photo khule chhe…</Typography>}
+    {st === 2 && <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>{small ? 'Moti photo na khuli, nani batavi chhe.' : 'Photo na khuli.'}</Typography>}</Box>;
+}
+export const openBigPhoto = (title, small, get) => openDialog(title || 'Photo', () => <BigPhoto small={small} get={get} />, { maxWidth: 'md', actions: close => <Button variant="contained" onClick={close}>Bandh karo</Button> });
+export const openProductPhoto = (id, name) => openBigPhoto(name, S.thumbs[id] || '', () => api('photo.hd', { ids: [id] }, { loader: false }).then(m => (m || {})[id] || ''));
+
+/* zoom = product name: a click on the photo opens it big */
+export function Thumb({ id, size, zoom }) {
   const [u, setU] = useState(S.thumbs[id] || '');
   useEffect(() => { let on = true; if (!id) return; if (S.thumbs[id] !== undefined) { setU(S.thumbs[id]); return; } loadThumbs([id]).then(t => { if (on) setU(t[id] || ''); }); return () => { on = false; }; }, [id]);
   const sz = size || 44, [hr, hu] = useHd(id, u);
-  return <Box ref={hr} sx={{ width: sz, height: sz, borderRadius: 1.5, overflow: 'hidden', bgcolor: '#f1f5f9', display: 'grid', placeItems: 'center', flex: 'none' }}>
+  const z = zoom && u;
+  return <Box ref={hr} title={z ? 'Moti photo jova dabavo' : undefined} onClick={z ? e => { e.stopPropagation(); openProductPhoto(id, zoom); } : undefined} sx={{ width: sz, height: sz, borderRadius: 1.5, overflow: 'hidden', bgcolor: '#f1f5f9', display: 'grid', placeItems: 'center', flex: 'none', cursor: z ? 'zoom-in' : undefined }}>
     {u ? <img src={hu} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : <ImageIcon sx={{ color: '#94a3b8' }} />}
   </Box>;
 }

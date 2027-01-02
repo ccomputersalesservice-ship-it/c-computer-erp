@@ -1,3 +1,4 @@
+import { PartPic } from './PartFit.jsx';
 import React, { useEffect, useState } from 'react';
 import { Box, Button, MenuItem, Stack, TextField, Typography, Tab, Tabs, Chip, Paper, Checkbox, FormControlLabel, Link } from '@mui/material';
 import AddIcon from '@mui/icons-material/Add';
@@ -181,7 +182,7 @@ function JobView({ j, v, adm, due }) {
       {v.status === 'Delivered' && <TextField label="Kone aapyu (Delivered to)" value={v.dto} onChange={e => set('dto', e.target.value)} />}
     </Stack></Paper>
     {parts && parts.length > 0 && <Box><Typography variant="h6" fontWeight={800} sx={{ mb: .5 }}>🔧 Part lagavya</Typography>
-      {parts.map(x => <Box key={x.id} sx={{ py: .8, borderTop: '1px solid #eee' }}><b>{x.product}</b>{x.status !== 'Done' && <Chip size="small" color="error" label={x.status} sx={{ ml: 1 }} />}<br /><Typography variant="caption">Serial: {x.serial || 'pending'} · {x.until ? 'warranty ' + x.until : 'warranty nathi'} · {x.staff} · {String(x.date || '').slice(0, 16).replace('T', ' ')}</Typography></Box>)}</Box>}
+      {parts.map(x => <Box key={x.id} sx={{ py: .8, borderTop: '1px solid #eee', overflow: 'hidden' }}><PartPic p={x} /><b>{x.product}</b>{x.status !== 'Done' && <Chip size="small" color="error" label={x.status} sx={{ ml: 1 }} />}<br /><Typography variant="caption">Serial: {x.serial || 'pending'} · {x.until ? 'warranty ' + x.until : 'warranty nathi'} · {x.staff} · {String(x.date || '').slice(0, 16).replace('T', ' ')}</Typography></Box>)}</Box>}
     <Typography variant="h6" fontWeight={800}>History</Typography>
     {log.length ? log.map((l, i) => <Box key={i} sx={{ borderLeft: '3px solid #cbd5e1', px: 1.2, py: .3 }}><small>{l.t || ''} · {l.by || ''}</small><br /><SvPill s={l.s} />{l.w && <><br />{l.w}</>}{l.say && <><br /><i>{l.say}</i></>}{l.pk && <><br />Pickup: {l.pk}</>}{adm && l.est ? <><br />Estimate: {inr(l.est)}</> : null}{adm && l.bill ? <><br />Bill: {inr(l.bill)}</> : null}{adm && l.pay ? <><br />Paid: {inr(l.pay)}{l.mode ? ' (' + l.mode + ')' : ''}</> : null}{l.dto && <><br />Delivered to: {l.dto}</>}</Box>) : <small>No history</small>}
   </Stack>;

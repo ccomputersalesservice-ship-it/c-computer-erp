@@ -54,7 +54,15 @@ function pfAttach_(ctx, it, prod, t, p) {
 }
 function pfRow_(f) {
   return { id: f.FitID, date: String(f.CreatedAt || '').slice(0, 16), serial: f.Serial, product: f.ProductName, target: f.Target, targetId: f.TargetID, cust: f.CustName, mobile: f.CustMobile,
-    months: f.WarrantyMonths, until: f.WarrantyUntil, status: f.Status, staff: f.Staff, orderId: f.RefID, note: f.Note };
+    months: f.WarrantyMonths, until: f.WarrantyUntil, status: f.Status, staff: f.Staff, orderId: f.RefID, note: f.Note, pid: f.ProductID || '', ph: !!f.FileID };
+}
+// the photo taken while fitting the part (read only); staff can open only their own
+function Part_photo_(ctx, p) {
+  var f = idx_('PARTFIT', 'FitID')[str_(p.id)];
+  must_(f && f.FileID, 'Photo nathi.');
+  must_(ctx.role === 'ADMIN' || ctx.role === 'ACCOUNTS' || f.Staff === ctx.name, 'Aa part bija staff no che.');
+  var b = DriveApp.getFileById(f.FileID).getBlob();
+  return 'data:' + b.getContentType() + ';base64,' + Utilities.base64Encode(b.getBytes());
 }
 function Part_fit_(ctx, p) {
   var t = pfTarget_(p), code = str_(p.code), months = p.months === undefined || p.months === '' ? 12 : num_(p.months);
