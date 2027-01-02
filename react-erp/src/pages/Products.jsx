@@ -9,7 +9,7 @@ import ImageIcon from '@mui/icons-material/ImageOutlined';
 import PrintIcon from '@mui/icons-material/PrintOutlined';
 import CloseIcon from '@mui/icons-material/Close';
 import { api, S, inr, nf, isAdmin, LI, LT, rid, toast, work, debounce, shrinkImage, pickFile, swrListeners, trkByCat } from '../lib/core.js';
-import { PageHead, Skel, Pager, Thumb, openDialog, confirmBox, ProductPicker, Note, Loading, Empty } from '../lib/ui.jsx';
+import { thumbAdd, PageHead, Skel, Pager, Thumb, openDialog, confirmBox, ProductPicker, Note, Loading, Empty } from '../lib/ui.jsx';
 import { go } from '../lib/nav.js';
 import { openProdHistory } from './ProdHistory.jsx';
 
@@ -147,6 +147,10 @@ export async function uploadPhoto(pid, file, replaceId) {
   const r = await api('photo.upload', { productId: pid, dataUrl: full, thumbUrl: thumb, replaceId: replaceId || undefined }, { rid: rid() });
   toast(r.duplicate ? 'This photo is already saved' : 'Photo saved', 'ok'); S.thumbs[pid] = undefined; return r;
 }
+thumbAdd.fn = (pid, name) => {
+  const go = (cam, close) => async () => { const f = await pickFile(cam); if (!f) return; close(); await work(async () => { await uploadPhoto(pid, f); window.dispatchEvent(new CustomEvent('ccthumb', { detail: pid })); }); };
+  openDialog('📷 ' + name, () => <Typography>Aa product no photo ERP ma nathi. Ek vaar nakho, pachhi badhi jagya e dekhase.</Typography>, { maxWidth: 'xs', actions: close => <><Button variant="contained" startIcon={<CameraAltIcon />} onClick={go(true, close)}>Photo pado</Button><Button variant="outlined" startIcon={<ImageIcon />} onClick={go(false, close)}>Gallery / PC mathi</Button></> });
+};
 function BigPhoto({ photoId }) {
   const [u, setU] = useState(null), [err, setErr] = useState('');
   useEffect(() => { api('photo.full', { photoId }).then(setU, e => setErr(e.message)); }, [photoId]);

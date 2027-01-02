@@ -79,6 +79,7 @@ function Auth_login_(ctx, p) {
       audit_({ uid: u.UserID, name: u.Name }, '2FA_ENABLED', 'USER', u.UserID, '');
     }
   }
+  must_(inHours_({ uid: u.UserID, role: u.Role }), offMsg_(u.UserID));
   cache.remove(dk);
   u.FailCount = 0; u.LockUntil = ''; u.LastLogin = now_();
   loginWrite_(3000, function () { save_('USERS', u); audit_({ uid: u.UserID, name: u.Name }, 'LOGIN', 'USER', u.UserID, ''); });   // if another job is busy, skip the log line instead of making the user wait

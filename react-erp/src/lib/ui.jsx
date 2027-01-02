@@ -179,14 +179,16 @@ export function CopyBar({ name, mobile, gst, address }) {
     {L.length > 1 && <Button size="small" variant="contained" onClick={() => copyText(L.map(x => x[0] + ': ' + String(x[1]).trim()).join('\n'), 'Badhu')}>📋 Badhu copy</Button>}</Box>;
 }
 
-/* zoom = product name: a click on the photo opens it big */
+/* zoom = product name: a click on the photo opens it big; no photo yet: a click adds one on the spot (owner, 2 Jan 2027) */
+export const thumbAdd = { fn: null };   /* set by pages/Products.jsx */
 export function Thumb({ id, size, zoom }) {
-  const [u, setU] = useState(S.thumbs[id] || '');
+  const [u, setU] = useState(S.thumbs[id] === undefined ? null : S.thumbs[id]);
   useEffect(() => { let on = true; if (!id) return; if (S.thumbs[id] !== undefined) { setU(S.thumbs[id]); return; } loadThumbs([id]).then(t => { if (on) setU(t[id] || ''); }); return () => { on = false; }; }, [id]);
-  const sz = size || 44, [hr, hu] = useHd(id, u);
-  const z = zoom && u;
-  return <Box ref={hr} title={z ? 'Moti photo jova dabavo' : undefined} onClick={z ? e => { e.stopPropagation(); openProductPhoto(id, zoom); } : undefined} sx={{ width: sz, height: sz, borderRadius: 1.5, overflow: 'hidden', bgcolor: '#f1f5f9', display: 'grid', placeItems: 'center', flex: 'none', cursor: z ? 'zoom-in' : undefined }}>
-    {u ? <img src={hu} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : <ImageIcon sx={{ color: '#94a3b8' }} />}
+  useEffect(() => { const f = e => { if (e.detail === id) loadThumbs([id]).then(t => setU(t[id] || '')); }; window.addEventListener('ccthumb', f); return () => window.removeEventListener('ccthumb', f); }, [id]);
+  const sz = size || 44, [hr, hu] = useHd(id, u || '');
+  const z = zoom && u, add = zoom && id && u === '' && thumbAdd.fn;
+  return <Box ref={hr} title={z ? 'Moti photo jova dabavo' : add ? 'Photo nathi. Photo nakhva dabavo' : undefined} onClick={z ? e => { e.stopPropagation(); openProductPhoto(id, zoom); } : add ? e => { e.stopPropagation(); thumbAdd.fn(id, zoom); } : undefined} sx={{ width: sz, height: sz, borderRadius: 1.5, overflow: 'hidden', bgcolor: '#f1f5f9', display: 'grid', placeItems: 'center', flex: 'none', cursor: z ? 'zoom-in' : add ? 'pointer' : undefined, ...(add ? { border: '2px dashed #f59e0b', bgcolor: '#fffbeb' } : {}) }}>
+    {u ? <img src={hu} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : add ? <span style={{ fontSize: Math.round(sz * .42), lineHeight: 1 }}>📷</span> : <ImageIcon sx={{ color: '#94a3b8' }} />}
   </Box>;
 }
 /* preload many thumbs at once (fewer server calls) */

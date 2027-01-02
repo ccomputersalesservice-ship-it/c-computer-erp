@@ -60,7 +60,7 @@ export default function DayAlert() {
     <Stack direction="row" justifyContent="space-between" alignItems="flex-start" gap={1}>
       <Box sx={{ flex: 1 }}>
         <Typography fontWeight={900} sx={{ color: done ? '#15803d' : '#b91c1c', fontSize: { xs: 17, md: 19 } }}>{done ? '✅ Aaj ni ERP entry ma kai baki dekhatu nathi' : '⚠ Aaj ni entry baki chhe – din puro karta pehla puri karo'}</Typography>
-        {rows.map((r, i) => <Stack key={i} direction="row" alignItems="center" gap={1} sx={{ mt: .8, flexWrap: 'wrap' }}><Typography sx={{ fontWeight: 700, color: '#7f1d1d' }}>{r[0]} {r[1]}</Typography><Button size="small" variant="contained" color="error" onClick={() => go(r[2])}>Kholo</Button></Stack>)}
+        {rows.map((r, i) => <Stack key={i} direction="row" alignItems="center" gap={1} sx={{ mt: .8, flexWrap: 'wrap' }}><Typography sx={{ fontWeight: 700, color: '#7f1d1d' }}>{r[0]} {r[1]}</Typography><Button size="small" variant="contained" color="error" onClick={() => go(r[2], r[2] === 'partfit' ? { pend: 1 } : undefined)}>Kholo</Button></Stack>)}
         <Typography variant="body2" sx={{ mt: 1, color: '#374151' }}>Aaje ERP ma <b>{c.sales}</b> sale nondhayi. Paper chalan book sathe ek vaar sarkhavi lo – koi bill rahi gayu hoy to atyare j nakho.</Typography>
       </Box>
       <Button size="small" color="inherit" onClick={hide}>Pachhi</Button>

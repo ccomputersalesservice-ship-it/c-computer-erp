@@ -7,10 +7,28 @@ import { openPurchase } from './Purchase.jsx';
 import { api, inr, isAdmin, rid, toast, work, todayStr } from '../lib/core.js';
 import { PageHead, Skel, DataTable, openDialog } from '../lib/ui.jsx';
 import { refresh } from '../lib/nav.js';
+import { bgSave } from '../lib/bgsave.jsx';
+
+/* the list on screen; a payment is taken off it at once, then the true figures come from the server */
+let LD = null, LR = new Set();
+const bump = () => LR.forEach(f => f());
+const useL = () => { const [, s] = useState(0); useEffect(() => { const f = () => s(x => x + 1); LR.add(f); return () => { LR.delete(f); }; }, []); };
+const side = k => LD && (k === 'PAY' ? LD.payable : LD.receivable);
+const findP = (k, name) => { const d = side(k), q = String(name || '').trim().toUpperCase(); return d && d.rows.find(r => String(r.name).trim().toUpperCase() === q); };
+const dmy = d => String(d || '').slice(0, 10).split('-').reverse().join('-');
+function takeOff(kind, party, amt, bill) {
+  const d = side(kind), x = findP(kind, party); if (!x) return;
+  x.left = Math.round((x.left - amt) * 100) / 100; d.total = Math.round((d.total - amt) * 100) / 100;
+  if (bill) { [x.list, x.all].forEach(l => (l || []).forEach(b => { if (b.id === bill.id && b.bill === bill.bill) b.left = Math.max(0, Math.round((b.left - amt) * 100) / 100); })); if (x.list) x.list = x.list.filter(b => b.left > 0.5); }
+  bump();
+}
+let lastQ = 0;
+const reload = () => { const my = ++lastQ; return api('ledger.sum', {}, { loader: false, fresh: true }).then(r => { if (my === lastQ) { LD = r; bump(); } }); };
 
 const ACCTS = ['Cash', 'HDFC', 'IDBI', 'Wallet', 'Saving'];
 /* vendor box like Hisab: tabs Baki bill / Badha bill / Payment / Vigat; a click on a bill opens the full purchase (serials, invoice, lines) */
-function VendorBox({ x }) {
+function VendorBox({ x: x0 }) {
+  useL(); const x = findP('PAY', x0.name) || { ...x0, left: 0, list: [] };
   const [t, setT] = useState(0);
   const billCols = [{ h: 'Date', k: b => b.date || '-' }, { h: 'Bill', k: b => <><b>{b.id === 'OPEN' ? b.bill : 'Bill ' + (b.bill || '-')}</b>{b.id !== 'OPEN' && <><br /><small>{b.id} · kholva click karo</small></>}</> },
     { h: 'Rakam ₹', align: 'right', k: b => inr(b.total) }, { h: 'Baki ₹', align: 'right', k: b => b.left > 0.5 ? <b style={{ color: '#b91c1c' }}>{inr(b.left)}</b> : <Chip size="small" color="success" label="Chukvayu" /> },
@@ -40,20 +58,21 @@ function payBox(kind, party, names, bill) {   // bill: one vendor bill from the 
   const v = { party: party || '', amount: bill ? String(bill.left) : '', mode: 'Cash', date: todayStr(), note: '' };
   openDialog(kind === 'REC' ? 'Customer pase thi payment aavya' : 'Vendor ne payment aapya', () => <Stack gap={1.5} sx={{ pt: 1 }}>
     <Autocomplete freeSolo options={names || []} defaultValue={v.party} onInputChange={(e, t) => { v.party = t; }} renderInput={p => <TextField {...p} label={kind === 'REC' ? 'Customer nu naam *' : 'Vendor nu naam *'} />} />
-    {bill && <Alert severity="warning">Aa payment aa bill mate: <b>{bill.id === 'OPEN' ? bill.bill : 'Bill ' + (bill.bill || '-') + ' (' + bill.id + ')'}</b>, baki {inr(bill.left)}</Alert>}
+    {bill && <Alert severity="warning">Aa payment aa bill mate: <b>{bill.id === 'OPEN' ? bill.bill : 'Bill ' + (bill.bill || '-') + ' (' + bill.id + ')'}</b>{bill.date && <><br />📅 Bill ni date: <b>{dmy(bill.date)}</b></>}<br />Baki: <b>{inr(bill.left)}</b></Alert>}
     <TextField label="Rakam ₹ *" type="number" defaultValue={v.amount} inputProps={{ inputMode: 'numeric', min: 0 }} onChange={e => { v.amount = e.target.value; }} />
     <TextField select label="Khatu" defaultValue="Cash" onChange={e => { v.mode = e.target.value; }}>{ACCTS.map(a => <MenuItem key={a} value={a}>{a}</MenuItem>)}</TextField>
-    <TextField type="date" label="Date" defaultValue={v.date} InputLabelProps={{ shrink: true }} inputProps={{ max: todayStr() }} onChange={e => { v.date = e.target.value; }} />
+    <TextField type="date" label={kind === 'PAY' ? 'Payment ni date' : 'Date'} defaultValue={v.date} InputLabelProps={{ shrink: true }} inputProps={{ max: todayStr() }} onChange={e => { v.date = e.target.value; }} />
     <TextField label="Note" onChange={e => { v.note = e.target.value; }} />
     <Alert severity="info">Aa payment Cash Book ma pan nondhase ({kind === 'REC' ? 'Customer Payment' : 'Vendor'}). Naam {kind === 'REC' ? 'customer' : 'vendor'} jevu j lakho.{kind === 'PAY' && !bill ? ' Bill pasand na karo to sauthi juna bill ma ganase.' : ''}</Alert>
-  </Stack>, { maxWidth: 'xs', sticky: true, actions: close => <Button variant="contained" onClick={() => work(async () => {
+  </Stack>, { maxWidth: 'xs', sticky: true, actions: close => <Button variant="contained" onClick={() => { try {
     const amt = Math.round((+v.amount || 0) * 100) / 100;
     if (String(v.party).trim().length < 2) throw new Error('Naam lakho.');
     if (!(amt > 0)) throw new Error('Rakam lakho.');
     if (!v.date || v.date > todayStr()) throw new Error('Date barabar nathi.');
-    await api('cash.add', { type: kind === 'REC' ? 'in' : 'out', cat: kind === 'REC' ? 'Customer Payment' : 'Vendor', party: String(v.party).trim(), amount: amt, mode: v.mode, date: v.date, note: bill ? [bill.id === 'OPEN' ? 'OPEN juno baki' : 'Bill ' + (bill.bill || '') + ' ' + bill.id, v.note].filter(Boolean).join(' · ') : v.note }, { rid: rid(), loader: true });
-    toast('Payment nondhayu: ' + inr(amt), 'ok'); close(); refresh();
-  })}>Save</Button> });
+    const p = { type: kind === 'REC' ? 'in' : 'out', cat: kind === 'REC' ? 'Customer Payment' : 'Vendor', party: String(v.party).trim(), amount: amt, mode: v.mode, date: v.date, note: bill ? [bill.id === 'OPEN' ? 'OPEN juno baki' : 'Bill ' + (bill.bill || '') + ' ' + bill.id, v.note].filter(Boolean).join(' · ') : v.note };
+    close(); lastQ++; takeOff(kind, p.party, amt, bill);
+    bgSave('cash.add', p, { what: p.party + ' · ' + inr(amt), ok: '✅ Payment nondhayu: ' + p.party + ' ' + inr(amt), done: () => reload().catch(() => { }), undo: () => reload().catch(() => { }) });
+  } catch (e) { toast(e.message, 'bad'); } }}>Save</Button> });
 }
 /* owner: paste the Hisab contacts list (name and amount per line), saved as opening balances; the newest row per party counts */
 function openingBox() {
@@ -94,8 +113,8 @@ function Side({ title, d, kind, col }) {
   </Paper>;
 }
 export default function Levana() {
-  const [d, setD] = useState(null), [err, setErr] = useState('');
-  useEffect(() => { let on = true; api('ledger.sum', {}, { loader: false }).then(r => { if (on) setD(r); }, e => { if (on) setErr(e.message || 'Error'); }); return () => { on = false; }; }, []);
+  useL(); const d = LD, [err, setErr] = useState('');   /* the last list shows at once, the fresh one replaces it */
+  useEffect(() => { let on = true; const my = ++lastQ; api('ledger.sum', {}, { loader: false }).then(r => { if (on && my === lastQ) { LD = r; bump(); } }, e => { if (on && !LD) setErr(e.message || 'Error'); }); return () => { on = false; }; }, []);
   return <Box>
     <PageHead title="Levana / Devana">{isAdmin() && <Button variant="outlined" onClick={openingBox}>📥 Juna baki Hisab mathi nakho</Button>}</PageHead>
     {err ? <Alert severity="error">{err}</Alert> : !d ? <Skel /> : <>

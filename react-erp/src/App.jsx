@@ -20,6 +20,7 @@ import ArrowForwardIcon from '@mui/icons-material/ArrowForward';
 import MoreHorizIcon from '@mui/icons-material/MoreHoriz';
 import { S, store, api, ui, toast, busy, swrClear, APIC, isAdmin, isAcct, LI, LT, LANGS, LOGO, ASSET_BASE, greetWord, debounce, work, CRM_URL, remote, lastWriteAt, offInit } from './lib/core.js';
 import { OFF } from './lib/offline.js';
+import { pkCan, pkMine, pkWord, pkStart, pkAdd, pkChal, pkLogin, pkDrop, pkForget, isPhone } from './lib/passkey.js';
 import { UiHost, openDialog, Loading } from './lib/ui.jsx';
 import { serSrc, SerSrc } from './lib/sersrc.jsx';
 import { supaOn } from './lib/supa.js';
@@ -56,6 +57,17 @@ function Login({ msg, onIn }) {
     const draw = () => { if (capBox.current && window.grecaptcha && window.grecaptcha.render && capId.current === null) { capBox.current.innerHTML = ''; capId.current = window.grecaptcha.render(capBox.current, { sitekey: capKey, callback: t => { capTok.current = t; }, 'expired-callback': () => { capTok.current = ''; } }); } };
     if (window.grecaptcha && window.grecaptcha.render) draw(); else { window.__ccCap = () => draw(); const sc = document.createElement('script'); sc.src = 'https://www.google.com/recaptcha/api.js?onload=__ccCap&render=explicit'; sc.async = true; document.head.appendChild(sc); }
   }, [capKey, step]);
+  const enter = d => { S.token = d.token; S.user = d.user; store.lset('uname', d.user.name || d.user.loginId || ''); store.set('tok', S.token); store.lset('tok2', JSON.stringify({ t: S.token, at: Date.now(), seen: Date.now() })); onIn(); };
+  const [face, setFace] = useState(false);
+  useEffect(() => { if (pkMine().length) pkCan().then(ok => { if (ok) { setFace(true); pkChal().catch(() => { }); } }); }, []);
+  const faceIn = async () => {
+    if (wait) return;
+    try {
+      const a = await pkLogin(); setWait(true); const r = await a.send();
+      if (!r || !r.ok) { if (r && /band chhe\. PIN/.test(r.error || '')) { pkDrop(a.id); setFace(pkMine().length > 0); } throw new Error((r && r.error) || 'Login na thayu. PIN thi karo.'); }
+      enter(r.data);
+    } catch (e) { toast(/fetch|network/i.test(e.message || '') ? 'Net nathi chaltu. Internet joi ne fari karo.' : e.message, 'bad'); } finally { setWait(false); }
+  };
   const submit = async e => {
     e.preventDefault(); if (wait) return; setWait(true);
     try {
@@ -64,8 +76,7 @@ function Login({ msg, onIn }) {
       if (r && r.ok && r.data && r.data.need2fa) { setStep(r.data); setCode(''); return; }
       if (!r || !r.ok) { if (!step) setPin(''); setCode(''); capId.current = null; capTok.current = ''; toast((r && r.error) || 'Login failed', 'bad'); return; }
       store.lset('rem_id', rem ? id.trim() : '');
-      S.token = r.data.token; S.user = r.data.user; store.lset('uname', r.data.user.name || r.data.user.loginId || ''); store.set('tok', S.token); store.lset('tok2', JSON.stringify({ t: S.token, at: Date.now(), seen: Date.now() }));
-      onIn();
+      enter(r.data);
     } catch (er) { toast('Net nathi chaltu. Internet joi ne fari Login karo.', 'bad'); }
     finally { setWait(false); }
   };
@@ -79,7 +90,8 @@ function Login({ msg, onIn }) {
       <Typography variant="h5" align="center" fontWeight={900} sx={{ mt: 1 }}>Welcome Back!</Typography>
       <Typography variant="body2" align="center" color="text.secondary" sx={{ mb: 2 }}>{T.sub}</Typography>
       {msg && <Alert severity="warning" sx={{ mb: 1 }}>{msg}</Alert>}
-      <TextField fullWidth required margin="dense" placeholder={T.id} value={id} onChange={e => setId(e.target.value)} autoComplete="username" autoFocus InputProps={{ startAdornment: <InputAdornment position="start"><PersonIcon /></InputAdornment> }} />
+      {face && !step && <><Button fullWidth type="button" size="large" variant="contained" color="success" onClick={faceIn} sx={{ py: 1.6, borderRadius: 9, fontWeight: 800, fontSize: 17 }}>🔓 {pkWord()} thi login</Button><Typography variant="caption" display="block" align="center" color="text.secondary" sx={{ my: 1 }}>{pkMine().map(x => x.name).join(', ')} · athva PIN thi login karo</Typography></>}
+      <TextField fullWidth required margin="dense" placeholder={T.id} value={id} onChange={e => setId(e.target.value)} autoComplete="username" autoFocus={!pkMine().length} InputProps={{ startAdornment: <InputAdornment position="start"><PersonIcon /></InputAdornment> }} />
       <TextField fullWidth required margin="dense" placeholder={T.pin} value={pin} onChange={e => setPin(e.target.value)} type={show ? 'text' : 'password'} autoComplete="current-password" inputProps={{ inputMode: 'numeric', maxLength: 8 }}
         InputProps={{ startAdornment: <InputAdornment position="start"><LockIcon /></InputAdornment>, endAdornment: <IconButton onClick={() => setShow(!show)} aria-label="Show / hide PIN">{show ? <VisibilityOffIcon /> : <VisibilityIcon />}</IconButton> }} />
       {capKey && !step && <Box ref={capBox} sx={{ my: 1, display: 'flex', justifyContent: 'center' }} />}
@@ -187,11 +199,29 @@ function PinForm({ close }) {
     <Button variant="contained" onClick={() => work(async () => { if (b !== c) throw new Error('New PIN and repeat PIN are not the same'); await api('changePin', { oldPin: a, newPin: b }); toast('PIN changed', 'ok'); close(); })}>{LT('save')}</Button>
   </Stack>;
 }
+function FaceForm({ close }) {
+  const on = pkMine().some(x => x.uid === S.user.id), [s, setS] = useState(null), [can, setCan] = useState(null);
+  useEffect(() => { pkCan().then(ok => { setCan(ok); if (ok && !on) pkStart().then(setS, e => toast(e.message, 'bad')); }); }, []);
+  if (can === null) return <Typography>Tapasu chhu…</Typography>;
+  if (!can) return <Alert severity="warning">Aa phone / PC ma {pkWord()} chalu nathi. Pehla phone ni Settings ma Face ID / Fingerprint chalu karo, pachhi ahi aavo.</Alert>;
+  return <Stack gap={1.5}>
+    <Typography>{on ? <>✅ Aa phone ma <b>{pkWord()}</b> login chalu chhe.</> : <>Ek vaar chalu karo, pachhi PIN lakhva ni jarur nahi. Login page par button dabavo ane <b>{pkWord()}</b> thi khuli jase.</>}</Typography>
+    {!on && !isPhone() && <Alert severity="warning">Aa PC biju koi pan vaparta hoy to chalu na karo. Je aa PC kholi shake te tamara naam thi login kari shakse.</Alert>}
+    {!on && <Button size="large" variant="contained" color="success" disabled={!s} onClick={async () => { try { await pkAdd(s); toast('✅ ' + pkWord() + ' login chalu thayu', 'ok'); close(); } catch (e) { toast(e.message, 'bad'); setS(null); pkStart().then(setS, () => { }); } }}>{s ? '🔓 ' + pkWord() + ' chalu karo' : 'Taiyar thay chhe…'}</Button>}
+    {on && <Button variant="outlined" color="error" onClick={() => work(async () => { await api('pk.del', {}); pkForget(S.user.id); toast('Tamara badha phone mathi band thayu', 'ok'); close(); })}>Badha phone mathi band karo</Button>}
+  </Stack>;
+}
+const openFace = () => openDialog('🔓 ' + pkWord() + ' thi login', close => <FaceForm close={close} />, { maxWidth: 'xs' });
+/* phones only, once per user: offer it after a PIN login */
+function offerFace() {
+  const k = 'ccPkNo_' + (S.user && S.user.id); if (!S.user || !isPhone() || store.lget(k) || pkMine().some(x => x.uid === S.user.id)) return;
+  pkCan().then(ok => { if (!ok || !S.user) return; store.lset(k, '1'); openFace(); });
+}
 function userMenu(logout) {
-  const d = openDialog(S.user.name || S.user.loginId, () => <Stack direction="row" gap={2}>
+  const d = openDialog(S.user.name || S.user.loginId, () => <Stack gap={2}><Button fullWidth variant="contained" color="success" size="large" onClick={() => { d.close(); openFace(); }}>🔓 {pkWord()} thi login</Button><Stack direction="row" gap={2}>
     <Button fullWidth variant="outlined" size="large" startIcon={<LockIcon />} onClick={() => { d.close(); openDialog(LI('changepin'), close => <PinForm close={close} />, { maxWidth: 'xs' }); }}>{LI('changepin')}</Button>
     <Button fullWidth variant="outlined" color="error" size="large" startIcon={<LogoutIcon />} onClick={() => { d.close(); logout(false); }}>{LI('logout')}</Button>
-  </Stack>, { maxWidth: 'xs' });
+  </Stack></Stack>, { maxWidth: 'xs' });
 }
 function moreSheet() {
   const d = openDialog(LT('more'), () => <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 1 }}>
@@ -288,7 +318,7 @@ export default function App() {
       S.boot = await api('bootstrap', {}); try { store.lset('boot2', JSON.stringify({ t: S.token, b: S.boot })); } catch (e) { }
       S.user = S.boot.user; S.lang = store.lget('lang') || S.boot.lang || 'both';
       const r = store.get('route'); go(r && ROUTE_KEYS.includes(r) ? r : homeRoute(), {}, true);
-      setTimeout(() => setMode('in'), 600); idleReset(); prefetchLists();
+      setTimeout(() => setMode('in'), 600); idleReset(); prefetchLists(); setTimeout(offerFace, 2500);
     } catch (e) { setMsg(e.message); setMode('login'); }
   };
   /* auto logout after 3 hours idle; login also survives a tab reload */

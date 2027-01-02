@@ -173,10 +173,16 @@ export default function PartFit() {
   /* admin: part fitted by mistake -> item goes back to stock, row stays as Deleted */
   const delPart = async p => { if (!(await confirmBox('Delete karu? ' + p.product + ' ' + (p.serial || '') + ' (' + p.targetId + '). Item stock ma pacho jase.'))) return; work(async () => { await api('part.delete', { id: p.id }, { rid: rid(), loader: true }); toast('Delete thayu ✓ (item stock ma pacho)', 'ok'); load(); }); };
   const opn = p => { if (p.target === 'BREC' && p.targetId) openBrec(p.targetId); };
+  /* owner, 2 Jan 2027: the red strip opens the pending list at once (rows are the same as in the red box below) */
+  const pendRows = close => pend.rows.map(p => <Stack key={p.id} direction="row" alignItems="center" gap={1} onClick={() => opn(p)} sx={{ py: .8, borderTop: '1px solid #eee', cursor: p.target === 'BREC' ? 'pointer' : 'default' }}><Box sx={{ flex: 1 }}><b>{p.product}</b>{p.overdue && ' 🔴'}<br /><Typography variant="caption">{p.target} {p.targetId} {p.cust} · {p.staff} · {dtShort(p.date)}</Typography></Box>
+        <Button size="small" variant="contained" onClick={e => { e.stopPropagation(); close && close(); finish(p); }}>Serial nakho</Button></Stack>);
+  const openPend = () => pend && openDialog('⏳ Serial Pending (' + pend.count + ')', close => <Box>{pendRows(close)}</Box>, { maxWidth: 'sm' });
+  const auto = useRef(!!(S.params && S.params.pend));
+  useEffect(() => { if (auto.current && pend) { auto.current = false; if (S.params) delete S.params.pend; if (pend.rows.length) openPend(); } }, [pend]);
   const finish = p => { const code = window.prompt('Serial nakho: ' + p.product); if (!code) return; work(async () => { await api('part.serial', { id: p.id, code: code.trim() }, { rid: rid() }); toast('✅ Serial jodai gayo', 'ok'); load(); }); };
   return <Box>
     <PageHead title="🔧 Part Lagavyo" />
-    {pend && pend.overdue > 0 && <Alert severity="error" sx={{ mb: 1.5, fontWeight: 700 }}>⚠ {pend.overdue} Serial Pending aajna divas pehla nu baki chhe — pehla puru karo.</Alert>}
+    {pend && pend.overdue > 0 && <Alert severity="error" onClick={openPend} sx={{ mb: 1.5, fontWeight: 700, cursor: 'pointer', alignItems: 'center', '&:hover': { bgcolor: '#fecaca' } }} action={<Button size="small" color="error" variant="contained">Kholo</Button>}>⚠ {pend.overdue} Serial Pending aajna divas pehla nu baki chhe — puru karva ahi dabavo.</Alert>}
     <Paper variant="outlined" sx={{ p: 2, mb: 2 }}><Stack gap={1.6}>
       <Typography fontWeight={800}>1. Kya lagavyo?</Typography>
       <Stack direction="row" gap={1} flexWrap="wrap">{KINDS.map(([k, l]) => <Button key={k} variant={f.kind === k ? 'contained' : 'outlined'} onClick={() => set({ kind: k, pick: null, q: '', rows: null })}>{l}</Button>)}</Stack>
@@ -218,8 +224,7 @@ export default function PartFit() {
       {f.kind === 'BREC' && <Typography variant="caption" color="text.secondary">Build Record ma part ni nondh thase. Stock minus Hisab step ma j thase (double minus na thay etle).</Typography>}
     </Stack></Paper>
     {pend && pend.rows.length > 0 && <Paper variant="outlined" sx={{ p: 2, mb: 2, borderColor: '#dc2626' }}><Typography fontWeight={800} color="error" sx={{ mb: 1 }}>⏳ Serial Pending ({pend.count})</Typography>
-      {pend.rows.map(p => <Stack key={p.id} direction="row" alignItems="center" gap={1} onClick={() => opn(p)} sx={{ py: .8, borderTop: '1px solid #eee', cursor: p.target === 'BREC' ? 'pointer' : 'default' }}><Box sx={{ flex: 1 }}><b>{p.product}</b>{p.overdue && ' 🔴'}<br /><Typography variant="caption">{p.target} {p.targetId} {p.cust} · {p.staff} · {dtShort(p.date)}</Typography></Box>
-        <Button size="small" variant="contained" onClick={e => { e.stopPropagation(); finish(p); }}>Serial nakho</Button></Stack>)}</Paper>}
+      {pendRows()}</Paper>}
     <Typography fontWeight={800} sx={{ mb: 1 }}>Chhella lagavela part</Typography>
     {!list ? <Skel /> : !list.length ? <Typography color="text.secondary">Haju kai nathi.</Typography> : list.filter(p => p.status !== 'Deleted').slice(0, 30).map(p => <Paper key={p.id} variant="outlined" onClick={() => opn(p)} sx={{ p: 1.2, mb: .8, cursor: p.target === 'BREC' ? 'pointer' : 'default' }}>
       <PartPic p={p} /><b>{p.product}</b> <Chip size="small" label={p.status} color={p.status === 'Done' ? 'success' : 'error'} /><br /><Typography variant="caption">{p.serial || 'serial pending'} → {p.target} {p.targetId} {p.cust} · {p.until ? 'warranty ' + p.until : 'warranty nathi'} · {p.staff} · {dtShort(p.date)}</Typography>

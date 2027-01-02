@@ -27,7 +27,7 @@ export default function Dashboard({ params }) {
     {[['month', 'thismonth'], ['lastmonth', 'lastmonth'], ['year', 'thisyear'], ['all', 'alltime']].map(p => <MenuItem key={p[0]} value={p[0]}>{LT(p[1])}</MenuItem>)}</Select>;
   return <Box>
     <PageHead title={LI('dash')}>{perSel}</PageHead>
-    {pf && pf.count > 0 && <Paper onClick={() => go('partfit')} sx={{ p: 1.5, mb: 1.5, cursor: 'pointer', bgcolor: pf.overdue ? '#fee2e2' : '#fef3c7', border: '1px solid ' + (pf.overdue ? '#dc2626' : '#f59e0b') }}><b style={{ color: pf.overdue ? '#b91c1c' : '#92400e' }}>{pf.overdue ? '🔴 ' + pf.overdue + ' Serial Pending aajna divas pehla nu baki chhe' : '⏳ ' + pf.count + ' Serial Pending baki chhe'}</b> — puru karva tap karo</Paper>}
+    {pf && pf.count > 0 && <Paper onClick={() => go('partfit', { pend: 1 })} sx={{ p: 1.5, mb: 1.5, cursor: 'pointer', bgcolor: pf.overdue ? '#fee2e2' : '#fef3c7', border: '1px solid ' + (pf.overdue ? '#dc2626' : '#f59e0b') }}><b style={{ color: pf.overdue ? '#b91c1c' : '#92400e' }}>{pf.overdue ? '🔴 ' + pf.overdue + ' Serial Pending aajna divas pehla nu baki chhe' : '⏳ ' + pf.count + ' Serial Pending baki chhe'}</b> — puru karva tap karo</Paper>}
     <Ops part="hero" d={ops} />
     {!d ? <Skel /> : <DashBody d={d} a={a} more={more} ops={<Ops part="body" more={more} d={ops} date={opsDate} setDate={v => { OPS.date = v === opsToday() ? '' : v; setOpsDate(OPS.date); }} />} />}
     <Box sx={{ textAlign: 'center', mt: 2 }}><Button variant={more ? 'outlined' : 'contained'} onClick={() => { OPS.more = !more; setMore(!more); }}>{more ? 'Ochhu jovo ▴' : 'Vadhare jovo ▾'}</Button></Box>
